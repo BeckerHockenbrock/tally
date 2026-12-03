@@ -44,6 +44,8 @@
 		AF1000000000000000000002 = {isa = PBXBuildFile; fileRef = AF2000000000000000000002; };
 		AF1000000000000000000003 = {isa = PBXBuildFile; fileRef = AF2000000000000000000003; };
 		AF1000000000000000000004 = {isa = PBXBuildFile; fileRef = AF2000000000000000000004; };
+		AB1000000000000000000001 = {isa = PBXBuildFile; fileRef = AB2000000000000000000001; };
+		AB1000000000000000000002 = {isa = PBXBuildFile; fileRef = AB2000000000000000000002; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -68,6 +70,9 @@
 		AF2000000000000000000002 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LocalFoodLibrary.swift; sourceTree = "<group>"; };
 		AF2000000000000000000003 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NutrientViews.swift; sourceTree = "<group>"; };
 		AF2000000000000000000004 = {isa = PBXFileReference; lastKnownFileType = text.json; path = CommonFoods.json; sourceTree = "<group>"; };
+		AB2000000000000000000001 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppleHealthStore.swift; sourceTree = "<group>"; };
+		AB2000000000000000000002 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppleHealthViews.swift; sourceTree = "<group>"; };
+		AB2000000000000000000003 = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = Tally.entitlements; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
@@ -105,6 +110,9 @@
 		A30000000000000000000002 /* Tally */ = {
 			isa = PBXGroup;
 			children = (
+                AB2000000000000000000001,
+                AB2000000000000000000002,
+                AB2000000000000000000003,
                 AF2000000000000000000004,
                 AF2000000000000000000003,
                 AF2000000000000000000002,
@@ -191,6 +199,9 @@
 				TargetAttributes = {
 					A40000000000000000000001 = {
 						CreatedOnToolsVersion = 16.0;
+                        SystemCapabilities = {
+                            com.apple.HealthKit = { enabled = 1; };
+                        };
 					};
 					EECDC71F309D39EA0007B33C = {
 						CreatedOnToolsVersion = 27.2;
@@ -240,6 +251,8 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+                AB1000000000000000000001,
+                AB1000000000000000000002,
                 AF1000000000000000000003,
                 AF1000000000000000000002,
                 AF1000000000000000000001,
@@ -356,6 +369,8 @@
 				DEVELOPMENT_TEAM = Y239MGN46D;
 				ENABLE_DEBUG_DYLIB = NO;
 				GENERATE_INFOPLIST_FILE = YES;
+				CODE_SIGN_ENTITLEMENTS = Tally/Tally.entitlements;
+				INFOPLIST_KEY_NSHealthShareUsageDescription = "Tally reads your workouts, exercise, active calories and dietary calories, protein, carbohydrates and fat to show them alongside your food diary.";
 				INFOPLIST_KEY_NSCameraUsageDescription = "Tally uses the camera to scan food barcodes and look up nutrition information.";
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
 				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
@@ -378,6 +393,8 @@
 				DEVELOPMENT_TEAM = Y239MGN46D;
 				ENABLE_DEBUG_DYLIB = NO;
 				GENERATE_INFOPLIST_FILE = YES;
+				CODE_SIGN_ENTITLEMENTS = Tally/Tally.entitlements;
+				INFOPLIST_KEY_NSHealthShareUsageDescription = "Tally reads your workouts, exercise, active calories and dietary calories, protein, carbohydrates and fat to show them alongside your food diary.";
 				INFOPLIST_KEY_NSCameraUsageDescription = "Tally uses the camera to scan food barcodes and look up nutrition information.";
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
 				IPHONEOS_DEPLOYMENT_TARGET = 17.0;

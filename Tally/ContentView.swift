@@ -2,6 +2,7 @@ import SwiftUI
 import SwiftData
 
 struct ContentView: View {
+    @EnvironmentObject private var health: AppleHealthStore
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.modelContext) private var modelContext
     @StateObject private var feedback = TallyFeedback()
@@ -62,7 +63,7 @@ struct ContentView: View {
             }
             .environmentObject(feedback)
             .environment(\.calendar, calendar)
-            .task { cleanUpFoods() }
+            .task { cleanUpFoods(); health.resume() }
             .alert("Food Cleanup Failed", isPresented: Binding(get: { cleanupError != nil }, set: { if !$0 { cleanupError = nil } })) {
                 Button("OK", role: .cancel) { }
             } message: { Text(cleanupError ?? "") }
@@ -73,7 +74,7 @@ struct ContentView: View {
                 followsToday = calendar.isDateInToday(date)
             }
             .onChange(of: scenePhase) { _, phase in
-                if phase == .active { refreshDay(); cleanUpFoods() }
+                if phase == .active { refreshDay(); cleanUpFoods(); health.resume() }
             }
             .onReceive(NotificationCenter.default.publisher(for: .NSCalendarDayChanged)) { _ in refreshDay() }
             .onReceive(NotificationCenter.default.publisher(for: .NSSystemTimeZoneDidChange)) { _ in refreshDay() }
@@ -250,6 +251,7 @@ private struct AddFoodMenu: View {
 }
 
 private struct DiaryDayView: View {
+    @EnvironmentObject private var health: AppleHealthStore
     @Environment(\.colorSchemeContrast) private var contrast
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
@@ -272,6 +274,27 @@ private struct DiaryDayView: View {
     @State private var saveError: String?
     @State private var entryToEdit: MacroEntry? = nil
     @State private var isShowingDatePickerSheet: Bool = false
+    @State private var showingHealthSettings = false
+    @State private var healthSnapshot = HealthDaySnapshot()
+    @State private var loadedHealthKey: HealthDayKey?
+    @State private var healthError: String?
+    @State private var loadingHealth = false
+
+    private struct HealthDayKey: Hashable {
+        let day: Date
+        let timeZone: TimeZone
+        let revision: Int
+        let enabled: Bool
+    }
+
+    private var healthKey: HealthDayKey {
+        HealthDayKey(day: calendar.startOfDay(for: selectedDate), timeZone: calendar.timeZone,
+                     revision: health.revision, enabled: health.isEnabled)
+    }
+
+    private var visibleHealth: HealthDaySnapshot {
+        health.isEnabled && loadedHealthKey == healthKey ? healthSnapshot : HealthDaySnapshot()
+    }
     
     private var activeGoal: MacroGoal {
         goals.first ?? MacroGoal()
@@ -282,11 +305,12 @@ private struct DiaryDayView: View {
     }
     
     var body: some View {
-        let totals = DiaryTotals(entries: dayEntries)
+        let totals = DiaryTotals(entries: dayEntries, healthNutrition: visibleHealth.nutrition)
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: contentSpacing) {
                     dateNavigator
+                    healthConnection
                     if showsOverview {
                         energyDashboardCard(totalCalories: totals.calories)
                         VStack(alignment: .leading, spacing: 12) {
@@ -295,7 +319,7 @@ private struct DiaryDayView: View {
                         }
                     }
                     NavigationLink {
-                        NutrientDetailsView(entries: dayEntries)
+                        NutrientDetailsView(entries: dayEntries, includesHealthNutrition: !visibleHealth.nutrition.isEmpty)
                     } label: {
                         HStack {
                             Label("Vitamins, minerals & more", systemImage: "leaf")
@@ -304,6 +328,10 @@ private struct DiaryDayView: View {
                         }.font(.subheadline.weight(.medium)).foregroundStyle(.secondary).padding(.vertical, 12)
                     }
                     dailyHistorySection
+                    HealthNutritionSection(entries: visibleHealth.nutrition)
+                    if health.isEnabled {
+                        HealthExerciseSection(snapshot: visibleHealth)
+                    }
                 }
                 .frame(maxWidth: 640)
                 .padding(.horizontal, 16)
@@ -313,6 +341,11 @@ private struct DiaryDayView: View {
             .background(MacroTheme.background)
             .navigationTitle(showsOverview ? "Tally" : "Diary")
             .navigationBarTitleDisplayMode(.large)
+            .refreshable { health.refresh() }
+            .task(id: healthKey) { await loadHealthDay() }
+            .sheet(isPresented: $showingHealthSettings) {
+                AppleHealthSettingsView().tallySheet()
+            }
             .sheet(item: $entryToEdit) { entry in
                 AddEditEntryView(entryToEdit: entry, initialDate: entry.date)
                     .tallySheet()
@@ -330,6 +363,47 @@ private struct DiaryDayView: View {
     }
     
     // MARK: - Subviews
+
+    private var healthConnection: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Button { showingHealthSettings = true } label: {
+                HStack(spacing: 8) {
+                    Label(health.isEnabled ? "Apple Health" : "Connect Apple Health", systemImage: "heart.fill")
+                    Spacer()
+                    if loadingHealth { ProgressView().accessibilityLabel("Refreshing Apple Health") }
+                    Image(systemName: "chevron.right").font(.caption.weight(.semibold))
+                }.font(.subheadline.weight(.medium)).padding(.vertical, 10)
+            }.buttonStyle(.plain).foregroundStyle(.pink)
+            if let healthError {
+                Text("Health data could not be refreshed. " + healthError)
+                    .font(.caption).foregroundStyle(.secondary)
+                Button("Try Again") { health.refresh() }.font(.subheadline)
+            } else if health.isEnabled && !loadingHealth && visibleHealth.nutrition.isEmpty
+                        && visibleHealth.workouts.isEmpty && visibleHealth.activeCalories == nil
+                        && visibleHealth.exerciseMinutes == nil {
+                Text("No Health records available. Check read access in Health if you expected data.")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+        }
+    }
+
+    @MainActor private func loadHealthDay() async {
+        let key = healthKey
+        healthError = nil
+        healthSnapshot = HealthDaySnapshot()
+        loadedHealthKey = nil
+        loadingHealth = health.isEnabled
+        do {
+            let snapshot = try await health.readDay(selectedDate, calendar: calendar)
+            guard !Task.isCancelled, key == healthKey else { return }
+            healthSnapshot = snapshot
+            loadedHealthKey = key
+        } catch {
+            guard !Task.isCancelled, key == healthKey else { return }
+            healthError = error.localizedDescription
+        }
+        loadingHealth = false
+    }
     
     private var dateNavigator: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -567,8 +641,8 @@ private struct DiaryDayView: View {
     }
     
     private var emptyDayView: some View {
-        ContentUnavailableView("No food logged", systemImage: "fork.knife",
-            description: Text("Add a meal or snack to start tracking this day."))
+        ContentUnavailableView("No food logged in Tally", systemImage: "fork.knife",
+            description: Text("Add a meal or snack to your food diary."))
             .frame(maxWidth: .infinity)
             .padding(.vertical, 12)
             .tallyPanel()
@@ -641,5 +715,6 @@ private struct DiaryDayView: View {
 
 #Preview {
     ContentView()
+        .environmentObject(AppleHealthStore())
         .modelContainer(for: [MacroEntry.self, MacroGoal.self, SavedFood.self], inMemory: true)
 }

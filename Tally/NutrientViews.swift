@@ -2,11 +2,16 @@ import SwiftUI
 
 struct NutrientDetailsView: View {
     let entries: [MacroEntry]
+    var includesHealthNutrition = false
     var body: some View {
         List {
             Section {
                 Text("Totals include only reported values. Unknown nutrients are never counted as zero. Partial means some diary entries have no value for that nutrient.")
                     .font(.subheadline).foregroundStyle(.secondary)
+                if includesHealthNutrition {
+                    Text("These details cover foods logged in Tally. Apple Health imports calories and macros only.")
+                        .font(.subheadline).foregroundStyle(.secondary)
+                }
             }
             Section("Vitamins, minerals & more") {
                 ForEach(NutritionTotals.calculate(entries: entries)) { total in

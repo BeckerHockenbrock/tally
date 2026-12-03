@@ -87,12 +87,18 @@ struct DiaryTotals {
     var carbs = 0.0
     var fat = 0.0
 
-    init(entries: [MacroEntry]) {
+    init(entries: [MacroEntry], healthNutrition: [HealthNutritionEntry] = []) {
         for entry in entries {
             calories += entry.calories
             protein += entry.protein
             carbs += entry.carbs
             fat += entry.fat
+        }
+        for entry in healthNutrition {
+            calories += entry.calories
+            protein += entry.nutrition.protein ?? 0
+            carbs += entry.nutrition.carbs ?? 0
+            fat += entry.nutrition.fat ?? 0
         }
     }
 }
