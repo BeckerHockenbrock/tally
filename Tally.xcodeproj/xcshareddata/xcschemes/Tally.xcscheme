@@ -4,8 +4,7 @@
    version = "1.7">
    <BuildAction
       parallelizeBuildables = "YES"
-      buildImplicitDependencies = "YES"
-      buildArchitectures = "Automatic">
+      buildImplicitDependencies = "YES">
       <BuildActionEntries>
          <BuildActionEntry
             buildForTesting = "YES"
@@ -15,8 +14,9 @@
             buildForAnalyzing = "YES">
             <BuildableReference
                BuildableIdentifier = "primary"
-               BlueprintIdentifier = "A40000000000000000000001"
+               BlueprintIdentifier = "7A0000000000000000000020"
                BuildableName = "Tally.app"
+               BlueprintName = "Tally"
                ReferencedContainer = "container:Tally.xcodeproj">
             </BuildableReference>
          </BuildActionEntry>
@@ -26,14 +26,16 @@
       buildConfiguration = "Debug"
       selectedDebuggerIdentifier = "Xcode.DebuggerFoundation.Debugger.LLDB"
       selectedLauncherIdentifier = "Xcode.DebuggerFoundation.Launcher.LLDB"
-      shouldUseLaunchSchemeArgsEnv = "YES"
-      shouldAutocreateTestPlan = "YES">
+      shouldUseLaunchSchemeArgsEnv = "YES">
       <Testables>
-         <TestableReference skipped = "NO" parallelizable = "YES">
+         <TestableReference
+            skipped = "NO"
+            parallelizable = "NO">
             <BuildableReference
                BuildableIdentifier = "primary"
-               BlueprintIdentifier = "EECDC71F309D39EA0007B33C"
+               BlueprintIdentifier = "7A0000000000000000000021"
                BuildableName = "TallyTests.xctest"
+               BlueprintName = "TallyTests"
                ReferencedContainer = "container:Tally.xcodeproj">
             </BuildableReference>
          </TestableReference>
@@ -41,21 +43,21 @@
    </TestAction>
    <LaunchAction
       buildConfiguration = "Debug"
-      selectedDebuggerIdentifier = ""
-      selectedLauncherIdentifier = "Xcode.IDEFoundation.Launcher.PosixSpawn"
+      selectedDebuggerIdentifier = "Xcode.DebuggerFoundation.Debugger.LLDB"
+      selectedLauncherIdentifier = "Xcode.DebuggerFoundation.Launcher.LLDB"
       launchStyle = "0"
       useCustomWorkingDirectory = "NO"
       ignoresPersistentStateOnLaunch = "NO"
       debugDocumentVersioning = "YES"
       debugServiceExtension = "internal"
-      allowLocationSimulation = "YES"
-      queueDebuggingEnabled = "No">
+      allowLocationSimulation = "YES">
       <BuildableProductRunnable
-         runnableDebuggingMode = "0">
+         runnableDebugsessionMode = "0">
          <BuildableReference
             BuildableIdentifier = "primary"
-            BlueprintIdentifier = "A40000000000000000000001"
+            BlueprintIdentifier = "7A0000000000000000000020"
             BuildableName = "Tally.app"
+            BlueprintName = "Tally"
             ReferencedContainer = "container:Tally.xcodeproj">
          </BuildableReference>
       </BuildableProductRunnable>
@@ -67,11 +69,12 @@
       useCustomWorkingDirectory = "NO"
       debugDocumentVersioning = "YES">
       <BuildableProductRunnable
-         runnableDebuggingMode = "0">
+         runnableDebugsessionMode = "0">
          <BuildableReference
             BuildableIdentifier = "primary"
-            BlueprintIdentifier = "A40000000000000000000001"
+            BlueprintIdentifier = "7A0000000000000000000020"
             BuildableName = "Tally.app"
+            BlueprintName = "Tally"
             ReferencedContainer = "container:Tally.xcodeproj">
          </BuildableReference>
       </BuildableProductRunnable>

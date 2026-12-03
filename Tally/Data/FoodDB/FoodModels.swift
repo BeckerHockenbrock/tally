@@ -1,0 +1,80 @@
+import Foundation
+
+/// A search result. Nutrients are per 100 g.
+struct FoodSummary: Identifiable, Hashable, Sendable {
+    let id: Int64
+    let sourceID: String          // stable across DB rebuilds ("fndds:2705384"); rowids are not
+    let name: String
+    let brand: String?
+    let kind: String              // generic | restaurant | branded
+    let source: String
+    let kcal: Double
+    let protein: Double
+    let carbs: Double
+    let fat: Double
+    let defaultPortion: Portion?
+    var score: Double = 0
+
+    var subtitle: String {
+        var parts: [String] = []
+        if let brand { parts.append(brand) }
+        if let p = defaultPortion {
+            parts.append("\(p.label) · \(Int((kcal * p.grams / 100).rounded())) kcal")
+        } else {
+            parts.append("100 g · \(Int(kcal.rounded())) kcal")
+        }
+        return parts.joined(separator: " · ")
+    }
+}
+
+struct Portion: Hashable, Sendable, Identifiable {
+    var id: String { label }
+    let label: String
+    let grams: Double
+
+    static let gram = Portion(label: "g", grams: 1)
+    static let ounce = Portion(label: "oz", grams: 28.3495)
+}
+
+/// Everything Food Detail needs. Nutrients are per 100 g.
+struct FoodDetail: Hashable, Sendable {
+    let summary: FoodSummary
+    let fiber: Double?
+    let sugar: Double?
+    let sodium: Double?
+    /// The food's own portions ("1 large (50 g)") followed by g and oz.
+    let portions: [Portion]
+
+    func nutrition(grams: Double) -> Nutrition {
+        let f = grams / 100
+        let s = summary
+        return Nutrition(kcal: s.kcal * f, protein: s.protein * f, carbs: s.carbs * f, fat: s.fat * f,
+                         fiber: fiber.map { $0 * f }, sugar: sugar.map { $0 * f }, sodium: sodium.map { $0 * f })
+    }
+}
+
+struct Nutrition: Hashable, Sendable {
+    var kcal: Double
+    var protein: Double
+    var carbs: Double
+    var fat: Double
+    var fiber: Double?
+    var sugar: Double?
+    var sodium: Double?
+
+    static let zero = Nutrition(kcal: 0, protein: 0, carbs: 0, fat: 0)
+
+    static func + (a: Nutrition, b: Nutrition) -> Nutrition {
+        Nutrition(kcal: a.kcal + b.kcal, protein: a.protein + b.protein, carbs: a.carbs + b.carbs, fat: a.fat + b.fat,
+                  fiber: sum(a.fiber, b.fiber), sugar: sum(a.sugar, b.sugar), sodium: sum(a.sodium, b.sodium))
+    }
+
+    private static func sum(_ a: Double?, _ b: Double?) -> Double? {
+        switch (a, b) {
+        case let (x?, y?): x + y
+        case let (x?, nil): x
+        case let (nil, y?): y
+        default: nil
+        }
+    }
+}

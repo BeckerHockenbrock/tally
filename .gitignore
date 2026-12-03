@@ -1,0 +1,19 @@
+# Xcode
+xcuserdata/
+DerivedData/
+*.xcworkspace/xcuserdata/
+build/
+
+# macOS
+.DS_Store
+
+# Raw USDA / MenuStat downloads and intermediate build output
+data/raw/
+data/build/
+
+# Local secrets (API keys, contact email)
+Config.xcconfig
+
+# Python
+__pycache__/
+*.pyc

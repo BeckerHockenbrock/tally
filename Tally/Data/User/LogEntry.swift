@@ -1,0 +1,105 @@
+import Foundation
+import SwiftData
+
+enum Meal: String, CaseIterable, Identifiable, Codable, Sendable {
+    case breakfast, lunch, dinner, snacks
+    var id: String { rawValue }
+    var title: String { rawValue.capitalized }
+    var icon: String {
+        switch self {
+        case .breakfast: "sunrise"
+        case .lunch: "sun.max"
+        case .dinner: "moon.stars"
+        case .snacks: "carrot"
+        }
+    }
+
+    /// A sensible default for "what am I logging right now".
+    static func current(at date: Date = .now, calendar: Calendar = .current) -> Meal {
+        switch calendar.component(.hour, from: date) {
+        case 4..<11: .breakfast
+        case 11..<16: .lunch
+        case 16..<22: .dinner
+        default: .snacks
+        }
+    }
+}
+
+/// One logged food. Nutrients are computed once and stored on the entry,
+/// so history never changes when the food database is rebuilt.
+@Model
+final class LogEntry {
+    var id: UUID
+    var date: Date
+    var mealRaw: String
+    var foodSourceID: String?
+    var name: String
+    var brand: String?
+    var quantity: Double
+    var unitLabel: String
+    var grams: Double
+    var kcal: Double
+    var protein: Double
+    var carbs: Double
+    var fat: Double
+    var fiber: Double?
+    var sugar: Double?
+    var sodium: Double?
+
+    init(date: Date, meal: Meal, food: FoodDetail, quantity: Double, portion: Portion) {
+        id = UUID()
+        self.date = date
+        mealRaw = meal.rawValue
+        foodSourceID = food.summary.sourceID
+        name = food.summary.name
+        brand = food.summary.brand
+        self.quantity = quantity
+        unitLabel = portion.label
+        grams = quantity * portion.grams
+        kcal = 0; protein = 0; carbs = 0; fat = 0
+        apply(food.nutrition(grams: grams))
+    }
+
+    var meal: Meal {
+        get { Meal(rawValue: mealRaw) ?? .snacks }
+        set { mealRaw = newValue.rawValue }
+    }
+
+    var nutrition: Nutrition {
+        Nutrition(kcal: kcal, protein: protein, carbs: carbs, fat: fat, fiber: fiber, sugar: sugar, sodium: sodium)
+    }
+
+    func update(food: FoodDetail, quantity: Double, portion: Portion, meal: Meal) {
+        self.quantity = quantity
+        unitLabel = portion.label
+        grams = quantity * portion.grams
+        self.meal = meal
+        apply(food.nutrition(grams: grams))
+    }
+
+    private func apply(_ n: Nutrition) {
+        kcal = n.kcal; protein = n.protein; carbs = n.carbs; fat = n.fat
+        fiber = n.fiber; sugar = n.sugar; sodium = n.sodium
+    }
+
+    /// "2 large (50 g)", "150 g", "1.5 cup"
+    var amountDescription: String {
+        let q = quantity.formatted(.number.precision(.fractionLength(0...2)))
+        if unitLabel == "g" || unitLabel == "oz" { return "\(q) \(unitLabel)" }
+        // Portion labels already start with a count ("1 large"); show "2 × 1 large" only when needed.
+        return quantity == 1 ? unitLabel : "\(q) × \(unitLabel)"
+    }
+
+    static func day(_ date: Date, calendar: Calendar = .current) -> FetchDescriptor<LogEntry> {
+        let start = calendar.startOfDay(for: date)
+        let end = calendar.date(byAdding: .day, value: 1, to: start)!
+        return FetchDescriptor(predicate: #Predicate { $0.date >= start && $0.date < end },
+                               sortBy: [SortDescriptor(\.date)])
+    }
+}
+
+/// Daily targets, stored in UserDefaults.
+enum Goals {
+    static let kcalKey = "goal.kcal", proteinKey = "goal.protein", carbsKey = "goal.carbs", fatKey = "goal.fat"
+    static let defaults: [String: Double] = [kcalKey: 2200, proteinKey: 150, carbsKey: 230, fatKey: 75]
+}
