@@ -1,0 +1,65 @@
+import Foundation
+import Testing
+@testable import Tally
+
+/// Runs the same golden queries as scripts/eval_search.py against the bundled core.sqlite.
+struct FoodSearchTests {
+    /// scripts/data/search_golden.tsv, read straight from the repo (the simulator can see the Mac's disk).
+    static let goldenURL = URL(fileURLWithPath: #filePath)
+        .deletingLastPathComponent().deletingLastPathComponent()
+        .appending(path: "scripts/data/search_golden.tsv")
+
+    static func golden() throws -> [(query: String, pattern: String)] {
+        try String(contentsOf: goldenURL, encoding: .utf8)
+            .split(separator: "\n")
+            .filter { !$0.hasPrefix("#") && !$0.trimmingCharacters(in: .whitespaces).isEmpty }
+            .map { line in
+                let parts = line.split(separator: "\t", omittingEmptySubsequences: false)
+                return (String(parts[0]), String(parts[1]))
+            }
+    }
+
+    @Test func goldenQueriesHitTop3() async throws {
+        let db = try #require(FoodDatabase.shared, "core.sqlite missing from the app bundle")
+        let cases = try Self.golden()
+        #expect(cases.count > 100)
+        var top1 = 0, top3 = 0
+        var failures: [String] = []
+        let clock = ContinuousClock()
+        var slowest = Duration.zero
+        for (query, pattern) in cases {
+            let regex = try Regex(pattern).ignoresCase()
+            var results: [FoodSummary] = []
+            let elapsed = await clock.measure { results = await db.search(query) }
+            slowest = max(slowest, elapsed)
+            let names = results.prefix(3).map(\.name)
+            if let hit = names.firstIndex(where: { $0.contains(regex) }) {
+                top3 += 1
+                if hit == 0 { top1 += 1 }
+            } else {
+                failures.append("\(query) → \(names)")
+            }
+        }
+        let rate = Double(top3) / Double(cases.count)
+        print("Swift golden: \(cases.count) queries · top-1 \(top1) · top-3 \(top3) · slowest \(slowest)")
+        #expect(rate >= 0.9, "top-3 \(rate). Failures:\n\(failures.joined(separator: "\n"))")
+        #expect(failures.isEmpty, "\(failures.joined(separator: "\n"))")
+    }
+
+    @Test func tokensMatchPython() {
+        #expect(FoodSearch.tokens("McDonald's Big-Mac 2%") == ["mcdonalds", "big", "mac", "2%"])
+        #expect(FoodSearch.singular("strawberries") == "strawberry")
+        #expect(FoodSearch.singular("tomatoes") == "tomato")
+        #expect(FoodSearch.singular("glass") == "glass")
+    }
+
+    @Test func detailHasPortionsAndScales() async throws {
+        let db = try #require(FoodDatabase.shared)
+        let egg = try #require(await db.search("egg").first)
+        let detail = try #require(await db.detail(sourceID: egg.sourceID))
+        #expect(detail.portions.contains(.gram))
+        #expect(detail.portions.count > 2)
+        let n = detail.nutrition(grams: 200)
+        #expect(abs(n.kcal - egg.kcal * 2) < 0.001)
+    }
+}

@@ -1,0 +1,150 @@
+# query<TAB>regex the display_name of a top-3 result must match (case-insensitive)
+# Generic foods (M1). Restaurant and brand queries get added in M2/M4.
+egg	^Egg, whole|^Scrambled eggs
+eggs	^Egg, whole|^Scrambled eggs
+scrambled eggs	scrambled
+egg white	^Egg,? white
+banana	^Banana, raw
+apple	^Apple, raw
+chicken breast	^Chicken breast, roasted
+chicken	^Chicken( breast|$)
+chick	^Chicken
+chicken thigh	^Chicken thigh, roasted
+rice	^Rice, (white|brown), cooked$
+white rice	^Rice, white, cooked$
+brown rice	^Rice, brown, cooked$
+pasta	^Pasta, cooked$
+spaghetti	^Spaghetti|^Pasta, cooked
+oatmeal	^Oatmeal$
+oats	^Oat
+bagel	^Bagel
+bread	^Bread, (white|whole wheat)$
+white bread	^Bread, white
+wheat bread	^Bread, whole wheat$|^Toast, whole wheat
+toast	^Toast
+peanut butter	^Peanut butter
+pb	^Peanut butter
+milk	^Milk, (whole|reduced fat \(2%\)|fat free)
+whole milk	^Milk, whole
+skim milk	^Milk, (nonfat|fat free|skim)
+almond milk	almond
+greek yogurt	^Yogurt, Greek
+yogurt	^Yogurt
+cottage cheese	^Cottage cheese
+cheddar	cheddar
+cheese	^Cheese
+butter	^Butter$
+olive oil	^Olive oil
+avocado	^Avocado
+salmon	^Salmon, (baked|raw|grilled)
+tuna	^Tuna, canned
+shrimp	^Shrimp
+ground beef	^Ground beef
+steak	^Steak$
+bacon	^Bacon, cooked
+turkey	^Turkey
+broccoli	^Broccoli
+spinach	^Spinach
+carrot	^Carrots?
+potato	^Potato, baked
+sweet potato	^Sweet potato
+french fries	^French fries
+fries	^French fries
+pizza	^Pizza, cheese
+cheese pizza	^Pizza, cheese
+hamburger	^Hamburger$
+burger	^Hamburger|^Cheeseburger
+hot dog	hot dog|frankfurter
+burrito	^Burrito
+taco	^Taco
+mac and cheese	^Mac and cheese
+strawberries	^Strawberr
+straw	^Strawberr
+blueberries	^Blueberr
+grapes	^Grapes
+orange	^Orange, raw
+orange juice	^Orange juice
+oj	^Orange juice
+coffee	^Coffee
+latte	^Latte
+soda	^Soda
+coke	^Soda, (diet )?cola
+beer	^Beer$
+wine	^Wine, (red|white)
+almonds	^Almonds
+cashews	^Cashew
+walnuts	^Walnuts
+protein bar	protein|nutrition bar
+granola	^Granola
+cereal	cereal
+cheerios	cheerios
+black beans	black beans|beans, black
+chickpeas	chickpea|garbanzo
+lentils	^Lentil
+tofu	^Tofu
+hummus	^Hummus
+salsa	^Salsa
+ketchup	ketchup|catsup
+mayo	^Mayonnaise
+ice cream	^Ice cream
+chocolate	^Chocolate( candy)?$|^Chocolate, 
+cookie	^Cookie
+popcorn	^Popcorn
+chips	^Potato chips
+caesar salad	caesar
+apple juice	^Apple juice
+water	^Water$
+pancakes	^Pancake
+waffle	^Waffle
+honey	^Honey
+sugar	^Sugar
+quinoa	^Quinoa
+tortilla	^Tortilla
+watermelon	^Watermelon
+pineapple	^Pineapple
+cucumber	^Cucumber
+tomato	^Tomato
+onion	^Onion
+lettuce	^Lettuce
+mushrooms	^Mushroom
+bell pepper	pepper.*(bell|sweet)|sweet pepper|bell pepper
+corn	^Corn, 
+peas	^Peas, green|^Green peas
+green beans	^Green beans|^String beans|beans, snap
+pork chop	^Pork chop
+ham	^Ham
+sausage	^Sausage
+pepperoni	^Pepperoni
+whey protein	^Whey protein
+banan	^Banana, raw
+protein powder	^(Whey )?protein powder
+diet coke	^Soda, diet cola
+turkey sandwich	^Turkey sandwich
+grilled chicken	^Chicken breast, roasted or grilled
+hard boiled egg	^Egg, hard-boiled
+2% milk	^Milk, reduced fat \(2%\)
+deli turkey	^Turkey, deli
+string cheese	string|mozzarella
+cream cheese	^Cream cheese|^Cheese, cream
+sour cream	^Sour cream
+jelly	^Jelly
+english muffin	^English muffin
+croissant	^Croissant
+donut	^Doughnut|^Donut
+muffin	^Muffin
+smoothie	smoothie
+energy drink	^Energy drink
+kombucha	kombucha
+rice cake	^Rice cake
+granola bar	granola bar
+trail mix	^Trail mix
+beef jerky	jerky
+sushi	^Sushi
+ramen	ramen
+fried rice	^Fried rice|^Rice, fried
+pad thai	^Pad thai
+lasagna	^Lasagna
+meatballs	^Meatball
+chili	^Chili
+soup	^Soup|soup
+mashed potatoes	^Potato, mashed|^Mashed potato
