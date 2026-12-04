@@ -1,0 +1,10 @@
+# Grocery brands (branded pack). Run by eval_search.py when data/build/branded.sqlite exists.
+# query<TAB>regex for the expected name (any of the top 3), matched against display_name
+fairlife	Ultra.?Filtered
+fairlife milk	Ultra.?Filtered Milk|^Milk
+cheerios	Cheerios
+honey nut cheerios	^Honey Nut Cheerios
+chobani	Greek Yogurt
+chobani greek yogurt	^Greek Yogurt
+oreo	Oreo
+quest bar	Protein Bar

@@ -1,0 +1,184 @@
+# query<TAB>regex the display_name of a top-3 result must match (case-insensitive)
+# Generic foods (M1), then restaurants (M2). Brand queries get added in M4.
+egg	^Egg, whole|^Scrambled eggs
+eggs	^Egg, whole|^Scrambled eggs
+scrambled eggs	scrambled
+egg white	^Egg,? white
+banana	^Banana, raw
+apple	^Apple, raw
+chicken breast	^Chicken breast, roasted
+chicken	^Chicken( breast|$)
+chick	^Chicken
+chicken thigh	^Chicken thigh, roasted
+rice	^Rice, (white|brown), cooked$
+white rice	^Rice, white, cooked$
+brown rice	^Rice, brown, cooked$
+pasta	^Pasta, cooked$
+spaghetti	^Spaghetti|^Pasta, cooked
+oatmeal	^Oatmeal$
+oats	^Oat
+bagel	^Bagel
+bread	^Bread, (white|whole wheat)$
+white bread	^Bread, white
+wheat bread	^Bread, whole wheat$|^Toast, whole wheat
+toast	^Toast
+peanut butter	^Peanut butter
+pb	^Peanut butter
+milk	^Milk, (whole|reduced fat \(2%\)|fat free)
+whole milk	^Milk, whole
+skim milk	^Milk, (nonfat|fat free|skim)
+almond milk	almond
+greek yogurt	^Yogurt, Greek
+yogurt	^Yogurt
+cottage cheese	^Cottage cheese
+cheddar	cheddar
+cheese	^Cheese
+butter	^Butter$
+olive oil	^Olive oil
+avocado	^Avocado
+salmon	^Salmon, (baked|raw|grilled)
+tuna	^Tuna, canned
+shrimp	^Shrimp
+ground beef	^Ground beef
+steak	^Steak$
+bacon	^Bacon, cooked
+turkey	^Turkey
+broccoli	^Broccoli
+spinach	^Spinach
+carrot	^Carrots?
+potato	^Potato, baked
+sweet potato	^Sweet potato
+french fries	^French fries
+fries	^French fries
+pizza	^Pizza, cheese
+cheese pizza	^Pizza, cheese
+hamburger	^Hamburger$
+burger	^Hamburger|^Cheeseburger
+hot dog	hot dog|frankfurter
+burrito	^Burrito
+taco	^Taco
+mac and cheese	^Mac and cheese
+strawberries	^Strawberr
+straw	^Strawberr
+blueberries	^Blueberr
+grapes	^Grapes
+orange	^Orange, raw
+orange juice	^Orange juice
+oj	^Orange juice
+coffee	^Coffee
+latte	^Latte
+soda	^Soda
+coke	^Soda, (diet )?cola
+beer	^Beer$
+wine	^Wine, (red|white)
+almonds	^Almonds
+cashews	^Cashew
+walnuts	^Walnuts
+protein bar	protein|nutrition bar
+granola	^Granola
+cereal	cereal
+cheerios	cheerios
+black beans	black beans|beans, black
+chickpeas	chickpea|garbanzo
+lentils	^Lentil
+tofu	^Tofu
+hummus	^Hummus
+salsa	^Salsa
+ketchup	ketchup|catsup
+mayo	^Mayonnaise
+ice cream	^Ice cream
+chocolate	^Chocolate( candy)?$|^Chocolate, 
+cookie	^Cookie
+popcorn	^Popcorn
+chips	^Potato chips
+caesar salad	caesar
+apple juice	^Apple juice
+water	^Water$
+pancakes	^Pancake
+waffle	^Waffle
+honey	^Honey
+sugar	^Sugar
+quinoa	^Quinoa
+tortilla	^Tortilla
+watermelon	^Watermelon
+pineapple	^Pineapple
+cucumber	^Cucumber
+tomato	^Tomato
+onion	^Onion
+lettuce	^Lettuce
+mushrooms	^Mushroom
+bell pepper	pepper.*(bell|sweet)|sweet pepper|bell pepper
+corn	^Corn, 
+peas	^Peas, green|^Green peas
+green beans	^Green beans|^String beans|beans, snap
+pork chop	^Pork chop
+ham	^Ham
+sausage	^Sausage
+pepperoni	^Pepperoni
+whey protein	^Whey protein
+banan	^Banana, raw
+protein powder	^(Whey )?protein powder
+diet coke	^Soda, diet cola|^Diet Coke
+turkey sandwich	^Turkey sandwich
+grilled chicken	^Chicken breast, roasted or grilled
+hard boiled egg	^Egg, hard-boiled
+2% milk	^Milk, reduced fat \(2%\)
+deli turkey	^Turkey, deli
+string cheese	string|mozzarella
+cream cheese	^Cream cheese|^Cheese, cream
+sour cream	^Sour cream
+jelly	^Jelly
+english muffin	^English muffin
+croissant	^Croissant
+donut	^Doughnut|^Donut
+muffin	^Muffin
+smoothie	smoothie
+energy drink	^Energy drink
+kombucha	kombucha
+rice cake	^Rice cake
+granola bar	granola bar
+trail mix	^Trail mix
+beef jerky	jerky
+sushi	^Sushi
+ramen	ramen
+fried rice	^Fried rice|^Rice, fried
+pad thai	^Pad thai
+lasagna	^Lasagna
+meatballs	^Meatball
+chili	^Chili
+soup	^Soup|soup
+mashed potatoes	^Potato, mashed|^Mashed potato
+# Restaurants (M2): the chain named (or nicknamed) in the query
+big mac	^Big Mac
+chipotle chicken	^Chicken$
+starbucks latte	^Caffe Latte
+cfa sandwich	^Chick-fil-A Chicken Sandwich
+chick fil a nuggets	Chick-fil-A Nuggets
+mcnuggets	McNuggets
+whopper	^Whopper
+taco bell crunchwrap	^Crunchwrap Supreme
+mcdonalds fries	^French Fries
+baconator	^Baconator
+subway italian bmt	^Italian BMT
+wendys frosty	Frosty
+panera mac and cheese	^Mac & Cheese
+dunkin glazed donut	^Glazed Donut
+pizza hut pepperoni	Pepperoni
+in n out double double	^Double Double
+panda express orange chicken	^Orange Chicken
+kfc original recipe	^Original Recipe
+sbux pike place	^Pike Place
+egg mcmuffin	^Egg McMuffin
+olive garden breadstick	^Breadstick
+dq blizzard	Blizzard
+five guys fries	^Fries
+popeyes chicken sandwich	^Classic Chicken Sandwich|^Spicy Chicken Sandwich
+five guys burger	^Hamburger$|^Cheeseburger$
+pink drink	^Pink Drink
+brown sugar shaken espresso	Brown Sugar Oatmilk Shaken Espresso
+taco bell mexican pizza	^Mexican Pizza
+canes box combo	^Box Combo
+raising canes chicken finger	^Chicken Finger
+shackburger	ShackBurger
+shake shack fries	^Fries$
+chicken shack	^Chicken Shack

@@ -1,0 +1,75 @@
+# regex (matched against USDA description + display name)	extra search keywords
+# Lets people search the way they talk. Keywords are indexed, so queries need no expansion at runtime.
+peanut butter	pb
+\bjelly\b|\bjam\b	pbj
+orange juice	oj
+soft drink|\bsoda\b|carbonated	soda pop
+soft drink, cola	coke pepsi
+macaroni or noodles with cheese|macaroni and cheese	mac cheese
+^spaghetti|^pasta|^macaroni|^noodles	pasta
+french fries|french fried	fries
+potato chips	chips crisps
+\bhamburger\b	burger
+cheeseburger	burger
+\bfrankfurter\b|hot dog	hotdog
+ground beef|beef, ground	hamburger mince
+garbanzo|chickpea	chickpea garbanzo
+\bbeans, snap\b|green beans|string beans	green beans
+scallion|green onion|spring onion	scallion
+zucchini|summer squash	courgette zucchini
+cilantro|coriander	cilantro coriander
+eggplant	aubergine
+shrimp|prawn	shrimp prawn
+yogurt	yoghurt
+greek	greek
+cottage cheese	cottage
+whey|protein powder|nutritional powder	protein shake powder
+nutrition bar|protein bar|breakfast bar|granola bar|energy bar	bar
+oatmeal|oats, |rolled oats|\boats\b	oatmeal oats porridge
+cereal \(|ready-to-eat	cereal
+whipped topping|whipped cream	cool whip
+\bcoffee\b	coffee
+espresso|cafe latte|cappuccino	latte
+tortilla chips	nachos chips
+avocado|guacamole	avo
+sweet potato	yam
+^bagel	bagel
+english muffin	muffin
+^egg, whole|^eggs?, |^egg omelet|scrambled egg	eggs
+egg white	eggwhite
+chicken.*breast|breast.*chicken	chicken breast
+rotisserie	rotisserie
+^ice cream	icecream
+frozen yogurt	froyo
+popcorn	popcorn
+^pizza	pizza
+^burrito	burrito
+olive oil	evoo
+half and half	creamer
+nondairy creamer|coffee creamer	creamer
+^beer	beer
+^wine	wine
+liquor|distilled	vodka whiskey rum gin tequila
+^milk, (whole|reduced fat|lowfat|nonfat)	milk
+nonfat|fat free|skim	skim nonfat
+reduced fat milk|milk, reduced fat|2% milkfat	2%
+lowfat milk|milk, lowfat|1% milkfat	1%
+^tofu	tofu
+edamame	edamame soybeans
+^hummus	hummus
+salsa	salsa
+mayonnaise	mayo
+ketchup|catsup	ketchup
+^bread, white	white bread toast
+^bread, whole wheat	wheat bread toast
+^toast	toast
+sports drink	gatorade powerade
+energy drink	red bull monster
+protein shake|meal replacement	protein shake
+doughnut	donut
+mozzarella, part skim|string cheese	string cheese
+whopper	burger
+cookie, chocolate sandwich	oreo
+barbecue	bbq
+chicken, fried|fried chicken	fried chicken
+garden salad|tossed salad|lettuce salad	salad garden
