@@ -20,6 +20,7 @@ struct FoodDetailView: View {
     @State private var quantityText = "1"
     @State private var portion: Portion = .gram
     @State private var meal: Meal = .breakfast
+    @State private var favorite = false
     @FocusState private var amountFocused: Bool
 
     var body: some View {
@@ -121,6 +122,18 @@ struct FoodDetailView: View {
             }
         }
         .toolbar {
+            ToolbarItem(placement: .primaryAction) {
+                Button {
+                    favorite.toggle()
+                    FoodLibrary.setFavorite(food, favorite, context: context)
+                } label: {
+                    Label(favorite ? "Remove from favorites" : "Add to favorites",
+                          systemImage: favorite ? "star.fill" : "star")
+                }
+                .tint(favorite ? .yellow : nil)
+                .sensoryFeedback(.selection, trigger: favorite)
+                .accessibilityIdentifier("favorite")
+            }
             ToolbarItemGroup(placement: .keyboard) {
                 Spacer()
                 Button("Done") { amountFocused = false }
@@ -164,36 +177,23 @@ struct FoodDetailView: View {
         }
         let unit: String? = if case .edit(let entry) = mode { entry.unitLabel } else { initialUnit }
         let q: Double? = if case .edit(let entry) = mode { entry.quantity } else { initialQuantity }
-        if let unit, let match = detail.portions.first(where: { $0.label == unit }) {
-            portion = match
-            quantityText = (q ?? 1).formatted(.number.precision(.fractionLength(0...2)).grouping(.never))
-        } else if let first = detail.portions.first, first != .gram {
-            portion = first
-            quantityText = "1"
-        } else {
-            portion = .gram
-            quantityText = "100"
-        }
+        let start = detail.startingAmount(quantity: q, unit: unit)
+        portion = start.portion
+        quantityText = start.quantity.formatted(.number.precision(.fractionLength(0...2)).grouping(.never))
+        favorite = FoodLibrary.isFavorite(sourceID: sourceID, context: context)
         food = detail
     }
 
     private func save(_ food: FoodDetail) {
         guard let quantity else { return }
-        FoodLibrary.remember(food, context: context)  // so it reopens from recents even without its database
         switch mode {
         case .add(let day, _):
-            context.insert(LogEntry(date: Self.timestamp(on: day), meal: meal, food: food, quantity: quantity, portion: portion))
+            FoodLibrary.log(food, quantity: quantity, portion: portion, meal: meal, day: day, context: context)
         case .edit(let entry):
+            FoodLibrary.remember(food, context: context)
             entry.update(food: food, quantity: quantity, portion: portion, meal: meal)
         }
         onDone()
-    }
-
-    /// Today: now. Another day: that day at the current time of day.
-    static func timestamp(on day: Date, now: Date = .now, calendar: Calendar = .current) -> Date {
-        if calendar.isDate(day, inSameDayAs: now) { return now }
-        let t = calendar.dateComponents([.hour, .minute, .second], from: now)
-        return calendar.date(bySettingHour: t.hour ?? 12, minute: t.minute ?? 0, second: t.second ?? 0, of: day) ?? day
     }
 }
 
@@ -222,6 +222,8 @@ struct EditEntryView: View {
         Group {
             if let id = entry.foodSourceID {
                 FoodDetailView(sourceID: id, mode: .edit(entry)) { dismiss() }
+            } else if entry.isQuickAdd {
+                QuickAddView(editing: entry) { dismiss() }
             } else {
                 ContentUnavailableView("Can't edit this entry", systemImage: "pencil.slash")
             }

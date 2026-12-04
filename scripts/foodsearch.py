@@ -154,10 +154,21 @@ def score(row, query_words, prefix_last, bm25_position):
 def personal_matches(row, query_words, prefix_last):
     """Whether every query word matches a word of the food's name or brand (the last as a prefix while
     typing): how your own foods join a search without FTS."""
+    return personal_match_quality(row, query_words, prefix_last) is not None
+
+
+def personal_match_quality(row, query_words, prefix_last):
+    """Average best word_match of the query words against the food's name and brand (1.0 = every word
+    whole), or None if a word doesn't match at all."""
     words = tokens(row["display_name"]) + tokens(row["brand"] or "")
     n = len(query_words)
-    return all(any(word_match(q, w, prefix_last and i == n - 1) for w in words)
-               for i, q in enumerate(query_words))
+    total = 0.0
+    for i, q in enumerate(query_words):
+        best = max((word_match(q, w, prefix_last and i == n - 1) for w in words), default=0.0)
+        if best == 0:
+            return None
+        total += best
+    return total / max(1, n)
 
 
 def add_personal(personal, candidates, query_words, prefix_last):
@@ -216,9 +227,11 @@ def search(db, query, limit=25, branded=None, personal=()):
     )
     # "Your foods": up to PERSONAL_LIMIT of your foods matching every query word go first. A logged
     # Chick-fil-A sandwich belongs above generic sandwiches for "chicken sandwich", which no score boost can
-    # promise against the chain penalty and head-noun rules.
-    first = [i for i, (_, r) in enumerate(ranked)
-             if r["personal"] and personal_matches(r, words, prefix_last)][:PERSONAL_LIMIT]
+    # promise against the chain penalty and head-noun rules. Whole-word matches before partial ones, then
+    # most used (favorites count as 1.0), then score.
+    mine = [(i, personal_match_quality(r, words, prefix_last)) for i, (_, r) in enumerate(ranked) if r["personal"]]
+    mine = sorted(((i, q) for i, q in mine if q is not None), key=lambda m: (-m[1], -ranked[m[0]][1]["usage"], m[0]))
+    first = [i for i, _ in mine[:PERSONAL_LIMIT]]
     rest = [i for i in range(len(ranked)) if i not in set(first)]
     ranked = [(ranked[i][0], ranked[i][1] | {"personal": i in first}) for i in first + rest]
     results, seen = [], set()

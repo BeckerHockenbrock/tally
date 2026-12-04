@@ -51,6 +51,16 @@ struct FoodDetail: Hashable, Sendable {
     /// Year the nutrition was published (restaurant menus), if known.
     var dataYear: Int?
 
+    /// What a food opens with, and what one-tap "+" logs: last time's amount when that unit still exists,
+    /// else 1 of the food's first portion ("1 large"), else 100 g.
+    func startingAmount(quantity: Double? = nil, unit: String? = nil) -> (quantity: Double, portion: Portion) {
+        if let unit, let match = portions.first(where: { $0.label == unit }) {
+            return (quantity.flatMap { $0 > 0 ? $0 : nil } ?? 1, match)
+        }
+        if let first = portions.first, first != .gram { return (1, first) }
+        return (100, .gram)
+    }
+
     func nutrition(grams: Double) -> Nutrition {
         let f = grams / 100
         let s = summary

@@ -60,6 +60,37 @@ final class LogEntry {
         apply(food.nutrition(grams: grams))
     }
 
+    /// Quick add: just calories and macros, no food behind it (`foodSourceID` is nil).
+    init(date: Date, meal: Meal, quickAdd name: String, nutrition: Nutrition) {
+        id = UUID()
+        self.date = date
+        mealRaw = meal.rawValue
+        foodSourceID = nil
+        self.name = name
+        brand = nil
+        quantity = 1
+        unitLabel = Self.quickAddUnit
+        grams = 0
+        kcal = 0; protein = 0; carbs = 0; fat = 0
+        apply(nutrition)
+    }
+
+    static let quickAddUnit = "quick add"
+    var isQuickAdd: Bool { foodSourceID == nil && unitLabel == Self.quickAddUnit }
+
+    func updateQuickAdd(name: String, nutrition: Nutrition, meal: Meal) {
+        self.name = name
+        self.meal = meal
+        apply(nutrition)
+    }
+
+    /// Today: now. Another day: that day at the current time of day.
+    static func timestamp(on day: Date, now: Date = .now, calendar: Calendar = .current) -> Date {
+        if calendar.isDate(day, inSameDayAs: now) { return now }
+        let t = calendar.dateComponents([.hour, .minute, .second], from: now)
+        return calendar.date(bySettingHour: t.hour ?? 12, minute: t.minute ?? 0, second: t.second ?? 0, of: day) ?? day
+    }
+
     var meal: Meal {
         get { Meal(rawValue: mealRaw) ?? .snacks }
         set { mealRaw = newValue.rawValue }
@@ -84,6 +115,7 @@ final class LogEntry {
 
     /// "2 large (50 g)", "150 g", "1.5 cup"
     var amountDescription: String {
+        if isQuickAdd { return "Quick add" }
         let q = quantity.formatted(.number.precision(.fractionLength(0...2)))
         if unitLabel == "g" || unitLabel == "oz" { return "\(q) \(unitLabel)" }
         // Portion labels already start with a count ("1 large"); show "2 × 1 large" only when needed.

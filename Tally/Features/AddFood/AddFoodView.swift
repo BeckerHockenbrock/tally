@@ -1,28 +1,46 @@
 import SwiftUI
 import SwiftData
 
+/// Find a food and log it: History, Favorites and My Foods with one-tap "+", or search everything.
 struct AddFoodView: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.modelContext) private var context
     let day: Date
-    let meal: Meal
 
+    @State private var meal: Meal
+    @State private var tab: Tab = .history
     @State private var query = ""
     @State private var results: [FoodSummary] = []
     @State private var searching = false
-    @State private var searchFocused = true
-    @State private var selected: Selection?
+    @State private var searchFocused = false
+    @State private var path: [Route] = []
     @State private var scanning = false
-    /// Read from the diary each time the sheet opens.
+    /// Read from the diary each time the sheet opens. Not reloaded after a one-tap log, so rows don't jump.
     @State private var usage = FoodUsage([])
-    /// Your logged and scanned foods, for "Your foods" in search.
-    @State private var personal: [FoodSearch.Personal] = []
     @State private var loaded = false
+    /// Rows whose "+" just logged, showing a checkmark for a moment.
+    @State private var justLoggedIDs: Set<String> = []
+    @State private var banner: Banner?
+    /// Your logged, scanned and starred foods, for "Your foods" in search and the tabs.
+    @Query private var savedFoods: [UserFood]
+    @Query(filter: #Predicate<UserFood> { $0.favorite }, sort: \UserFood.name) private var favorites: [UserFood]
     private var pack = BrandedPack.shared
 
     init(day: Date, meal: Meal) {
         self.day = day
-        self.meal = meal
+        _meal = State(initialValue: meal)
+    }
+
+    enum Tab: String, CaseIterable, Identifiable {
+        case history = "History", favorites = "Favorites", myFoods = "My Foods"
+        var id: String { rawValue }
+    }
+
+    /// What's pushed on the stack. One typed path, because separate `item:` / `isPresented:`
+    /// destinations on the same stack sometimes ignored the first tap.
+    enum Route: Hashable {
+        case food(Selection)
+        case quickAdd
     }
 
     struct Selection: Identifiable, Hashable {
@@ -32,37 +50,47 @@ struct AddFoodView: View {
         var id: String { sourceID }
     }
 
+    /// "Added Cottage cheese to Dinner" with Undo, after a one-tap log.
+    struct Banner: Identifiable {
+        let id = UUID()
+        let text: String
+        let entry: LogEntry
+    }
+
     var body: some View {
-        NavigationStack {
+        NavigationStack(path: $path) {
             List {
                 if FoodDatabase.shared == nil {
                     Label("The food database couldn't be opened. Rebuild the app.", systemImage: "exclamationmark.triangle")
                         .foregroundStyle(.orange)
                 }
-                if query.trimmingCharacters(in: .whitespaces).isEmpty {
-                    recentSection
-                } else {
+                if isSearching {
                     resultsSection
+                } else {
+                    browseSection
                 }
             }
             .listStyle(.plain)
-            .navigationTitle("Add to \(meal.title)")
+            .scrollContentBackground(.hidden)
+            .background(Color(.systemGroupedBackground))
             .navigationBarTitleDisplayMode(.inline)
             .searchable(text: $query, isPresented: $searchFocused,
-                        placement: .navigationBarDrawer(displayMode: .always), prompt: "Search foods")
+                        placement: .navigationBarDrawer(displayMode: .always), prompt: "Search foods and brands")
             .autocorrectionDisabled()
             .textInputAutocapitalization(.never)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Done") { dismiss() } }
-                ToolbarItem(placement: .primaryAction) {
-                    Button { scanning = true } label: { Label("Scan barcode", systemImage: "barcode.viewfinder") }
-                        .accessibilityIdentifier("scanBarcode")
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Close", systemImage: "xmark") { dismiss() }
                 }
+                ToolbarItem(placement: .principal) { mealMenu }
             }
-            .task(id: SearchKey(query: query, packInstalled: pack.state == .installed, loaded: loaded)) {
+            .task(id: SearchKey(query: query, packInstalled: pack.state == .installed, loaded: loaded,
+                                favorites: favoriteIDs)) {
                 await runSearch()
             }
             .onAppear(perform: loadUsage)
+            .safeAreaInset(edge: .bottom) { bannerView }
+            .sensoryFeedback(.success, trigger: banner?.id)
             .sheet(isPresented: $scanning) {
                 ScanView(onFound: { id in
                     select(id)
@@ -70,86 +98,265 @@ struct AddFoodView: View {
                     searchFocused = true
                 })
             }
-            .navigationDestination(item: $selected) { sel in
-                FoodDetailView(sourceID: sel.sourceID, mode: .add(day: day, meal: meal),
-                               initialQuantity: sel.lastQuantity, initialUnit: sel.lastUnit) {
-                    dismiss()
+            .navigationDestination(for: Route.self) { route in
+                switch route {
+                case .food(let sel):
+                    FoodDetailView(sourceID: sel.sourceID, mode: .add(day: day, meal: meal),
+                                   initialQuantity: sel.lastQuantity, initialUnit: sel.lastUnit) {
+                        dismiss()
+                    }
+                case .quickAdd:
+                    QuickAddView(day: day, meal: meal) { dismiss() }
                 }
             }
         }
     }
 
-    // MARK: Sections
+    private var isSearching: Bool { !query.trimmingCharacters(in: .whitespaces).isEmpty }
+
+    // MARK: Header
+
+    private var mealMenu: some View {
+        Menu {
+            Picker("Meal", selection: $meal) {
+                ForEach(Meal.allCases) { Label($0.title, systemImage: $0.icon).tag($0) }
+            }
+        } label: {
+            HStack(spacing: 4) {
+                Text(meal.title).font(.headline)
+                Image(systemName: "chevron.down").font(.caption.weight(.bold))
+            }
+            .foregroundStyle(Color.accentColor)
+        }
+        .accessibilityLabel("Meal: \(meal.title)")
+        .accessibilityIdentifier("mealMenu")
+    }
+
+    private var tabBar: some View {
+        HStack(spacing: 22) {
+            ForEach(Tab.allCases) { t in
+                Button {
+                    withAnimation(.snappy) { tab = t }
+                } label: {
+                    VStack(spacing: 6) {
+                        Text(t.rawValue)
+                            .font(.subheadline.weight(tab == t ? .semibold : .regular))
+                            .foregroundStyle(tab == t ? .primary : .secondary)
+                        Capsule()
+                            .fill(tab == t ? Color.primary : .clear)
+                            .frame(height: 2.5)
+                    }
+                    .fixedSize()
+                }
+                .buttonStyle(.plain)
+                .accessibilityAddTraits(tab == t ? .isSelected : [])
+                .accessibilityIdentifier("tab.\(t.rawValue)")
+            }
+            Spacer()
+        }
+    }
+
+    private var tiles: some View {
+        HStack(spacing: 10) {
+            ActionTile(title: "Barcode scan", systemImage: "barcode.viewfinder") { scanning = true }
+                .accessibilityIdentifier("scanBarcodeRow")
+            ActionTile(title: "Quick add", systemImage: "plus.magnifyingglass") { path.append(.quickAdd) }
+                .accessibilityIdentifier("quickAddTile")
+        }
+    }
+
+    // MARK: Browse (empty search)
+
+    @ViewBuilder private var browseSection: some View {
+        Group {
+            tabBar.padding(.top, 4)
+            tiles
+            if pack.state != .installed || pack.updateAvailable {
+                BrandedPackCard(pack: pack)
+            }
+        }
+        .listRowSeparator(.hidden)
+        .listRowBackground(Color.clear)
+
+        switch tab {
+        case .history: historyList
+        case .favorites: favoritesList
+        case .myFoods: myFoodsList
+        }
+    }
+
+    /// Foods you usually have at this meal, then everything else you've logged lately.
+    @ViewBuilder private var historyList: some View {
+        let usual = usage.recents(for: meal)
+        let others = usage.recents(excluding: Set(usual.map(\.sourceID)), limit: 25)
+        let uses = usual + others
+        if uses.isEmpty {
+            emptyState("Nothing logged yet", "clock", "Search for a food or scan a barcode, and it shows up here.")
+        } else {
+            listHeader("Recently logged")
+            ForEach(uses, id: \.sourceID) { use in
+                FoodCard(name: use.name, subtitle: subtitle(kcal: use.kcal, amount: use.amountDescription, brand: use.brand),
+                         favorite: favoriteIDs.contains(use.sourceID), logged: justLoggedIDs.contains(use.sourceID),
+                         onOpen: { path.append(.food(Selection(sourceID: use.sourceID, lastQuantity: use.quantity,
+                                                                      lastUnit: use.unitLabel))) },
+                         onLog: { quickLog(use.sourceID) })
+                    .accessibilityIdentifier("recent.\(use.sourceID)")
+            }
+        }
+    }
+
+    @ViewBuilder private var favoritesList: some View {
+        if favorites.isEmpty {
+            emptyState("No favorites yet", "star", "Tap the star on a food to keep it here.")
+        } else {
+            let sorted = favorites.enumerated()
+                .sorted { usage.score($0.element.sourceID) != usage.score($1.element.sourceID)
+                    ? usage.score($0.element.sourceID) > usage.score($1.element.sourceID) : $0.offset < $1.offset }
+                .map(\.element)
+            ForEach(sorted, id: \.sourceID) { food in
+                savedFoodCard(food).accessibilityIdentifier("favorite.\(food.sourceID)")
+            }
+        }
+    }
+
+    /// Products you've scanned (and, later, foods you create).
+    @ViewBuilder private var myFoodsList: some View {
+        let mine = savedFoods.filter { $0.barcode != nil }.sorted { $0.updatedAt > $1.updatedAt }
+        if mine.isEmpty {
+            emptyState("No foods of your own yet", "barcode", "Products you scan show up here.")
+        } else {
+            ForEach(mine, id: \.sourceID) { food in
+                savedFoodCard(food).accessibilityIdentifier("myFood.\(food.sourceID)")
+            }
+        }
+    }
+
+    private func savedFoodCard(_ food: UserFood) -> some View {
+        FoodCard(name: food.name, subtitle: subtitle(for: food.detail.summary), favorite: food.favorite,
+                 logged: justLoggedIDs.contains(food.sourceID),
+                 onOpen: { select(food.sourceID) }, onLog: { quickLog(food.sourceID) })
+    }
+
+    // MARK: Search results
+
+    @ViewBuilder private var resultsSection: some View {
+        if results.isEmpty && !searching {
+            ContentUnavailableView.search(text: query)
+                .listRowSeparator(.hidden)
+                .listRowBackground(Color.clear)
+        }
+        let mine = results.filter(\.personal)
+        if !mine.isEmpty {
+            listHeader("Your foods")
+            resultCards(mine)
+            listHeader("All foods")
+        }
+        resultCards(results.filter { !$0.personal })
+    }
+
+    private func resultCards(_ foods: [FoodSummary]) -> some View {
+        ForEach(foods, id: \.sourceID) { food in
+            FoodCard(name: food.name, subtitle: subtitle(for: food), badge: food.kind == "restaurant" ? "Restaurant" : nil,
+                     favorite: favoriteIDs.contains(food.sourceID), logged: justLoggedIDs.contains(food.sourceID),
+                     onOpen: { select(food.sourceID) }, onLog: { quickLog(food.sourceID) })
+                .accessibilityIdentifier("result.\(food.sourceID)")
+        }
+    }
+
+    // MARK: Rows
+
+    private func listHeader(_ title: String) -> some View {
+        Text(title)
+            .font(.title3.bold())
+            .padding(.top, 6)
+            .listRowSeparator(.hidden)
+            .listRowBackground(Color.clear)
+    }
+
+    private func emptyState(_ title: String, _ image: String, _ text: String) -> some View {
+        ContentUnavailableView(title, systemImage: image, description: Text(text))
+            .listRowSeparator(.hidden)
+            .listRowBackground(Color.clear)
+    }
+
+    /// What "+" logs: last time's amount when you've logged the food, else its default serving.
+    private func subtitle(for food: FoodSummary) -> String {
+        if let use = usage.last(food.sourceID) {
+            return subtitle(kcal: use.kcal, amount: use.amountDescription, brand: use.brand)
+        }
+        if let p = food.defaultPortion {
+            return subtitle(kcal: food.kcal * p.grams / 100, amount: p.label, brand: food.brand)
+        }
+        return subtitle(kcal: food.kcal, amount: "100 g", brand: food.brand)
+    }
+
+    /// "172 kcal, 1 cup · Brand"
+    private func subtitle(kcal: Double, amount: String, brand: String?) -> String {
+        let main = "\(Int(kcal.rounded())) kcal, \(amount)"
+        return [main, brand].compactMap { $0 }.joined(separator: " · ")
+    }
+
+    @ViewBuilder private var bannerView: some View {
+        if let banner {
+            HStack {
+                Image(systemName: "checkmark.circle.fill").foregroundStyle(.green)
+                Text(banner.text).font(.subheadline).lineLimit(2)
+                Spacer(minLength: 8)
+                Button("Undo") { undo(banner) }
+                    .font(.subheadline.weight(.semibold))
+                    .accessibilityIdentifier("undoLog")
+            }
+            .padding(.horizontal, 16).padding(.vertical, 12)
+            .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 16))
+            .shadow(color: .black.opacity(0.15), radius: 10, y: 4)
+            .padding(.horizontal).padding(.bottom, 8)
+            .transition(.move(edge: .bottom).combined(with: .opacity))
+            .id(banner.id)
+        }
+    }
+
+    // MARK: Actions
 
     private struct SearchKey: Equatable {
         let query: String
         let packInstalled: Bool
         let loaded: Bool
+        let favorites: Set<String>
     }
 
-    @ViewBuilder private var recentSection: some View {
-        // Also here because the toolbar button hides while the search field is active.
-        Button { scanning = true } label: {
-            Label("Scan a barcode", systemImage: "barcode.viewfinder")
-        }
-        .accessibilityIdentifier("scanBarcodeRow")
-        if pack.state != .installed || pack.updateAvailable {
-            BrandedPackCard(pack: pack)
-        }
-        let usual = usage.recents(for: meal)
-        let others = usage.recents(excluding: Set(usual.map(\.sourceID)))
-        if usual.isEmpty && others.isEmpty {
-            ContentUnavailableView("Search for a food", systemImage: "magnifyingglass",
-                                   description: Text("Try “egg”, “banana”, “greek yogurt” or “oatmeal”."))
-                .listRowSeparator(.hidden)
-        }
-        if !usual.isEmpty {
-            Section("Usual for \(meal.title)") { recentRows(usual) }
-        }
-        if !others.isEmpty {
-            Section("Recent") { recentRows(others) }
-        }
-    }
-
-    private func recentRows(_ uses: [FoodUsage.Use]) -> some View {
-        ForEach(uses, id: \.sourceID) { use in
-            Button {
-                selected = Selection(sourceID: use.sourceID, lastQuantity: use.quantity, lastUnit: use.unitLabel)
-            } label: {
-                FoodRow(name: use.name,
-                        subtitle: [use.brand, "\(use.amountDescription) · \(Int(use.kcal.rounded())) kcal"]
-                            .compactMap { $0 }.joined(separator: " · "))
-            }
-            .accessibilityIdentifier("recent.\(use.sourceID)")
-        }
-    }
-
-    @ViewBuilder private var resultsSection: some View {
-        if results.isEmpty && !searching {
-            ContentUnavailableView.search(text: query).listRowSeparator(.hidden)
-        }
-        let mine = results.filter(\.personal)
-        if mine.isEmpty {
-            resultRows(results)
-        } else {
-            Section("Your foods") { resultRows(mine) }
-            Section("All foods") { resultRows(results.filter { !$0.personal }) }
-        }
-    }
-
-    private func resultRows(_ foods: [FoodSummary]) -> some View {
-        ForEach(foods, id: \.sourceID) { food in
-            Button { select(food.sourceID) } label: {
-                FoodRow(name: food.name, subtitle: food.subtitle, badge: food.kind == "restaurant" ? "Restaurant" : nil)
-            }
-            .accessibilityIdentifier("result.\(food.sourceID)")
-        }
-    }
+    private var favoriteIDs: Set<String> { Set(favorites.map(\.sourceID)) }
 
     /// Opens a food, pre-filled with the amount you logged last time.
     private func select(_ sourceID: String) {
-        let last = usage.last(sourceID) ?? Self.lastUse(sourceID, context: context)
-        selected = Selection(sourceID: sourceID, lastQuantity: last?.quantity, lastUnit: last?.unitLabel)
+        let last = lastUse(sourceID)
+        path.append(.food(Selection(sourceID: sourceID, lastQuantity: last?.quantity, lastUnit: last?.unitLabel)))
+    }
+
+    /// "+": logs last time's amount (or the default serving) to the chosen meal without leaving the screen.
+    private func quickLog(_ sourceID: String) {
+        Task {
+            guard let food = await FoodLibrary.detail(sourceID: sourceID, context: context) else { return }
+            let last = lastUse(sourceID)
+            let start = food.startingAmount(quantity: last?.quantity, unit: last?.unitLabel)
+            let entry = FoodLibrary.log(food, quantity: start.quantity, portion: start.portion, meal: meal, day: day,
+                                        context: context)
+            justLoggedIDs.insert(sourceID)
+            let new = Banner(text: "Added \(entry.name) to \(meal.title) · \(Int(entry.kcal.rounded())) kcal", entry: entry)
+            withAnimation(.snappy) { banner = new }
+            try? await Task.sleep(for: .seconds(1.5))
+            justLoggedIDs.remove(sourceID)
+            try? await Task.sleep(for: .seconds(4.5))  // banner shows 6 s in all, time enough to Undo
+            if banner?.id == new.id { withAnimation(.snappy) { banner = nil } }
+        }
+    }
+
+    private func undo(_ b: Banner) {
+        context.delete(b.entry)
+        withAnimation(.snappy) { banner = nil }
+    }
+
+    private func lastUse(_ sourceID: String) -> FoodUsage.Use? {
+        usage.last(sourceID) ?? Self.lastUse(sourceID, context: context)
     }
 
     /// The newest entry for a food, however old (usage only reads the last 180 days).
@@ -163,9 +370,14 @@ struct AddFoodView: View {
     private func loadUsage() {
         guard !loaded else { return }
         usage = FoodUsage.load(context)
-        let foods = (try? context.fetch(FetchDescriptor<UserFood>())) ?? []
-        personal = foods.map { FoodSearch.Personal(summary: $0.detail.summary, usage: usage.score($0.sourceID)) }
         loaded = true
+    }
+
+    /// Favorites count as foods you log all the time, so they lead "Your foods".
+    private var personal: [FoodSearch.Personal] {
+        savedFoods.map { food in
+            FoodSearch.Personal(summary: food.detail.summary, usage: food.favorite ? 1 : usage.score(food.sourceID))
+        }
     }
 
     private func runSearch() async {
@@ -184,26 +396,80 @@ struct AddFoodView: View {
     }
 }
 
-private struct FoodRow: View {
+/// A food as a card: tap to open it, "+" to log it straight away.
+private struct FoodCard: View {
     let name: String
     let subtitle: String
     var badge: String?
+    var favorite = false
+    var logged = false
+    let onOpen: () -> Void
+    let onLog: () -> Void
 
     var body: some View {
-        HStack {
-            VStack(alignment: .leading, spacing: 3) {
-                Text(name).foregroundStyle(.primary).lineLimit(2)
-                Text(subtitle).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+        HStack(spacing: 12) {
+            Button(action: onOpen) {
+                VStack(alignment: .leading, spacing: 4) {
+                    HStack(spacing: 6) {
+                        Text(name).font(.body).foregroundStyle(.primary).lineLimit(2)
+                        if favorite {
+                            Image(systemName: "star.fill").font(.caption).foregroundStyle(.yellow)
+                                .accessibilityLabel("Favorite")
+                        }
+                    }
+                    HStack(spacing: 6) {
+                        Text(subtitle).font(.subheadline).foregroundStyle(.secondary).lineLimit(1)
+                        if let badge {
+                            Text(badge).font(.caption2.weight(.medium))
+                                .padding(.horizontal, 6).padding(.vertical, 2)
+                                .background(.orange.opacity(0.15), in: Capsule())
+                                .foregroundStyle(.orange)
+                        }
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .contentShape(Rectangle())
             }
-            Spacer(minLength: 8)
-            if let badge {
-                Text(badge).font(.caption2.weight(.medium))
-                    .padding(.horizontal, 6).padding(.vertical, 2)
-                    .background(.orange.opacity(0.15), in: Capsule())
-                    .foregroundStyle(.orange)
+            .buttonStyle(.plain)
+
+            Button(action: onLog) {
+                Image(systemName: logged ? "checkmark" : "plus")
+                    .font(.title3.weight(.semibold))
+                    .foregroundStyle(logged ? Color.green : Color.accentColor)
+                    .frame(width: 44, height: 44)
+                    .background(Color(.tertiarySystemFill), in: Circle())
+                    .contentTransition(.symbolEffect(.replace))
             }
+            .buttonStyle(.plain)
+            .disabled(logged)
+            .accessibilityLabel(logged ? "Added" : "Add \(name)")
         }
-        .contentShape(Rectangle())
+        .padding(.leading, 16).padding(.trailing, 10).padding(.vertical, 10)
+        .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 16))
+        .listRowSeparator(.hidden)
+        .listRowBackground(Color.clear)
+        .listRowInsets(EdgeInsets(top: 4, leading: 16, bottom: 4, trailing: 16))
+    }
+}
+
+/// Barcode scan, Quick add.
+private struct ActionTile: View {
+    let title: String
+    let systemImage: String
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            VStack(spacing: 6) {
+                Image(systemName: systemImage).font(.title2)
+                Text(title).font(.subheadline.weight(.semibold))
+            }
+            .foregroundStyle(Color.accentColor)
+            .frame(maxWidth: .infinity)
+            .padding(.vertical, 14)
+            .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 14))
+        }
+        .buttonStyle(.plain)
     }
 }
 
