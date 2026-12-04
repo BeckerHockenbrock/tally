@@ -64,8 +64,9 @@ struct FoodUsage: Sendable {
     func last(_ sourceID: String) -> Use? { stats[sourceID]?.last }
 
     /// Foods you usually have at this meal, most used first.
-    func recents(for meal: Meal, limit: Int = 10) -> [Use] {
+    func recents(for meal: Meal, excluding: Set<String> = [], limit: Int = 10) -> [Use] {
         stats.values
+            .filter { !excluding.contains($0.last.sourceID) }
             .compactMap { s in s.mealWeight[meal].map { (s.last, $0) } }
             .sorted { $0.1 != $1.1 ? $0.1 > $1.1 : $0.0.date > $1.0.date }
             .prefix(limit).map(\.0)

@@ -1,4 +1,5 @@
 import Foundation
+import SwiftData
 import Testing
 @testable import Tally
 
@@ -50,6 +51,59 @@ struct FoodUsageTests {
         #expect(others == ["burrito", "chips"], "newest first, without the meal's own")
     }
 
+    @Test func quickAddIsLoggedButNotAFood() {
+        let entry = LogEntry(date: Self.now, meal: .dinner, quickAdd: "Restaurant dinner",
+                             nutrition: Nutrition(kcal: 900, protein: 40, carbs: 80, fat: 45))
+        #expect(entry.isQuickAdd)
+        #expect(entry.kcal == 900 && entry.fat == 45)
+        #expect(entry.amountDescription == "Quick add")
+        #expect(entry.use == nil, "no food behind it, so it stays out of recents and ranking")
+        entry.updateQuickAdd(name: "Pizza", nutrition: Nutrition(kcal: 600, protein: 25, carbs: 70, fat: 22),
+                             meal: .lunch)
+        #expect(entry.name == "Pizza" && entry.kcal == 600 && entry.meal == .lunch && entry.isQuickAdd)
+    }
+
+    @Test func recentsLeaveOutFavorites() {
+        let usage = FoodUsage([
+            Self.use("oatmeal", daysAgo: 1, meal: .breakfast), Self.use("coffee", daysAgo: 0, meal: .breakfast),
+            Self.use("burrito", daysAgo: 0, meal: .lunch),
+        ], now: Self.now)
+        #expect(usage.recents(for: .breakfast, excluding: ["coffee"]).map(\.sourceID) == ["oatmeal"])
+        #expect(usage.recents(excluding: ["coffee", "burrito"]).map(\.sourceID) == ["oatmeal"])
+    }
+
+    // MARK: Favorites
+
+    @MainActor @Test func starringKeepsACopyAndUnstarringKeepsIt() async throws {
+        let container = try ModelContainer(for: LogEntry.self, UserFood.self,
+                                           configurations: ModelConfiguration(isStoredInMemoryOnly: true))
+        let context = container.mainContext
+        let db = try #require(FoodDatabase.shared)
+        let egg = try #require(await db.search("egg").first)
+        let detail = try #require(await db.detail(sourceID: egg.sourceID))
+
+        #expect(!FoodLibrary.isFavorite(sourceID: egg.sourceID, context: context))
+        FoodLibrary.setFavorite(detail, true, context: context)
+        #expect(FoodLibrary.isFavorite(sourceID: egg.sourceID, context: context))
+        let saved = try #require(FoodLibrary.saved(sourceID: egg.sourceID, context: context))
+        #expect(saved.detail.summary.name == egg.name, "opens without its database")
+
+        FoodLibrary.setFavorite(detail, false, context: context)
+        #expect(!FoodLibrary.isFavorite(sourceID: egg.sourceID, context: context))
+        #expect(try context.fetchCount(FetchDescriptor<UserFood>()) == 1, "one copy, not a second one")
+    }
+
+    @Test func favoriteLeadsYourFoods() async throws {
+        let db = try #require(FoodDatabase.shared)
+        let yogurts = await db.search("greek yogurt")
+        let logged = try #require(yogurts.first)
+        let starred = try #require(yogurts.dropFirst(3).first)
+        // AddFoodView passes favorites with usage 1, ahead of a food logged once today (~0.63).
+        let results = await db.search("greek yogurt", personal: [Self.personal(logged, usage: 0.63),
+                                                                 Self.personal(starred, usage: 1)])
+        #expect(results.prefix(2).map(\.sourceID) == [starred.sourceID, logged.sourceID])
+    }
+
     // MARK: Search
 
     static func personal(_ summary: FoodSummary, usage: Double) -> FoodSearch.Personal {
@@ -88,6 +142,16 @@ struct FoodUsageTests {
         let results = await db.search("egg", personal: [Self.personal(whole, usage: 0.1),
                                                         Self.personal(other, usage: 0.95)])
         #expect(results.prefix(2).map(\.sourceID) == [other.sourceID, whole.sourceID])
+    }
+
+    @Test func wholeWordMatchBeatsHeavierUsedPartialMatch() async throws {
+        let db = try #require(FoodDatabase.shared)
+        let egg = try #require(await db.search("egg").first)
+        let eggplant = try #require(await db.search("eggplant parmesan").first)
+        // You eat eggplant parmesan all the time, eggs once: typing "egg" still means eggs first.
+        let results = await db.search("egg", personal: [Self.personal(eggplant, usage: 0.95),
+                                                        Self.personal(egg, usage: 0.1)])
+        #expect(results.prefix(2).map(\.sourceID) == [egg.sourceID, eggplant.sourceID])
     }
 
     @Test func noPersonalFoodsLeavesRankingAlone() async throws {

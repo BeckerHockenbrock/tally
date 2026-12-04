@@ -25,6 +25,8 @@ final class UserFood {
     /// Normalized barcode (see `Barcode.normalized`), for scanned products.
     var barcode: String?
     var updatedAt: Date
+    /// Starred on Food Detail: listed under Favorites in Add Food and first in search.
+    var favorite = false
 
     init(_ food: FoodDetail, barcode: String? = nil) {
         sourceID = food.summary.sourceID
@@ -81,11 +83,33 @@ enum FoodLibrary {
     }
 
     /// Keeps a copy of the food (insert or refresh).
-    static func remember(_ food: FoodDetail, barcode: String? = nil, context: ModelContext) {
+    @discardableResult
+    static func remember(_ food: FoodDetail, barcode: String? = nil, context: ModelContext) -> UserFood {
         if let existing = saved(sourceID: food.summary.sourceID, context: context) {
             existing.update(from: food, barcode: barcode)
-        } else {
-            context.insert(UserFood(food, barcode: barcode))
+            return existing
         }
+        let new = UserFood(food, barcode: barcode)
+        context.insert(new)
+        return new
+    }
+
+    /// Logs a food (and keeps a copy of it, so it reopens from recents even without its database).
+    @discardableResult
+    static func log(_ food: FoodDetail, quantity: Double, portion: Portion, meal: Meal, day: Date,
+                    context: ModelContext) -> LogEntry {
+        remember(food, context: context)
+        let entry = LogEntry(date: LogEntry.timestamp(on: day), meal: meal, food: food, quantity: quantity, portion: portion)
+        context.insert(entry)
+        return entry
+    }
+
+    static func isFavorite(sourceID: String, context: ModelContext) -> Bool {
+        saved(sourceID: sourceID, context: context)?.favorite ?? false
+    }
+
+    /// Stars or unstars a food, keeping a copy so it opens even without its database.
+    static func setFavorite(_ food: FoodDetail, _ favorite: Bool, context: ModelContext) {
+        remember(food, context: context).favorite = favorite
     }
 }
