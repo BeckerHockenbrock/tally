@@ -166,6 +166,12 @@ private struct DayLog: View {
     @AppStorage(Goals.proteinKey) private var proteinGoal = Goals.defaults[Goals.proteinKey]!
     @AppStorage(Goals.carbsKey) private var carbsGoal = Goals.defaults[Goals.carbsKey]!
     @AppStorage(Goals.fatKey) private var fatGoal = Goals.defaults[Goals.fatKey]!
+    @AppStorage(AppleHealth.Keys.addExercise) private var addExercise = false
+    @AppStorage(AppleHealth.Keys.maintenance) private var maintenance = false
+    @AppStorage(Goals.macroModeKey) private var macroMode = Goals.MacroMode.grams
+    @Environment(AppleHealth.self) private var health
+    /// Calories burned on `day`, from Apple Health.
+    @State private var burned: Burned?
 
     init(day: Date, addingTo: Binding<Meal?>, editing: Binding<LogEntry?>,
          copy: @escaping ([LogEntry], Date, Meal) -> Void, chooseCopyTarget: @escaping (TodayView.MealRef) -> Void,
@@ -188,7 +194,10 @@ private struct DayLog: View {
         List {
             Section {
                 SummaryCard(total: total, kcalGoal: kcalGoal, proteinGoal: proteinGoal,
-                            carbsGoal: carbsGoal, fatGoal: fatGoal)
+                            carbsGoal: carbsGoal, fatGoal: fatGoal,
+                            burned: health.isConnected ? burned : nil,
+                            mode: health.isConnected ? CalorieGoal.mode(maintenance: maintenance, addExercise: addExercise) : .fixed,
+                            scalesMacros: macroMode == .percent)
             }
             .listRowInsets(EdgeInsets())
             .listRowBackground(Color.clear)
@@ -227,6 +236,15 @@ private struct DayLog: View {
             }
         }
         .listStyle(.insetGrouped)
+        .task(id: BurnedKey(day: day, revision: health.activityRevision, connected: health.isConnected)) {
+            burned = await health.burned(on: [day])[day]
+        }
+    }
+
+    private struct BurnedKey: Equatable {
+        let day: Date
+        let revision: Int
+        let connected: Bool
     }
 
     /// "Copy yesterday's dinner · 3 items · 640 kcal", on a meal with nothing logged yet.
@@ -304,6 +322,14 @@ private struct EntryRow: View {
 private struct SummaryCard: View {
     let total: Nutrition
     let kcalGoal, proteinGoal, carbsGoal, fatGoal: Double
+    /// Calories burned from Apple Health; nil when not connected or no data.
+    var burned: Burned?
+    var mode = CalorieGoal.Mode.fixed
+    /// Macros set as % of calories follow the day's calorie goal.
+    var scalesMacros = false
+
+    private var goal: Double { CalorieGoal.goal(fixed: kcalGoal, burned: burned, mode: mode) }
+    private var macroScale: Double { scalesMacros && kcalGoal > 0 ? goal / kcalGoal : 1 }
 
     var body: some View {
         VStack(spacing: 16) {
@@ -311,8 +337,8 @@ private struct SummaryCard: View {
                 ZStack {
                     Circle().stroke(.quaternary, lineWidth: 12)
                     Circle()
-                        .trim(from: 0, to: min(1, total.kcal / max(1, kcalGoal)))
-                        .stroke(total.kcal > kcalGoal ? Color.orange : Color.accentColor,
+                        .trim(from: 0, to: min(1, total.kcal / max(1, goal)))
+                        .stroke(total.kcal > goal ? Color.orange : Color.accentColor,
                                 style: StrokeStyle(lineWidth: 12, lineCap: .round))
                         .rotationEffect(.degrees(-90))
                     VStack(spacing: 0) {
@@ -324,23 +350,67 @@ private struct SummaryCard: View {
                 .animation(.smooth, value: total.kcal)
 
                 VStack(alignment: .leading, spacing: 4) {
-                    let remaining = kcalGoal - total.kcal
+                    let remaining = goal - total.kcal
                     Text(remaining >= 0 ? "\(Int(remaining.rounded())) left" : "\(Int(-remaining.rounded())) over")
                         .font(.title3.bold()).monospacedDigit()
-                    Text("Goal \(Int(kcalGoal)) kcal").font(.subheadline).foregroundStyle(.secondary)
+                    let goalName = mode == .maintenance && CalorieGoal.usesHealth(burned: burned, mode: mode)
+                        ? "Maintenance" : "Goal"
+                    let goalNumber = (goalName == "Goal" ? kcalGoal : goal).kcalText
+                    // Maintenance numbers can be too wide next to the ring; drop "kcal" before truncating.
+                    ViewThatFits(in: .horizontal) {
+                        Text("\(goalName) \(goalNumber) kcal")
+                        Text("\(goalName) \(goalNumber)")
+                    }
+                    .font(.subheadline).foregroundStyle(.secondary).monospacedDigit()
+                    .accessibilityIdentifier("today.goal")
+                    burnedLine
                 }
                 Spacer(minLength: 0)
             }
             HStack(spacing: 12) {
-                MacroBar(name: "Protein", value: total.protein, goal: proteinGoal, color: .pink)
-                MacroBar(name: "Carbs", value: total.carbs, goal: carbsGoal, color: .blue)
-                MacroBar(name: "Fat", value: total.fat, goal: fatGoal, color: .yellow)
+                MacroBar(name: "Protein", value: total.protein, goal: (proteinGoal * macroScale).rounded(), color: .pink)
+                MacroBar(name: "Carbs", value: total.carbs, goal: (carbsGoal * macroScale).rounded(), color: .blue)
+                MacroBar(name: "Fat", value: total.fat, goal: (fatGoal * macroScale).rounded(), color: .yellow)
             }
         }
         .padding()
         .background(.background, in: RoundedRectangle(cornerRadius: 20))
         .padding(.horizontal)
         .padding(.top, 4)
+    }
+
+    /// "🔥 2,180 resting + 412 active" in maintenance, otherwise "🔥 412 burned" (active).
+    @ViewBuilder private var burnedLine: some View {
+        let active = (burned?.active ?? 0).kcalText
+        if mode == .maintenance, let resting = burned?.resting, resting > 0 {
+            flame("\(resting.kcalText) resting + \(active) active",
+                  label: "Maintenance from Apple Health: \(resting.kcalText) resting and \(active) active calories")
+        } else {
+            if let a = burned?.active {
+                let n = a.kcalText
+                flame(mode == .plusExercise ? "+\(n) burned" : "\(n) burned",
+                      label: "\(n) active calories burned, from Apple Health" + (mode == .plusExercise ? ", added to your goal" : ""))
+            }
+            if mode == .maintenance {
+                Text("No resting calories in Health, so using your goal")
+                    .font(.caption).foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityIdentifier("today.noResting")
+            }
+        }
+    }
+
+    private func flame(_ text: String, label: String) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 4) {
+            Image(systemName: "flame.fill").foregroundStyle(.orange)
+            Text(text).monospacedDigit()
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .font(.subheadline)
+        .foregroundStyle(.secondary)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(label)
+        .accessibilityIdentifier("today.burned")
     }
 }
 
@@ -361,5 +431,10 @@ struct MacroBar: View {
 }
 
 #Preview {
-    TodayView().modelContainer(for: LogEntry.self, inMemory: true)
+    TodayView().modelContainer(for: LogEntry.self, inMemory: true).environment(AppleHealth())
+}
+
+private extension Double {
+    /// Whole kcal with grouping, e.g. "2,180".
+    var kcalText: String { Int(rounded()).formatted() }
 }

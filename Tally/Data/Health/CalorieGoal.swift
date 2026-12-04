@@ -1,0 +1,78 @@
+import Foundation
+
+/// Calories burned on a day, from Apple Health.
+struct Burned: Hashable, Sendable {
+    /// Active calories so far.
+    var active: Double?
+    /// Resting (basal) calories. For today this is the whole day's expected amount, not just so far
+    /// (see `CalorieGoal.restingForToday`).
+    var resting: Double?
+
+    var total: Double? { resting.map { $0 + (active ?? 0) } }
+}
+
+/// The day's calorie goal: the fixed goal, the fixed goal plus exercise, or what Health says you
+/// burned (maintenance).
+enum CalorieGoal {
+    enum Mode: Hashable, Sendable { case fixed, plusExercise, maintenance }
+
+    static func mode(maintenance: Bool, addExercise: Bool) -> Mode {
+        maintenance ? .maintenance : addExercise ? .plusExercise : .fixed
+    }
+
+    /// Maintenance without resting calories (no Apple Watch, or a day with no data) falls back to
+    /// the fixed goal, so the goal never collapses to just a few hundred active calories.
+    static func goal(fixed: Double, burned: Burned?, mode: Mode) -> Double {
+        switch mode {
+        case .fixed:
+            fixed
+        case .plusExercise:
+            fixed + (burned?.active ?? 0)
+        case .maintenance:
+            if let total = burned?.total, (burned?.resting ?? 0) > 0 { total } else { fixed }
+        }
+    }
+
+    /// Whether `goal` came from Health rather than the fixed goal.
+    static func usesHealth(burned: Burned?, mode: Mode) -> Bool {
+        switch mode {
+        case .fixed: false
+        case .plusExercise: (burned?.active ?? 0) > 0
+        case .maintenance: (burned?.resting ?? 0) > 0
+        }
+    }
+
+    /// Resting calories add up through the day, so 9 a.m. would show only a third of them. Today uses
+    /// your usual full day instead: the average of the last week's days that have data (or what's
+    /// recorded so far, if that's already more). With no history it scales up what's recorded so
+    /// far once a few hours have passed, and gives nil before that.
+    static func restingForToday(soFar: Double?, history: [Double], elapsed: TimeInterval,
+                                dayLength: TimeInterval) -> Double? {
+        let usual = history.filter { $0 > 0 }
+        if !usual.isEmpty {
+            return max(soFar ?? 0, usual.reduce(0, +) / Double(usual.count))
+        }
+        guard let soFar, soFar > 0, elapsed >= 3 * 3600, dayLength > 0 else { return nil }
+        return soFar * dayLength / min(elapsed, dayLength)
+    }
+
+    /// Per-day burned calories for `days` from daily sums keyed by the start of each day.
+    /// Future days get nothing; today gets its resting calories projected to the whole day.
+    static func burned(days: [Date], active: [Date: Double], resting: [Date: Double], now: Date,
+                       calendar: Calendar = .current) -> [Date: Burned] {
+        let today = calendar.startOfDay(for: now)
+        var out: [Date: Burned] = [:]
+        for day in days.map(calendar.startOfDay) where day <= today {
+            var b = Burned(active: active[day], resting: resting[day])
+            if day == today {
+                let history = (1...7).compactMap { calendar.date(byAdding: .day, value: -$0, to: today) }
+                    .compactMap { resting[$0] }
+                let end = calendar.date(byAdding: .day, value: 1, to: today) ?? now
+                b.resting = restingForToday(soFar: resting[day], history: history,
+                                            elapsed: now.timeIntervalSince(today), dayLength: end.timeIntervalSince(today))
+            }
+            if b.active != nil || b.resting != nil { out[day] = b }
+        }
+        return out
+    }
+}
