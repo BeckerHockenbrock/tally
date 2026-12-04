@@ -44,7 +44,9 @@ actor FoodDatabase {
 
     // MARK: Search
 
-    func search(_ query: String, limit: Int = 40) -> [FoodSummary] {
+    /// `personal`: your logged and scanned foods with their usage; they rank up and join even when FTS
+    /// doesn't find them.
+    func search(_ query: String, limit: Int = 40, personal: [FoodSearch.Personal] = []) -> [FoodSummary] {
         let words = FoodSearch.queryWords(query)
         guard !words.isEmpty else { return [] }
         let prefixLast = !query.hasSuffix(" ")
@@ -54,6 +56,7 @@ actor FoodDatabase {
             candidates = fetchCandidates(FoodSearch.ftsQuery(words, prefixLast: prefixLast, op: " OR "),
                                          branded: FoodSearch.brandedFTSQuery(words, prefixLast: prefixLast, op: " OR "))
         }
+        candidates = FoodSearch.addPersonal(personal, to: candidates, queryWords: words, prefixLast: prefixLast)
         return FoodSearch.rank(candidates, queryWords: words, prefixLast: prefixLast, limit: limit)
     }
 

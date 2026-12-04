@@ -3,7 +3,7 @@ import SwiftData
 
 struct AddFoodView: View {
     @Environment(\.dismiss) private var dismiss
-    @Query private var history: [LogEntry]
+    @Environment(\.modelContext) private var context
     let day: Date
     let meal: Meal
 
@@ -13,14 +13,16 @@ struct AddFoodView: View {
     @State private var searchFocused = true
     @State private var selected: Selection?
     @State private var scanning = false
+    /// Read from the diary each time the sheet opens.
+    @State private var usage = FoodUsage([])
+    /// Your logged and scanned foods, for "Your foods" in search.
+    @State private var personal: [FoodSearch.Personal] = []
+    @State private var loaded = false
     private var pack = BrandedPack.shared
 
     init(day: Date, meal: Meal) {
         self.day = day
         self.meal = meal
-        var recent = FetchDescriptor<LogEntry>(sortBy: [SortDescriptor(\.date, order: .reverse)])
-        recent.fetchLimit = 200
-        _history = Query(recent)
     }
 
     struct Selection: Identifiable, Hashable {
@@ -57,11 +59,13 @@ struct AddFoodView: View {
                         .accessibilityIdentifier("scanBarcode")
                 }
             }
-            .task(id: SearchKey(query: query, packInstalled: pack.state == .installed)) { await runSearch() }
+            .task(id: SearchKey(query: query, packInstalled: pack.state == .installed, loaded: loaded)) {
+                await runSearch()
+            }
+            .onAppear(perform: loadUsage)
             .sheet(isPresented: $scanning) {
                 ScanView(onFound: { id in
-                    let last = history.first { $0.foodSourceID == id }
-                    selected = Selection(sourceID: id, lastQuantity: last?.quantity, lastUnit: last?.unitLabel)
+                    select(id)
                 }, onSearchByName: {
                     searchFocused = true
                 })
@@ -80,6 +84,7 @@ struct AddFoodView: View {
     private struct SearchKey: Equatable {
         let query: String
         let packInstalled: Bool
+        let loaded: Bool
     }
 
     @ViewBuilder private var recentSection: some View {
@@ -91,25 +96,31 @@ struct AddFoodView: View {
         if pack.state != .installed || pack.updateAvailable {
             BrandedPackCard(pack: pack)
         }
-        let recents = recentFoods
-        if recents.isEmpty {
+        let usual = usage.recents(for: meal)
+        let others = usage.recents(excluding: Set(usual.map(\.sourceID)))
+        if usual.isEmpty && others.isEmpty {
             ContentUnavailableView("Search for a food", systemImage: "magnifyingglass",
                                    description: Text("Try “egg”, “banana”, “greek yogurt” or “oatmeal”."))
                 .listRowSeparator(.hidden)
-        } else {
-            Section("Recent") {
-                ForEach(recents, id: \.foodSourceID) { entry in
-                    Button {
-                        if let id = entry.foodSourceID {
-                            selected = Selection(sourceID: id, lastQuantity: entry.quantity, lastUnit: entry.unitLabel)
-                        }
-                    } label: {
-                        FoodRow(name: entry.name,
-                                subtitle: [entry.brand, "\(entry.amountDescription) · \(Int(entry.kcal.rounded())) kcal"]
-                                    .compactMap { $0 }.joined(separator: " · "))
-                    }
-                }
+        }
+        if !usual.isEmpty {
+            Section("Usual for \(meal.title)") { recentRows(usual) }
+        }
+        if !others.isEmpty {
+            Section("Recent") { recentRows(others) }
+        }
+    }
+
+    private func recentRows(_ uses: [FoodUsage.Use]) -> some View {
+        ForEach(uses, id: \.sourceID) { use in
+            Button {
+                selected = Selection(sourceID: use.sourceID, lastQuantity: use.quantity, lastUnit: use.unitLabel)
+            } label: {
+                FoodRow(name: use.name,
+                        subtitle: [use.brand, "\(use.amountDescription) · \(Int(use.kcal.rounded())) kcal"]
+                            .compactMap { $0 }.joined(separator: " · "))
             }
+            .accessibilityIdentifier("recent.\(use.sourceID)")
         }
     }
 
@@ -117,25 +128,44 @@ struct AddFoodView: View {
         if results.isEmpty && !searching {
             ContentUnavailableView.search(text: query).listRowSeparator(.hidden)
         }
-        ForEach(results) { food in
-            Button {
-                let last = history.first { $0.foodSourceID == food.sourceID }
-                selected = Selection(sourceID: food.sourceID, lastQuantity: last?.quantity, lastUnit: last?.unitLabel)
-            } label: {
+        let mine = results.filter(\.personal)
+        if mine.isEmpty {
+            resultRows(results)
+        } else {
+            Section("Your foods") { resultRows(mine) }
+            Section("All foods") { resultRows(results.filter { !$0.personal }) }
+        }
+    }
+
+    private func resultRows(_ foods: [FoodSummary]) -> some View {
+        ForEach(foods, id: \.sourceID) { food in
+            Button { select(food.sourceID) } label: {
                 FoodRow(name: food.name, subtitle: food.subtitle, badge: food.kind == "restaurant" ? "Restaurant" : nil)
             }
             .accessibilityIdentifier("result.\(food.sourceID)")
         }
     }
 
-    /// Most recent entry per food, newest first.
-    private var recentFoods: [LogEntry] {
-        var seen = Set<String>()
-        return history.filter { entry in
-            guard let id = entry.foodSourceID else { return false }
-            return seen.insert(id).inserted
-        }
-        .prefix(15).map { $0 }
+    /// Opens a food, pre-filled with the amount you logged last time.
+    private func select(_ sourceID: String) {
+        let last = usage.last(sourceID) ?? Self.lastUse(sourceID, context: context)
+        selected = Selection(sourceID: sourceID, lastQuantity: last?.quantity, lastUnit: last?.unitLabel)
+    }
+
+    /// The newest entry for a food, however old (usage only reads the last 180 days).
+    private static func lastUse(_ sourceID: String, context: ModelContext) -> FoodUsage.Use? {
+        var d = FetchDescriptor<LogEntry>(predicate: #Predicate { $0.foodSourceID == sourceID },
+                                          sortBy: [SortDescriptor(\.date, order: .reverse)])
+        d.fetchLimit = 1
+        return (try? context.fetch(d))?.first?.use
+    }
+
+    private func loadUsage() {
+        guard !loaded else { return }
+        usage = FoodUsage.load(context)
+        let foods = (try? context.fetch(FetchDescriptor<UserFood>())) ?? []
+        personal = foods.map { FoodSearch.Personal(summary: $0.detail.summary, usage: usage.score($0.sourceID)) }
+        loaded = true
     }
 
     private func runSearch() async {
@@ -147,7 +177,7 @@ struct AddFoodView: View {
         searching = true
         try? await Task.sleep(for: .milliseconds(80))  // debounce fast typing
         guard !Task.isCancelled else { return }
-        let found = await db.search(q)
+        let found = await db.search(q, personal: personal)
         guard !Task.isCancelled else { return }
         results = found
         searching = false

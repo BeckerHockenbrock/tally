@@ -26,6 +26,8 @@ QUERY_STOP_WORDS = {"and", "with", "of"}  # "mac and cheese" = "Mac & Cheese"; a
 STOP_BRAND_WORDS = {"s", "the"} | QUERY_STOP_WORDS
 NICHE_WORDS = {"baby", "babyfood", "infant", "formula", "toddler"}
 SUBSTITUTE_WORDS = {"meatless", "imitation", "substitute", "vegetarian", "vegan", "replacement"}
+USAGE_BOOST = 5.0  # points for a food you log all the time (usage 1.0) that fully matches the query
+PERSONAL_LIMIT = 5  # most of your own foods listed first ("Your foods"), ahead of the normal ranking
 
 
 def tokens(text):
@@ -143,7 +145,35 @@ def score(row, query_words, prefix_last, bm25_position):
     s += restaurant_bonus
 
     s += 1.0 * bm25_position  # 1.0 for FTS's best match, ~0 for its worst candidate
+
+    # Foods you've logged before, when the query is about them ("egg" doesn't lift "Eggplant" much).
+    s += USAGE_BOOST * row.get("usage", 0.0) * fraction * fraction
     return s
+
+
+def personal_matches(row, query_words, prefix_last):
+    """Whether every query word matches a word of the food's name or brand (the last as a prefix while
+    typing): how your own foods join a search without FTS."""
+    words = tokens(row["display_name"]) + tokens(row["brand"] or "")
+    n = len(query_words)
+    return all(any(word_match(q, w, prefix_last and i == n - 1) for w in words)
+               for i, q in enumerate(query_words))
+
+
+def add_personal(personal, candidates, query_words, prefix_last):
+    """personal: dicts shaped like food rows plus "usage". Gives candidates their usage, and appends your
+    matching foods FTS didn't return. Appended foods rank on name match and usage alone."""
+    by_source = {}
+    for p in personal:
+        by_source.setdefault(p["source_id"], p)
+    out = [dict(r) | {"usage": by_source[r["source_id"]]["usage"], "personal": True} if r["source_id"] in by_source
+           else dict(r) | {"usage": 0.0, "personal": False} for r in candidates]
+    present = {r["source_id"] for r in out}
+    for p in personal:
+        if p["source_id"] not in present and personal_matches(p, query_words, prefix_last):
+            out.append({"niche": 0, "boost": 0.0, "keywords": None, "brand_aliases": None} | p | {"personal": True})
+            present.add(p["source_id"])
+    return out
 
 
 def query_words(query):
@@ -151,8 +181,9 @@ def query_words(query):
     return [w for w in words if w not in QUERY_STOP_WORDS] or words
 
 
-def search(db, query, limit=25, branded=None):
-    """db: core.sqlite. branded: the branded pack's connection, if installed."""
+def search(db, query, limit=25, branded=None, personal=()):
+    """db: core.sqlite. branded: the branded pack's connection, if installed. personal: your logged and
+    scanned foods (see add_personal)."""
     words = query_words(query)
     if not words:
         return []
@@ -177,11 +208,19 @@ def search(db, query, limit=25, branded=None):
     candidates = fetch(fts_query(words, prefix_last), branded_fts_query(words, prefix_last))
     if not candidates and len(words) > 1:
         candidates = fetch(fts_query(words, prefix_last, " OR "), branded_fts_query(words, prefix_last, " OR "))
+    candidates = add_personal(personal, candidates, words, prefix_last)
     total = max(1, len(candidates) - 1)
     ranked = sorted(
         ((score(r, words, prefix_last, 1 - i / total), r) for i, r in enumerate(candidates)),
         key=lambda pair: -pair[0],
     )
+    # "Your foods": up to PERSONAL_LIMIT of your foods matching every query word go first. A logged
+    # Chick-fil-A sandwich belongs above generic sandwiches for "chicken sandwich", which no score boost can
+    # promise against the chain penalty and head-noun rules.
+    first = [i for i, (_, r) in enumerate(ranked)
+             if r["personal"] and personal_matches(r, words, prefix_last)][:PERSONAL_LIMIT]
+    rest = [i for i in range(len(ranked)) if i not in set(first)]
+    ranked = [(ranked[i][0], ranked[i][1] | {"personal": i in first}) for i in first + rest]
     results, seen = [], set()
     for s, r in ranked:
         key = (r["display_name"].lower(), r["brand"])
