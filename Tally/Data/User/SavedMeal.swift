@@ -44,6 +44,33 @@ final class SavedMeal {
             fiber = entry.fiber; sugar = entry.sugar; sodium = entry.sodium
         }
 
+        /// An amount of a food, picked while building a meal (not logged).
+        init(food: FoodDetail, quantity: Double, portion: Portion) {
+            let s = food.summary
+            let grams = quantity * portion.grams
+            let n = food.nutrition(grams: grams)
+            foodSourceID = s.sourceID
+            name = s.name
+            brand = s.brand
+            self.quantity = quantity
+            unitLabel = portion.label
+            self.grams = grams
+            kcal = n.kcal; protein = n.protein; carbs = n.carbs; fat = n.fat
+            fiber = n.fiber; sugar = n.sugar; sodium = n.sodium
+        }
+
+        /// Calories and macros with no food behind them, like a quick add.
+        init(quickAdd name: String, nutrition n: Nutrition) {
+            foodSourceID = nil
+            self.name = name
+            brand = nil
+            quantity = 1
+            unitLabel = LogEntry.quickAddUnit
+            grams = 0
+            kcal = n.kcal; protein = n.protein; carbs = n.carbs; fat = n.fat
+            fiber = n.fiber; sugar = n.sugar; sodium = n.sodium
+        }
+
         var nutrition: Nutrition {
             Nutrition(kcal: kcal, protein: protein, carbs: carbs, fat: fat, fiber: fiber, sugar: sugar, sodium: sodium)
         }
@@ -114,6 +141,15 @@ enum SavedMeals {
         return saved
     }
 
+    /// A meal built from scratch in Add Food.
+    @discardableResult
+    static func create(name: String, items: [SavedMeal.Item], meal: Meal, context: ModelContext,
+                       now: Date = .now) -> SavedMeal {
+        let saved = SavedMeal(name: cleanName(name), items: items, meal: meal, now: now)
+        context.insert(saved)
+        return saved
+    }
+
     /// Logs every item of `saved` to `meal` on `day` and returns the new entries, in order.
     /// Today they're logged now; another day, at the current time of day. A second apart, so they stay in order.
     @discardableResult
@@ -166,4 +202,23 @@ enum SavedMeals {
     static func cleanName(_ name: String) -> String {
         name.trimmingCharacters(in: .whitespacesAndNewlines)
     }
+
+    /// "Chicken & 2 more" from item names, for a meal you're building.
+    static func suggestedName(items: [SavedMeal.Item]) -> String {
+        switch items.count {
+        case 0: ""
+        case 1: items[0].name
+        case 2: "\(items[0].name) & \(items[1].name)"
+        default: "\(items[0].name) & \(items.count - 1) more"
+        }
+    }
+}
+
+/// Where Add Food, Food Detail and Quick add send a food when they're filling a saved meal instead of the diary.
+struct MealPicker {
+    /// The meal being filled, for titles ("Add to My bowl").
+    var mealName: String
+    /// Adds an item and returns an id to take it out again (Undo).
+    var add: (SavedMeal.Item) -> UUID
+    var remove: (UUID) -> Void
 }

@@ -28,10 +28,20 @@ struct AddFoodView: View {
     @Query(filter: #Predicate<UserFood> { $0.favorite }, sort: \UserFood.name) private var favorites: [UserFood]
     @Query private var savedMeals: [SavedMeal]
     private var pack = BrandedPack.shared
+    /// Set when this screen fills a saved meal (Create meal) instead of logging to the diary.
+    private let picker: MealPicker?
 
     init(day: Date, meal: Meal) {
         self.day = day
+        picker = nil
         _meal = State(initialValue: meal)
+    }
+
+    /// Picks foods for a saved meal: "+" and Food Detail add to it, and nothing is logged.
+    init(picking picker: MealPicker) {
+        day = Calendar.current.startOfDay(for: .now)
+        self.picker = picker
+        _meal = State(initialValue: Meal.current())
     }
 
     enum Tab: String, CaseIterable, Identifiable {
@@ -46,6 +56,7 @@ struct AddFoodView: View {
         case quickAdd
         case createFood(name: String, barcode: String?)
         case savedMeal(UUID)
+        case createMeal
     }
 
     struct Selection: Identifiable, Hashable {
@@ -59,7 +70,7 @@ struct AddFoodView: View {
     struct Banner: Identifiable {
         let id = UUID()
         let text: String
-        let entries: [LogEntry]
+        let undo: () -> Void
     }
 
     var body: some View {
@@ -84,10 +95,20 @@ struct AddFoodView: View {
             .autocorrectionDisabled()
             .textInputAutocapitalization(.never)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("Close", systemImage: "xmark") { dismiss() }
+                if let picker {
+                    ToolbarItem(placement: .confirmationAction) {
+                        Button("Done") { dismiss() }.accessibilityIdentifier("pickDone")
+                    }
+                    ToolbarItem(placement: .principal) {
+                        Text(picker.mealName.isEmpty ? "Add to meal" : "Add to \(picker.mealName)")
+                            .font(.headline).lineLimit(1)
+                    }
+                } else {
+                    ToolbarItem(placement: .cancellationAction) {
+                        Button("Close", systemImage: "xmark") { dismiss() }
+                    }
+                    ToolbarItem(placement: .principal) { mealMenu }
                 }
-                ToolbarItem(placement: .principal) { mealMenu }
             }
             .task(id: SearchKey(query: query, packInstalled: pack.state == .installed, loaded: loaded,
                                 favorites: favoriteIDs, revision: searchRevision)) {
@@ -108,12 +129,17 @@ struct AddFoodView: View {
             .navigationDestination(for: Route.self) { route in
                 switch route {
                 case .food(let sel):
-                    FoodDetailView(sourceID: sel.sourceID, mode: .add(day: day, meal: meal),
+                    FoodDetailView(sourceID: sel.sourceID,
+                                   mode: childPicker.map { .pick($0) } ?? .add(day: day, meal: meal),
                                    initialQuantity: sel.lastQuantity, initialUnit: sel.lastUnit) {
-                        dismiss()
+                        finishedChild()
                     }
                 case .quickAdd:
-                    QuickAddView(day: day, meal: meal) { dismiss() }
+                    if let childPicker {
+                        QuickAddView(picking: childPicker) { finishedChild() }
+                    } else {
+                        QuickAddView(day: day, meal: meal) { dismiss() }
+                    }
                 case .createFood(let name, let barcode):
                     CustomFoodView(name: name, barcode: barcode) { saved in
                         searchRevision += 1
@@ -121,8 +147,13 @@ struct AddFoodView: View {
                         path[path.count - 1] = .food(Selection(sourceID: saved.summary.sourceID))
                     }
                 case .savedMeal(let id):
-                    if let saved = savedMeals.first(where: { $0.id == id }) {
+                    if let saved = savedMeal(id) {
                         SavedMealView(saved: saved, day: day, meal: meal) { _ in dismiss() }
+                    }
+                case .createMeal:
+                    MealBuilderView(meal: meal) { saved in
+                        // On to the new meal, ready to log; Back returns here.
+                        path[path.count - 1] = .savedMeal(saved.id)
                     }
                 }
             }
@@ -149,9 +180,12 @@ struct AddFoodView: View {
         .accessibilityIdentifier("mealMenu")
     }
 
+    /// No Meals tab while building a meal: meals don't nest.
+    private var tabs: [Tab] { picker == nil ? Tab.allCases : [.history, .favorites, .myFoods] }
+
     private var tabBar: some View {
         HStack(spacing: 22) {
-            ForEach(Tab.allCases) { t in
+            ForEach(tabs) { t in
                 Button {
                     withAnimation(.snappy) { tab = t }
                 } label: {
@@ -260,14 +294,30 @@ struct AddFoodView: View {
 
     /// Meals you've saved, the ones usually had at this meal first.
     @ViewBuilder private var mealsList: some View {
+        createMealRow
         if savedMeals.isEmpty {
             emptyState("No saved meals yet", "square.stack.3d.up",
-                       "On Today, open a meal's ••• menu and choose Save as a meal. It logs here in one tap.")
+                       "Create one here, or on Today open a meal's ••• menu and choose Save as a meal. It logs here in one tap.")
         } else {
             ForEach(SavedMeals.sorted(savedMeals, for: meal)) { saved in
                 savedMealCard(saved)
             }
         }
+    }
+
+    private var createMealRow: some View {
+        Button {
+            path.append(.createMeal)
+        } label: {
+            Label("Create a meal", systemImage: "plus.square.on.square")
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(Color.accentColor)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.vertical, 8)
+        }
+        .listRowSeparator(.hidden)
+        .listRowBackground(Color.clear)
+        .accessibilityIdentifier("createMeal")
     }
 
     private func savedMealCard(_ saved: SavedMeal) -> some View {
@@ -287,13 +337,13 @@ struct AddFoodView: View {
     // MARK: Search results
 
     @ViewBuilder private var resultsSection: some View {
-        if results.isEmpty && !searching && SavedMeals.matching(savedMeals, query: query).isEmpty {
+        if results.isEmpty && !searching && matchingMeals.isEmpty {
             ContentUnavailableView.search(text: query)
                 .listRowSeparator(.hidden)
                 .listRowBackground(Color.clear)
         }
         // Nothing has every word you typed ("grandma's zucchini bread"): offer to create it before the near misses.
-        let meals = SavedMeals.matching(savedMeals, query: query)
+        let meals = matchingMeals
         let createFirst = !searching && meals.isEmpty && !results.contains { food in
             let words = FoodSearch.queryWords(query)
             return FoodSearch.personalMatches(food, queryWords: words, prefixLast: !query.hasSuffix(" "))
@@ -311,6 +361,11 @@ struct AddFoodView: View {
         if !mine.isEmpty || !meals.isEmpty { listHeader("All foods") }
         resultCards(results.filter { !$0.personal })
         if !createFirst && !results.isEmpty { createFromSearchRow }
+    }
+
+    /// Your saved meals named like the search (not while building a meal).
+    private var matchingMeals: [SavedMeal] {
+        picker == nil ? SavedMeals.matching(savedMeals, query: query) : []
     }
 
     private var createFromSearchRow: some View {
@@ -407,15 +462,61 @@ struct AddFoodView: View {
             guard let food = await FoodLibrary.detail(sourceID: sourceID, context: context) else { return }
             let last = lastUse(sourceID)
             let start = food.startingAmount(quantity: last?.quantity, unit: last?.unitLabel)
-            let entry = FoodLibrary.log(food, quantity: start.quantity, portion: start.portion, meal: meal, day: day,
-                                        context: context)
             justLoggedIDs.insert(sourceID)
-            let new = Banner(text: "Added \(entry.name) to \(meal.title) · \(Int(entry.kcal.rounded())) kcal", entries: [entry])
-            withAnimation(.snappy) { banner = new }
+            if let picker {
+                FoodLibrary.remember(food, context: context)
+                let item = SavedMeal.Item(food: food, quantity: start.quantity, portion: start.portion)
+                let id = picker.add(item)
+                show(Banner(text: pickedText(item, picker), undo: { picker.remove(id) }))
+            } else {
+                let entry = FoodLibrary.log(food, quantity: start.quantity, portion: start.portion, meal: meal,
+                                            day: day, context: context)
+                show(Banner(text: "Added \(entry.name) to \(meal.title) · \(Int(entry.kcal.rounded())) kcal",
+                            undo: { context.delete(entry) }))
+            }
             try? await Task.sleep(for: .seconds(1.5))
             justLoggedIDs.remove(sourceID)
-            try? await Task.sleep(for: .seconds(4.5))  // banner shows 6 s in all, time enough to Undo
+        }
+    }
+
+    /// Shows the banner for 6 s, time enough to Undo.
+    private func show(_ new: Banner) {
+        withAnimation(.snappy) { banner = new }
+        Task {
+            try? await Task.sleep(for: UndoBanner.duration)
             if banner?.id == new.id { withAnimation(.snappy) { banner = nil } }
+        }
+    }
+
+    private func pickedText(_ item: SavedMeal.Item, _ picker: MealPicker) -> String {
+        let to = picker.mealName.isEmpty ? "the meal" : picker.mealName
+        return "Added \(item.name) to \(to) · \(Int(item.kcal.rounded())) kcal"
+    }
+
+    /// The picker handed to Food Detail and Quick add: adds like ours, with the same Undo banner.
+    private var childPicker: MealPicker? {
+        picker.map { picker in
+            MealPicker(mealName: picker.mealName, add: { item in
+                let id = picker.add(item)
+                show(Banner(text: pickedText(item, picker), undo: { picker.remove(id) }))
+                return id
+            }, remove: picker.remove)
+        }
+    }
+
+    /// A saved meal by id. Falls back to the context, which already has one just created before the query updates.
+    private func savedMeal(_ id: UUID) -> SavedMeal? {
+        if let saved = savedMeals.first(where: { $0.id == id }) { return saved }
+        let descriptor = FetchDescriptor<SavedMeal>(predicate: #Predicate { $0.id == id })
+        return (try? context.fetch(descriptor))?.first
+    }
+
+    /// Food Detail or Quick add finished: logging closes the sheet; picking goes back for the next food.
+    private func finishedChild() {
+        if picker != nil {
+            if !path.isEmpty { path.removeLast() }
+        } else {
+            dismiss()
         }
     }
 
@@ -426,18 +527,16 @@ struct AddFoodView: View {
         guard !entries.isEmpty else { return }
         let kcal = Int(entries.reduce(0) { $0 + $1.kcal }.rounded())
         justLoggedIDs.insert(key)
-        let new = Banner(text: "Added \(saved.name) to \(meal.title) · \(kcal) kcal", entries: entries)
-        withAnimation(.snappy) { banner = new }
+        show(Banner(text: "Added \(saved.name) to \(meal.title) · \(kcal) kcal",
+                    undo: { for entry in entries { context.delete(entry) } }))
         Task {
             try? await Task.sleep(for: .seconds(1.5))
             justLoggedIDs.remove(key)
-            try? await Task.sleep(for: .seconds(4.5))
-            if banner?.id == new.id { withAnimation(.snappy) { banner = nil } }
         }
     }
 
     private func undo(_ b: Banner) {
-        for entry in b.entries { context.delete(entry) }
+        b.undo()
         withAnimation(.snappy) { banner = nil }
     }
 

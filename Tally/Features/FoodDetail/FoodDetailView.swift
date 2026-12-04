@@ -6,6 +6,8 @@ struct FoodDetailView: View {
     enum Mode {
         case add(day: Date, meal: Meal)
         case edit(LogEntry)
+        /// Picks an amount for a saved meal being built; nothing is logged.
+        case pick(MealPicker)
     }
 
     @Environment(\.modelContext) private var context
@@ -47,12 +49,13 @@ struct FoodDetailView: View {
                 ProgressView()
             }
         }
-        .navigationTitle(isEditing ? "Edit entry" : "Add food")
+        .navigationTitle(isEditing ? "Edit entry" : isPicking ? "Add to meal" : "Add food")
         .navigationBarTitleDisplayMode(.inline)
         .task { await load() }
     }
 
     private var isEditing: Bool { if case .edit = mode { true } else { false } }
+    private var isPicking: Bool { if case .pick = mode { true } else { false } }
     private var quantity: Double? {
         let normalized = quantityText.replacingOccurrences(of: ",", with: ".")
         return Double(normalized).flatMap { $0 > 0 && $0.isFinite ? $0 : nil }
@@ -94,11 +97,13 @@ struct FoodDetailView: View {
                 }
             }
 
-            Section("Meal") {
-                Picker("Meal", selection: $meal) {
-                    ForEach(Meal.allCases) { Text($0.title).tag($0) }
+            if !isPicking {
+                Section("Meal") {
+                    Picker("Meal", selection: $meal) {
+                        ForEach(Meal.allCases) { Text($0.title).tag($0) }
+                    }
+                    .pickerStyle(.segmented)
                 }
-                .pickerStyle(.segmented)
             }
 
             Section {
@@ -177,7 +182,7 @@ struct FoodDetailView: View {
             Button {
                 save(food)
             } label: {
-                Text(isEditing ? "Save" : "Add to \(meal.title)")
+                Text(isEditing ? "Save" : isPicking ? "Add to meal" : "Add to \(meal.title)")
                     .font(.headline).frame(maxWidth: .infinity).padding(.vertical, 6)
             }
             .buttonStyle(.borderedProminent)
@@ -208,6 +213,7 @@ struct FoodDetailView: View {
         switch mode {
         case .add(_, let m): meal = m
         case .edit(let entry): meal = entry.meal
+        case .pick: break
         }
         let unit: String? = if case .edit(let entry) = mode { entry.unitLabel } else { initialUnit }
         let q: Double? = if case .edit(let entry) = mode { entry.quantity } else { initialQuantity }
@@ -236,6 +242,10 @@ struct FoodDetailView: View {
         case .edit(let entry):
             FoodLibrary.remember(food, context: context)
             entry.update(food: food, quantity: quantity, portion: portion, meal: meal)
+        case .pick(let picker):
+            // Keep a copy, so the food opens again from the meal even without its database.
+            FoodLibrary.remember(food, context: context)
+            _ = picker.add(SavedMeal.Item(food: food, quantity: quantity, portion: portion))
         }
         onDone()
     }

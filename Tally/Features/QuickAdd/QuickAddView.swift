@@ -6,6 +6,8 @@ struct QuickAddView: View {
     @Environment(\.modelContext) private var context
     private let day: Date?
     private let entry: LogEntry?
+    /// Filling a saved meal instead of the diary.
+    private var picker: MealPicker?
     var onDone: () -> Void
 
     @State private var name = ""
@@ -23,6 +25,14 @@ struct QuickAddView: View {
         entry = nil
         self.onDone = onDone
         _meal = State(initialValue: meal)
+    }
+
+    init(picking picker: MealPicker, onDone: @escaping () -> Void) {
+        day = nil
+        entry = nil
+        self.picker = picker
+        self.onDone = onDone
+        _meal = State(initialValue: .snacks)
     }
 
     init(editing entry: LogEntry, onDone: @escaping () -> Void) {
@@ -58,11 +68,13 @@ struct QuickAddView: View {
                     Text("Calories left blank: \(Self.text(k)) kcal from the macros.")
                 }
             }
-            Section("Meal") {
-                Picker("Meal", selection: $meal) {
-                    ForEach(Meal.allCases) { Text($0.title).tag($0) }
+            if picker == nil {
+                Section("Meal") {
+                    Picker("Meal", selection: $meal) {
+                        ForEach(Meal.allCases) { Text($0.title).tag($0) }
+                    }
+                    .pickerStyle(.segmented)
                 }
-                .pickerStyle(.segmented)
             }
             if let entry {
                 Section {
@@ -80,7 +92,7 @@ struct QuickAddView: View {
         .scrollDismissesKeyboard(.interactively)
         .safeAreaInset(edge: .bottom) {
             Button(action: save) {
-                Text(entry == nil ? "Add to \(meal.title)" : "Save")
+                Text(entry != nil ? "Save" : picker != nil ? "Add to meal" : "Add to \(meal.title)")
                     .font(.headline).frame(maxWidth: .infinity).padding(.vertical, 6)
             }
             .buttonStyle(.borderedProminent)
@@ -133,7 +145,9 @@ struct QuickAddView: View {
     private func save() {
         guard let nutrition else { return }
         let title = name.trimmingCharacters(in: .whitespaces).isEmpty ? Self.defaultName : name
-        if let entry {
+        if let picker {
+            _ = picker.add(SavedMeal.Item(quickAdd: title, nutrition: nutrition))
+        } else if let entry {
             entry.updateQuickAdd(name: title, nutrition: nutrition, meal: meal)
         } else if let day {
             context.insert(LogEntry(date: LogEntry.timestamp(on: day), meal: meal, quickAdd: title, nutrition: nutrition))

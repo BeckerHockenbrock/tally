@@ -1,7 +1,7 @@
 import SwiftUI
 import SwiftData
 
-/// A saved meal: its foods, rename or trim it, and log it all to the chosen meal.
+/// A saved meal: its foods, rename it, add or remove foods, and log it all to the chosen meal.
 struct SavedMealView: View {
     @Environment(\.modelContext) private var context
     @Environment(\.dismiss) private var dismiss
@@ -12,40 +12,23 @@ struct SavedMealView: View {
     var onLogged: ([LogEntry]) -> Void
 
     @State private var name = ""
-    @State private var items: [SavedMeal.Item] = []
+    @State private var rows: [MealRow] = []
+    @State private var loaded = false
+    @State private var picking = false
     @State private var confirmingDelete = false
 
     var body: some View {
-        let total = items.reduce(Nutrition.zero) { $0 + $1.nutrition }
         Form {
             Section("Name") {
                 TextField("Meal name", text: $name)
                     .onSubmit(commitName)
                     .accessibilityIdentifier("savedMeal.name")
             }
-            Section {
-                ForEach(Array(items.enumerated()), id: \.offset) { _, item in
-                    HStack(alignment: .firstTextBaseline) {
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(item.name).lineLimit(2)
-                            Text([item.brand, item.amountDescription].compactMap { $0 }.joined(separator: " · "))
-                                .font(.caption).foregroundStyle(.secondary)
-                        }
-                        Spacer()
-                        Text("\(Int(item.kcal.rounded()))").monospacedDigit().foregroundStyle(.secondary)
-                    }
-                }
-                .onDelete { offsets in
-                    guard items.count > offsets.count else { confirmingDelete = true; return }
-                    items.remove(atOffsets: offsets)
-                    saved.items = items
-                }
-            } header: {
-                Text("Foods")
-            } footer: {
-                Text("\(Int(total.kcal.rounded())) kcal · P \(Int(total.protein.rounded()))g · C \(Int(total.carbs.rounded()))g · F \(Int(total.fat.rounded()))g")
-                    .monospacedDigit()
-            }
+            MealFoodsSection(rows: rows, onAdd: { picking = true }, onDelete: { offsets in
+                guard rows.count > offsets.count else { confirmingDelete = true; return }
+                rows.remove(atOffsets: offsets)
+                commitItems()
+            })
             Section {
                 Button("Delete meal", role: .destructive) { confirmingDelete = true }
                     .accessibilityIdentifier("savedMeal.delete")
@@ -61,10 +44,14 @@ struct SavedMealView: View {
                     .font(.headline).frame(maxWidth: .infinity).padding(.vertical, 6)
             }
             .buttonStyle(.borderedProminent)
-            .disabled(items.isEmpty)
+            .disabled(rows.isEmpty)
             .padding(.horizontal).padding(.vertical, 8)
             .background(Color(.systemGroupedBackground))
             .accessibilityIdentifier("savedMeal.log")
+        }
+        .sheet(isPresented: $picking) {
+            AddFoodView(picking: MealRows.picker(name: name.isEmpty ? saved.name : name, rows: $rows,
+                                                 changed: commitItems))
         }
         .confirmationDialog("Delete “\(saved.name)”?", isPresented: $confirmingDelete, titleVisibility: .visible) {
             Button("Delete meal", role: .destructive) {
@@ -73,8 +60,10 @@ struct SavedMealView: View {
             }
         }
         .onAppear {
+            guard !loaded else { return }
+            loaded = true
             name = saved.name
-            items = saved.items
+            rows = saved.items.map { MealRow(item: $0) }
         }
         .onDisappear(perform: commitName)
     }
@@ -83,6 +72,11 @@ struct SavedMealView: View {
         let clean = SavedMeals.cleanName(name)
         guard !saved.isDeleted, !clean.isEmpty, clean != saved.name else { return }
         saved.name = clean
+    }
+
+    private func commitItems() {
+        guard !saved.isDeleted, !rows.isEmpty else { return }
+        saved.items = rows.map(\.item)
     }
 
     private func log() {

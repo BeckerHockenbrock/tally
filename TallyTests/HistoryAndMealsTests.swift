@@ -119,6 +119,25 @@ struct HistoryAndMealsTests {
         #expect(SavedMeals.suggestedName([c, b, a]) == "Chicken & 2 more")
     }
 
+    @Test func buildsAMealFromPickedFoodsWithoutLogging() throws {
+        let rice = MealCopyTests.food("Rice", kcalPer100: 130)
+        let cup = Portion(label: "1 cup", grams: 158)
+        let a = SavedMeal.Item(food: rice, quantity: 1.5, portion: cup)
+        #expect(a.grams == 237 && a.unitLabel == "1 cup" && a.quantity == 1.5)
+        #expect(abs(a.kcal - 308.1) < 0.001 && abs(a.protein - 23.7) < 0.001)
+        #expect(a.foodSourceID == "test:Rice" && a.brand == "Brand" && a.amountDescription == "1.5 × 1 cup")
+        let b = SavedMeal.Item(quickAdd: "Salsa", nutrition: Nutrition(kcal: 20, protein: 0, carbs: 4, fat: 0))
+        #expect(b.isQuickAdd && b.amountDescription == "Quick add")
+        #expect(SavedMeals.suggestedName(items: [a, b]) == "Rice & Salsa")
+
+        let saved = SavedMeals.create(name: " Bowl ", items: [a, b], meal: .lunch, context: context)
+        #expect(saved.name == "Bowl" && saved.items == [a, b] && saved.meal == .lunch)
+        #expect(try context.fetch(FetchDescriptor<LogEntry>()).isEmpty)
+        let logged = SavedMeals.log(saved, to: day(0), meal: .lunch, context: context, calendar: calendar)
+        #expect(logged.map(\.name) == ["Rice", "Salsa"])
+        #expect(logged[0].grams == 237 && logged[1].isQuickAdd)
+    }
+
     // MARK: Day totals and weekly averages
 
     @Test func totalsPerDayIncludeEmptyDays() {
