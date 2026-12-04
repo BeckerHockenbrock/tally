@@ -51,10 +51,7 @@ private struct WeekRow: View {
     @Query private var entries: [LogEntry]
     let start: Date
     @Binding var day: Date
-    @AppStorage(Goals.kcalKey) private var kcalGoal = Goals.defaults[Goals.kcalKey]!
-    @AppStorage(AppleHealth.Keys.addExercise) private var addExercise = false
-    @AppStorage(AppleHealth.Keys.maintenance) private var maintenance = false
-    @Environment(AppleHealth.self) private var health
+    private var goals = GoalSettings()
     /// Calories burned per day from Apple Health, for days whose goal follows them.
     @State private var burned: [Date: Burned] = [:]
 
@@ -101,25 +98,14 @@ private struct WeekRow: View {
         }
         .padding(.horizontal, 8)
         .padding(.vertical, 6)
-        .task(id: BurnedKey(start: start, revision: health.activityRevision, mode: mode)) {
-            guard mode != .fixed else { burned = [:]; return }
+        .task(id: BurnedKey(start: start, health: goals.burnedKey)) {
             let days = (0..<7).compactMap { Calendar.current.date(byAdding: .day, value: $0, to: start) }
-            burned = await health.burned(on: days)
+            burned = await goals.burned(on: days)
         }
     }
 
-    private var mode: CalorieGoal.Mode {
-        health.isConnected ? CalorieGoal.mode(maintenance: maintenance, addExercise: addExercise) : .fixed
-    }
-
     private func goal(_ date: Date) -> Double {
-        CalorieGoal.goal(fixed: kcalGoal, burned: burned[Calendar.current.startOfDay(for: date)], mode: mode)
-    }
-
-    private struct BurnedKey: Equatable {
-        let start: Date
-        let revision: Int
-        let mode: CalorieGoal.Mode
+        goals.goal(burned[Calendar.current.startOfDay(for: date)])
     }
 
     private static func accessibilityLabel(_ d: DiaryStats.Day) -> String {
@@ -151,4 +137,10 @@ struct DayRing: View {
     static func color(kcal: Double, goal: Double) -> Color {
         kcal > goal * 1.05 ? .orange : .accentColor
     }
+}
+
+/// A `.task` id for reading calories burned over a range starting at `start`.
+struct BurnedKey: Equatable {
+    let start: Date
+    let health: GoalSettings.BurnedKey
 }

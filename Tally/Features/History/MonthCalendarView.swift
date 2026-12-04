@@ -10,7 +10,9 @@ struct MonthCalendarView: View {
 
     @State private var month: Date
     @State private var days: [DiaryStats.Day] = []
-    @AppStorage(Goals.kcalKey) private var kcalGoal = Goals.defaults[Goals.kcalKey]!
+    private var goals = GoalSettings()
+    /// Calories burned per day from Apple Health, for days whose goal follows them.
+    @State private var burned: [Date: Burned] = [:]
 
     init(selected: Date, onPick: @escaping (Date) -> Void) {
         self.selected = selected
@@ -41,6 +43,9 @@ struct MonthCalendarView: View {
                 }
             }
             .task(id: month) { load() }
+            .task(id: BurnedKey(start: month, health: goals.burnedKey)) {
+                burned = await goals.burned(on: dates)
+            }
         }
         .presentationDetents([.fraction(0.75), .large])
     }
@@ -88,7 +93,7 @@ struct MonthCalendarView: View {
         let future = d.date > cal.startOfDay(for: .now)
         return Button { pick(d.date) } label: {
             ZStack {
-                DayRing(kcal: d.total.kcal, goal: kcalGoal, lineWidth: 3)
+                DayRing(kcal: d.total.kcal, goal: goal(d.date), lineWidth: 3)
                 Text(d.date.formatted(.dateTime.day()))
                     .font(.subheadline.weight(isSelected || isToday ? .bold : .regular))
                     .monospacedDigit()
@@ -112,7 +117,7 @@ struct MonthCalendarView: View {
         let today = cal.startOfDay(for: .now)
         let avg = DiaryStats.average(days.filter { $0.date <= today })
         if avg.loggedDays > 0 {
-            let goalDays = days.filter { $0.isLogged && $0.total.kcal <= kcalGoal * 1.05 }.count
+            let goalDays = days.filter { $0.isLogged && $0.total.kcal <= goal($0.date) * 1.05 }.count
             VStack(alignment: .leading, spacing: 4) {
                 Text("Logged \(avg.loggedDays) of \(avg.days) days · averaged \(Int(avg.average.kcal.rounded())) kcal")
                 Text("\(goalDays) \(goalDays == 1 ? "day" : "days") at or under your goal")
@@ -134,10 +139,16 @@ struct MonthCalendarView: View {
         }
     }
 
-    private func load() {
+    private var dates: [Date] {
         let count = cal.range(of: .day, in: .month, for: month)?.count ?? 30
-        days = DiaryStats.days(from: month, count: count, context: context)
+        return (0..<count).compactMap { cal.date(byAdding: .day, value: $0, to: month) }
     }
+
+    private func load() {
+        days = DiaryStats.days(from: month, count: dates.count, context: context)
+    }
+
+    private func goal(_ date: Date) -> Double { goals.goal(burned[date]) }
 
     private func pick(_ date: Date) {
         onPick(cal.startOfDay(for: date))
