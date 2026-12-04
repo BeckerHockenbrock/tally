@@ -10,6 +10,8 @@ struct ScanView: View {
     var onFound: (String) -> Void
     /// "Search by name" after a miss.
     var onSearchByName: () -> Void
+    /// "Create food" after a miss, with the scanned code.
+    var onCreate: (String) -> Void
 
     @State private var typing = !ScanView.cameraAvailable
     @State private var typed = ""
@@ -103,8 +105,14 @@ struct ScanView: View {
                     dismiss()
                     onSearchByName()
                 }
-                .buttonStyle(.borderedProminent)
+                .buttonStyle(.bordered)
             }
+            Button("Create food from the label") {
+                dismiss()
+                onCreate(m.code)
+            }
+            .buttonStyle(.borderedProminent)
+            .accessibilityIdentifier("createFromScan")
         }
         .padding()
         .frame(maxWidth: .infinity)

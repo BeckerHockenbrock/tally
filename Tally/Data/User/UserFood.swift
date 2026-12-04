@@ -104,6 +104,15 @@ enum FoodLibrary {
         return entry
     }
 
+    /// Saves a food you entered (new, or an edit of `sourceID`). Logged entries keep their own numbers.
+    @discardableResult
+    static func saveCustom(_ food: CustomFood, sourceID: String? = nil, context: ModelContext) -> FoodDetail? {
+        guard let detail = food.detail(sourceID: sourceID ?? CustomFood.newSourceID()) else { return nil }
+        let saved = remember(detail, barcode: food.barcode, context: context)
+        if food.barcode == nil { saved.barcode = nil }
+        return detail
+    }
+
     static func isFavorite(sourceID: String, context: ModelContext) -> Bool {
         saved(sourceID: sourceID, context: context)?.favorite ?? false
     }
