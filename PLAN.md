@@ -8,10 +8,11 @@ _Written 2026-12-03, updated the same day for restaurant foods and a 512 MB data
 |---|---|
 | M0 Reset | ✅ Old app archived on branch `archive/v0` (tag `v0-archive`), including the uncommitted Apple Health work. New Xcode project on branch `rebuild`: iOS 18, Swift 6, folder-synced groups, so new files need no project edits. |
 | M1 Core food DB | ✅ `core.sqlite`: **12,595 foods, 19.1 MB**, with full micronutrients and 28.8k portions. Golden search set: **148 queries, 98% top-1, 100% top-3.** |
-| M3 Core loop (pulled ahead of M2) | 🟡 Runs on the simulator: Today (calorie ring, macro bars, four meals), Add Food (instant search, recents), Food Detail (portions, live macros), edit/delete, Goals. Talks to SQLite directly (no packages). The Swift search is a line-for-line port of `scripts/foodsearch.py` and runs the same golden set. |
-| M2 Restaurants | Next |
+| M3 Core loop (pulled ahead of M2) | ✅ Runs on the simulator: Today (calorie ring, macro bars, four meals), Add Food (instant search, recents), Food Detail (portions, live macros), edit/delete, Goals. Talks to SQLite directly (no packages). The Swift search is a line-for-line port of `scripts/foodsearch.py` and runs the same golden set. |
+| M2 Restaurants | ✅ **25,832 items from 96 chains** (MenuStat 2018), plus 44 current items from the chains' own 2026 nutrition guides (Popeyes chicken sandwich, Five Guys burgers, Raising Cane's, Shake Shack, Pink Drink, Mexican Pizza), so `core.sqlite` is now **38,271 foods, 35 MB**. 57% of items have no published weight and are logged per serving. Chain names and nicknames ("cfa", "bk", "sbux") rank a chain's items first, and chains stay out of generic searches. Golden set: **181 queries, 98% top-1, 100% top-3.** Hand fixes and current menu items go in `scripts/data/restaurant_overrides.csv` (with the year and source of each number). Gaps: other post-2018 items (e.g. McDonald's McCrispy; its site was down) are still missing. |
+| M4 Branded + barcodes | Next |
 
-Rebuild the DB: `scripts/fetch_usda.sh` then `python3 -I scripts/build_core_db.py`. Check search: `python3 -I scripts/eval_search.py` (or add a query to try it ad hoc).
+Rebuild the DB: `scripts/fetch_usda.sh` and `scripts/fetch_menustat.sh`, then `python3 -I scripts/build_core_db.py`. Check search: `python3 -I scripts/eval_search.py` (or add a query to try it ad hoc).
 
 ## Why the current app feels broken
 
@@ -65,7 +66,7 @@ AI or photo logging, social features, Apple Health, and widgets. Micronutrients 
 
 ### Restaurant foods
 
-- **MenuStat** is the main source. It's NYC Health Department data covering the ~100 largest US chains, and it's a free CSV download on data.gov. **Its most recent year appears to be 2018**, so some items are discontinued and some values have changed since. Each restaurant food shows "Menu data: 2018".
+- **MenuStat** is the main source. It's NYC Health Department data covering the ~100 largest US chains, and it's a free CSV download on data.gov. **Its most recent year appears to be 2018**, so some items are discontinued and some values have changed since. Each restaurant food shows the year its numbers were published (2018 for MenuStat, 2026 for override items).
 - **USDA SR Legacy** adds a few hundred public-domain fast-food and sit-down restaurant items, and **FNDDS** adds generic ones like "Cheeseburger, from fast food".
 - **`restaurant_overrides.csv`** is a hand-edited file for chains you eat at often. Add current items from the chain's own nutrition page and they override the old data on the next DB build. Nutrition numbers are facts, so this is fine for personal use.
 - **Chain aliases** feed search ranking: "mcd", "mcdonalds", "mickey d's" → McDonald's; "cfa", "chick fil a" → Chick-fil-A. A query with a chain name ranks that chain's items first.
@@ -185,8 +186,8 @@ The one cost outside the code is Apple's. Running on **your own iPhone is free**
 
 | Part | Estimate |
 |---|---|
-| `core.sqlite`: 12.6k generic foods with full micronutrients, 28.8k portions, search index | **19.1 MB (measured)** |
-| Restaurants inside `core.sqlite` | 5–15 MB |
+| `core.sqlite`: 12.4k generic foods with full micronutrients, 28.8k portions, search index | **19.1 MB (measured)** |
+| Restaurants inside `core.sqlite` (25.8k items, mostly search index for long menu descriptions) | **16 MB (measured)** |
 | `branded.sqlite`: ~450k products, key nutrients, UPCs, search index | 150–250 MB |
 | **Total on the phone** | **~180–300 MB**, comfortably under 512 MB |
 

@@ -1,5 +1,5 @@
 # query<TAB>regex the display_name of a top-3 result must match (case-insensitive)
-# Generic foods (M1). Restaurant and brand queries get added in M2/M4.
+# Generic foods (M1), then restaurants (M2). Brand queries get added in M4.
 egg	^Egg, whole|^Scrambled eggs
 eggs	^Egg, whole|^Scrambled eggs
 scrambled eggs	scrambled
@@ -148,3 +148,37 @@ meatballs	^Meatball
 chili	^Chili
 soup	^Soup|soup
 mashed potatoes	^Potato, mashed|^Mashed potato
+# Restaurants (M2): the chain named (or nicknamed) in the query
+big mac	^Big Mac
+chipotle chicken	^Chicken$
+starbucks latte	^Caffe Latte
+cfa sandwich	^Chick-fil-A Chicken Sandwich
+chick fil a nuggets	Chick-fil-A Nuggets
+mcnuggets	McNuggets
+whopper	^Whopper
+taco bell crunchwrap	^Crunchwrap Supreme
+mcdonalds fries	^French Fries
+baconator	^Baconator
+subway italian bmt	^Italian BMT
+wendys frosty	Frosty
+panera mac and cheese	^Mac & Cheese
+dunkin glazed donut	^Glazed Donut
+pizza hut pepperoni	Pepperoni
+in n out double double	^Double Double
+panda express orange chicken	^Orange Chicken
+kfc original recipe	^Original Recipe
+sbux pike place	^Pike Place
+egg mcmuffin	^Egg McMuffin
+olive garden breadstick	^Breadstick
+dq blizzard	Blizzard
+five guys fries	^Fries
+popeyes chicken sandwich	^Classic Chicken Sandwich|^Spicy Chicken Sandwich
+five guys burger	^Hamburger$|^Cheeseburger$
+pink drink	^Pink Drink
+brown sugar shaken espresso	Brown Sugar Oatmilk Shaken Espresso
+taco bell mexican pizza	^Mexican Pizza
+canes box combo	^Box Combo
+raising canes chicken finger	^Chicken Finger
+shackburger	ShackBurger
+shake shack fries	^Fries$
+chicken shack	^Chicken Shack
