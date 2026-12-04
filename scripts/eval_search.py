@@ -1,6 +1,9 @@
 #!/usr/bin/env python3
 """Run the golden search queries against core.sqlite and report hit rates.
 
+Uses data/build/branded.sqlite too when it exists (scripts/build_branded_db.py), and then also runs
+scripts/data/search_golden_branded.tsv.
+
 Usage:
   python3 -I scripts/eval_search.py            # summary + failures
   python3 -I scripts/eval_search.py -v         # every query with its top 5
@@ -17,13 +20,15 @@ import foodsearch  # noqa: E402
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DB = os.path.join(ROOT, "data", "build", "core.sqlite")
+BRANDED_DB = os.path.join(ROOT, "data", "build", "branded.sqlite")
 GOLDEN = os.path.join(ROOT, "scripts", "data", "search_golden.tsv")
+GOLDEN_BRANDED = os.path.join(ROOT, "scripts", "data", "search_golden_branded.tsv")
 TARGET_TOP3 = 0.90
 
 
-def load_golden():
+def load_golden(path):
     cases = []
-    with open(GOLDEN, encoding="utf-8") as f:
+    with open(path, encoding="utf-8") as f:
         for line in f:
             if not line.strip() or line.startswith("#"):
                 continue
@@ -34,23 +39,27 @@ def load_golden():
 
 def show(results, n):
     for r in results[:n]:
-        print(f"      {r['score']:6.2f}  {r['display_name']}  [{r['brand'] or r['source']}]")
+        print(f"      {r['score']:6.2f}  {r['display_name']}  [{r['brand'] or r['source']}]"
+              + ("  (branded)" if r["kind"] == "branded" else ""))
 
 
 def main():
     db = sqlite3.connect(f"file:{DB}?mode=ro", uri=True)
+    branded = sqlite3.connect(f"file:{BRANDED_DB}?mode=ro", uri=True) if os.path.exists(BRANDED_DB) else None
     args = [a for a in sys.argv[1:] if a != "-v"]
     if args:
-        show(foodsearch.search(db, " ".join(args)), 15)
+        show(foodsearch.search(db, " ".join(args), branded=branded), 15)
         return
     verbose = "-v" in sys.argv
-    cases = load_golden()
+    cases = load_golden(GOLDEN)
+    if branded is not None:
+        cases += load_golden(GOLDEN_BRANDED)
     top1 = top3 = 0
     failures = []
     slowest = (0, "")
     for query, pattern in cases:
         start = time.perf_counter()
-        results = foodsearch.search(db, query)
+        results = foodsearch.search(db, query, branded=branded)
         elapsed = (time.perf_counter() - start) * 1000
         slowest = max(slowest, (elapsed, query))
         names = [r["display_name"] for r in results]

@@ -7,7 +7,8 @@ Pipeline:
   1. Tokenize the query. Every token must match (AND); the last token is a prefix match,
      so results update as you type ("chick" → chicken).
   2. FTS5 picks candidates by bm25 (display_name weighted over keywords and description): up to 2000
-     generic foods plus up to 500 restaurant items, so the ~25k chain items can't crowd out generics.
+     generic foods plus up to 500 restaurant items, so the ~25k chain items can't crowd out generics,
+     plus up to 500 grocery products from the branded pack (branded.sqlite) when it's installed.
      If an AND query finds nothing, retry with OR.
   3. Rerank the candidates with the features in `score()`.
 """
@@ -17,6 +18,8 @@ import sqlite3
 TOKEN_RE = re.compile(r"[a-z0-9%]+")
 CANDIDATES = 2000  # rerank (nearly) every match; bm25 alone is too flat for common words
 RESTAURANT_CANDIDATES = 500
+BRANDED_CANDIDATES = 500
+BRANDED_KINDS = {"restaurant", "branded"}  # ranked by whether their chain or brand is named
 SOURCE_PRIOR = {"fndds": 1.0, "foundation": 0.4, "sr": 0.0}
 QUERY_STOP_WORDS = {"and", "with", "of"}  # "mac and cheese" = "Mac & Cheese"; also slow in FTS
 STOP_BRAND_WORDS = {"s", "the"} | QUERY_STOP_WORDS
@@ -58,8 +61,8 @@ def word_match(q, word, is_prefix):
 
 
 def chain_words(row, query_words):
-    """Query words that name the row's chain, or None if the chain isn't typed. A chain is typed when every
-    word of its name or of one of its aliases is in the query ("burger king", "bk", "cfa")."""
+    """Query words that name the row's chain or brand, or None if it isn't typed. It's typed when every
+    word of its name or of one of its aliases is in the query ("burger king", "bk", "cfa", "fairlife")."""
     phrases = [row["brand"] or ""] + (row["brand_aliases"] or "").split("|")
     found = set()
     for phrase in phrases:
@@ -75,8 +78,8 @@ def score(row, query_words, prefix_last, bm25_position):
     if not name_words:
         return -100.0
     restaurant_bonus = 0.0
-    if row["kind"] == "restaurant":
-        # Chains only rank up when named ("burger king", not "burger"). Once named, the chain's words
+    if row["kind"] in BRANDED_KINDS:
+        # Chains and brands only rank up when named ("burger king", not "burger"). Once named, their words
         # are left out of the name matching: "chipotle chicken" scores "Chicken" as a match for "chicken".
         brand_words = chain_words(row, query_words)
         if brand_words:
@@ -135,23 +138,28 @@ def query_words(query):
     return [w for w in words if w not in QUERY_STOP_WORDS] or words
 
 
-def search(db, query, limit=25):
+def search(db, query, limit=25, branded=None):
+    """db: core.sqlite. branded: the branded pack's connection, if installed."""
     words = query_words(query)
     if not words:
         return []
     prefix_last = not query.endswith(" ")
     db.row_factory = sqlite3.Row
+    if branded is not None:
+        branded.row_factory = sqlite3.Row
 
     def fetch(match):
         sql = """
             SELECT f.*, bm25(food_fts, 10.0, 4.0, 1.0) AS bm
             FROM food_fts JOIN food f ON f.id = food_fts.rowid
-            WHERE food_fts MATCH ? AND f.kind {} 'restaurant'
+            WHERE food_fts MATCH ? {}
             ORDER BY bm LIMIT {}
         """
-        rows = db.execute(sql.format("!=", CANDIDATES), (match,)).fetchall()
-        rows += db.execute(sql.format("=", RESTAURANT_CANDIDATES), (match,)).fetchall()
-        return sorted(rows, key=lambda r: r["bm"])  # stable: ties keep generic-first order
+        rows = db.execute(sql.format("AND f.kind != 'restaurant'", CANDIDATES), (match,)).fetchall()
+        rows += db.execute(sql.format("AND f.kind = 'restaurant'", RESTAURANT_CANDIDATES), (match,)).fetchall()
+        if branded is not None:
+            rows += branded.execute(sql.format("", BRANDED_CANDIDATES), (match,)).fetchall()
+        return sorted(rows, key=lambda r: r["bm"])  # stable: ties keep generic, restaurant, branded order
 
     candidates = fetch(fts_query(words, prefix_last))
     if not candidates and len(words) > 1:

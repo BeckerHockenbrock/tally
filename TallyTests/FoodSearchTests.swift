@@ -9,8 +9,8 @@ struct FoodSearchTests {
         .deletingLastPathComponent().deletingLastPathComponent()
         .appending(path: "scripts/data/search_golden.tsv")
 
-    static func golden() throws -> [(query: String, pattern: String)] {
-        try String(contentsOf: goldenURL, encoding: .utf8)
+    static func golden(_ url: URL = goldenURL) throws -> [(query: String, pattern: String)] {
+        try String(contentsOf: url, encoding: .utf8)
             .split(separator: "\n")
             .filter { !$0.hasPrefix("#") && !$0.trimmingCharacters(in: .whitespaces).isEmpty }
             .map { line in
@@ -20,7 +20,7 @@ struct FoodSearchTests {
     }
 
     @Test func goldenQueriesHitTop3() async throws {
-        let db = try #require(FoodDatabase.shared, "core.sqlite missing from the app bundle")
+        let db = try FoodDatabase()  // core.sqlite only, whether or not a branded pack is installed
         let cases = try Self.golden()
         #expect(cases.count > 100)
         var top1 = 0, top3 = 0

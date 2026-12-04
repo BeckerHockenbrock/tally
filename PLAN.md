@@ -10,9 +10,9 @@ _Written 2026-12-03, updated the same day for restaurant foods and a 512 MB data
 | M1 Core food DB | ✅ `core.sqlite`: **12,595 foods, 19.1 MB**, with full micronutrients and 28.8k portions. Golden search set: **148 queries, 98% top-1, 100% top-3.** |
 | M3 Core loop (pulled ahead of M2) | ✅ Runs on the simulator: Today (calorie ring, macro bars, four meals), Add Food (instant search, recents), Food Detail (portions, live macros), edit/delete, Goals. Talks to SQLite directly (no packages). The Swift search is a line-for-line port of `scripts/foodsearch.py` and runs the same golden set. |
 | M2 Restaurants | ✅ **25,832 items from 96 chains** (MenuStat 2018), plus 44 current items from the chains' own 2026 nutrition guides (Popeyes chicken sandwich, Five Guys burgers, Raising Cane's, Shake Shack, Pink Drink, Mexican Pizza), so `core.sqlite` is now **38,271 foods, 35 MB**. 57% of items have no published weight and are logged per serving. Chain names and nicknames ("cfa", "bk", "sbux") rank a chain's items first, and chains stay out of generic searches. Golden set: **181 queries, 98% top-1, 100% top-3.** Hand fixes and current menu items go in `scripts/data/restaurant_overrides.csv` (with the year and source of each number). Gaps: other post-2018 items (e.g. McDonald's McCrispy; its site was down) are still missing. |
-| M4 Branded + barcodes | Next |
+| M4 Branded + barcodes | ✅ Pack published as GitHub Release [`branded-2026-10-29`](https://github.com/BeckerHockenbrock/tally/releases/tag/branded-2026-10-29). `branded.sqlite` (USDA Branded Foods 2026-10-29): **386,452 US products, 199 MB**, plus a barcode table so every size of a product (442k UPCs) scans to it. "fairlife", "cheerios" and "chobani" find the right products offline. Golden set with the pack: **189 queries, 97% top-1, 100% top-3.** Barcode scan (VisionKit camera, or typing the number on the simulator) checks foods you've scanned before, then the pack, then Open Food Facts. Scanned and logged foods are copied into `UserFood`, so they keep working if the pack changes. The app downloads the pack from a GitHub Release with progress, resume, a free-space check and a SHA-256 check. Tested on the simulator: the in-app download took about 30 s, passed the SHA-256 check and installed. **Left:** the 10-pantry-items scan test on a real phone. |
 
-Rebuild the DB: `scripts/fetch_usda.sh` and `scripts/fetch_menustat.sh`, then `python3 -I scripts/build_core_db.py`. Check search: `python3 -I scripts/eval_search.py` (or add a query to try it ad hoc).
+Rebuild the DB: `scripts/fetch_usda.sh` and `scripts/fetch_menustat.sh`, then `python3 -I scripts/build_core_db.py`. Grocery pack: `scripts/fetch_branded.sh`, then `python3 -I scripts/build_branded_db.py` (about 2 minutes, writes `data/build/branded.sqlite` and `Tally/Resources/branded_pack.json`; upload the file as release `branded-<release>`). Check search: `python3 -I scripts/eval_search.py` (or add a query to try it ad hoc).
 
 ## Why the current app feels broken
 
@@ -48,7 +48,7 @@ AI or photo logging, social features, Apple Health, and widgets. Micronutrients 
         ├─ core.sqlite     bundled: generic foods + restaurants
         ├─ branded.sqlite  downloaded once: ~450k grocery products + UPCs
         ├─ RemoteFoodDB    USDA FDC API (products newer than the pack)
-        ├─ BarcodeService  branded.sqlite → Open Food Facts → USDA API
+        ├─ BarcodeService  saved UserFood → branded.sqlite → Open Food Facts
         └─ UserFoods       SwiftData: custom, cached remote, favorites
 ```
 
@@ -148,10 +148,11 @@ Each milestone ends with something you can run on your phone.
 ### M4: Grocery brands + barcodes (2–3 days)
 - `scripts/build_branded_db.py`: USDA Branded CSV (~427 MB zipped, ~2.9 GB unzipped) → slim `branded.sqlite` with names, brands, UPCs, serving portions, key nutrients and FTS
 - Publish it as a GitHub Release asset, and add an in-app first-launch download with progress, resume and a size check
-- Barcode scan: `branded.sqlite` by UPC → Open Food Facts → USDA API. Any food you log is copied into `UserFood`.
+- Barcode scan: `branded.sqlite` by UPC → Open Food Facts. Any food you log is copied into `UserFood`. (Dropped the USDA API step: it needs a key, and the pack already holds USDA's branded data.)
 - **Done when:** "fairlife", "cheerios" and "chobani" return the right products offline, and scanning 10 random pantry items finds ≥ 8
 
 ### M5: Make it fast (1–2 days)
+- Search with the branded pack averages ~64 ms but the slowest query takes 0.63 s (debug build, simulator). Find the slow queries and trim the branded candidate pool or add a prefix index.
 - `FoodUsage` boosts ranking, pre-fills the last amount, and shows per-meal recents
 - Favorites (star on Food Detail)
 - Create Custom Food from a nutrition label
@@ -188,10 +189,10 @@ The one cost outside the code is Apple's. Running on **your own iPhone is free**
 |---|---|
 | `core.sqlite`: 12.4k generic foods with full micronutrients, 28.8k portions, search index | **19.1 MB (measured)** |
 | Restaurants inside `core.sqlite` (25.8k items, mostly search index for long menu descriptions) | **16 MB (measured)** |
-| `branded.sqlite`: ~450k products, key nutrients, UPCs, search index | 150–250 MB |
-| **Total on the phone** | **~180–300 MB**, comfortably under 512 MB |
+| `branded.sqlite`: 386k products, key nutrients, 442k UPCs, search index | **199 MB (measured)** |
+| **Total on the phone** | **~234 MB**, under 512 MB |
 
-These are estimates from the source datasets. The build scripts print real sizes, and M1/M4 will update this table. If the branded pack comes in large, the first thing to cut is products with no UPC and no serving size.
+All sizes are measured from the build scripts. If the branded pack comes in large, the first thing to cut is products with no UPC and no serving size.
 
 ## Risks / open questions
 
