@@ -346,20 +346,8 @@ struct AddFoodView: View {
 
     @ViewBuilder private var bannerView: some View {
         if let banner {
-            HStack {
-                Image(systemName: "checkmark.circle.fill").foregroundStyle(.green)
-                Text(banner.text).font(.subheadline).lineLimit(2)
-                Spacer(minLength: 8)
-                Button("Undo") { undo(banner) }
-                    .font(.subheadline.weight(.semibold))
-                    .accessibilityIdentifier("undoLog")
-            }
-            .padding(.horizontal, 16).padding(.vertical, 12)
-            .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 16))
-            .shadow(color: .black.opacity(0.15), radius: 10, y: 4)
-            .padding(.horizontal).padding(.bottom, 8)
-            .transition(.move(edge: .bottom).combined(with: .opacity))
-            .id(banner.id)
+            UndoBanner(text: banner.text, undoIdentifier: "undoLog") { undo(banner) }
+                .id(banner.id)
         }
     }
 

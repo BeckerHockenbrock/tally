@@ -7,10 +7,27 @@ struct TodayView: View {
     @State private var addingTo: Meal?
     @State private var editing: LogEntry?
     @State private var showingGoals = false
+    @State private var copyingMeal: MealRef?
+    @State private var banner: CopyBanner?
+
+    /// A meal on a day, e.g. Tuesday's dinner.
+    struct MealRef: Identifiable, Hashable {
+        let day: Date
+        let meal: Meal
+        var id: String { "\(day.timeIntervalSince1970)-\(meal.rawValue)" }
+    }
+
+    /// "Copied 3 items to Dinner" with Undo.
+    struct CopyBanner: Identifiable {
+        let id = UUID()
+        let text: String
+        let copies: [LogEntry]
+    }
 
     var body: some View {
         NavigationStack {
-            DayLog(day: day, addingTo: $addingTo, editing: $editing)
+            DayLog(day: day, addingTo: $addingTo, editing: $editing,
+                   copy: copy, chooseCopyTarget: { copyingMeal = $0 })
                 .navigationTitle(title)
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar {
@@ -27,6 +44,11 @@ struct TodayView: View {
                     }
                 }
                 .safeAreaInset(edge: .bottom) {
+                    VStack(spacing: 0) {
+                    if let banner {
+                        UndoBanner(text: banner.text, undoIdentifier: "undoCopy") { undo(banner) }
+                            .id(banner.id)
+                    }
                     Button {
                         addingTo = Meal.current()
                     } label: {
@@ -39,7 +61,9 @@ struct TodayView: View {
                     .padding(.horizontal)
                     .padding(.bottom, 8)
                     .accessibilityIdentifier("addFood")
+                    }
                 }
+                .sensoryFeedback(.success, trigger: banner?.id)
         }
         .sheet(item: $addingTo) { meal in
             AddFoodView(day: day, meal: meal)
@@ -48,6 +72,46 @@ struct TodayView: View {
             NavigationStack { EditEntryView(entry: entry) }
         }
         .sheet(isPresented: $showingGoals) { GoalsView() }
+        .sheet(item: $copyingMeal) { from in
+            CopyMealView(from: from) { copies, to in
+                copyingMeal = nil
+                copied(copies, to: to)
+            }
+        }
+    }
+
+    /// Copies a meal's entries to `meal` on `to`, with Undo.
+    private func copy(_ entries: [LogEntry], to: Date, meal: Meal) {
+        let copies = MealCopy.copy(entries, to: to, meal: meal, context: context)
+        copied(copies, to: MealRef(day: to, meal: meal))
+    }
+
+    private func copied(_ copies: [LogEntry], to: MealRef) {
+        guard !copies.isEmpty else { return }
+        let items = copies.count == 1 ? copies[0].name : "\(copies.count) items"
+        let place = Calendar.current.isDate(to.day, inSameDayAs: day)
+            ? to.meal.title
+            : "\(Self.dayName(to.day))'s \(to.meal.title.lowercased())"
+        let new = CopyBanner(text: "Copied \(items) to \(place)", copies: copies)
+        withAnimation(.snappy) { banner = new }
+        Task {
+            try? await Task.sleep(for: UndoBanner.duration)
+            if banner?.id == new.id { withAnimation(.snappy) { banner = nil } }
+        }
+    }
+
+    private func undo(_ b: CopyBanner) {
+        for entry in b.copies { context.delete(entry) }
+        withAnimation(.snappy) { banner = nil }
+    }
+
+    /// "today", "tomorrow", "Fri, Dec 4"
+    static func dayName(_ date: Date) -> String {
+        let cal = Calendar.current
+        if cal.isDateInToday(date) { return "today" }
+        if cal.isDateInYesterday(date) { return "yesterday" }
+        if cal.isDateInTomorrow(date) { return "tomorrow" }
+        return date.formatted(.dateTime.weekday(.abbreviated).month(.abbreviated).day())
     }
 
     private var title: String {
@@ -67,18 +131,31 @@ struct TodayView: View {
 private struct DayLog: View {
     @Environment(\.modelContext) private var context
     @Query private var entries: [LogEntry]
+    /// The day before, for "Copy yesterday's dinner".
+    @Query private var previous: [LogEntry]
+    let day: Date
     @Binding var addingTo: Meal?
     @Binding var editing: LogEntry?
+    var copy: (_ entries: [LogEntry], _ to: Date, _ meal: Meal) -> Void
+    var chooseCopyTarget: (TodayView.MealRef) -> Void
     @AppStorage(Goals.kcalKey) private var kcalGoal = Goals.defaults[Goals.kcalKey]!
     @AppStorage(Goals.proteinKey) private var proteinGoal = Goals.defaults[Goals.proteinKey]!
     @AppStorage(Goals.carbsKey) private var carbsGoal = Goals.defaults[Goals.carbsKey]!
     @AppStorage(Goals.fatKey) private var fatGoal = Goals.defaults[Goals.fatKey]!
 
-    init(day: Date, addingTo: Binding<Meal?>, editing: Binding<LogEntry?>) {
+    init(day: Date, addingTo: Binding<Meal?>, editing: Binding<LogEntry?>,
+         copy: @escaping ([LogEntry], Date, Meal) -> Void, chooseCopyTarget: @escaping (TodayView.MealRef) -> Void) {
+        let cal = Calendar.current
+        self.day = cal.startOfDay(for: day)
         _entries = Query(LogEntry.day(day))
+        _previous = Query(LogEntry.day(cal.date(byAdding: .day, value: -1, to: day) ?? day))
         _addingTo = addingTo
         _editing = editing
+        self.copy = copy
+        self.chooseCopyTarget = chooseCopyTarget
     }
+
+    private var dayBefore: Date { Calendar.current.date(byAdding: .day, value: -1, to: day) ?? day }
 
     var body: some View {
         let total = entries.reduce(Nutrition.zero) { $0 + $1.nutrition }
@@ -100,6 +177,10 @@ private struct DayLog: View {
                     .onDelete { offsets in
                         for i in offsets { context.delete(items[i]) }
                     }
+                    let before = previous.filter { $0.meal == meal }
+                    if items.isEmpty, !before.isEmpty {
+                        copyFromDayBeforeRow(meal, before)
+                    }
                     Button {
                         addingTo = meal
                     } label: {
@@ -113,12 +194,58 @@ private struct DayLog: View {
                         if !items.isEmpty {
                             Text("\(Int(items.reduce(0) { $0 + $1.kcal }.rounded())) kcal")
                                 .monospacedDigit()
+                            mealMenu(meal, items)
                         }
                     }
                 }
             }
         }
         .listStyle(.insetGrouped)
+    }
+
+    /// "Copy yesterday's dinner · 3 items · 640 kcal", on a meal with nothing logged yet.
+    private func copyFromDayBeforeRow(_ meal: Meal, _ entries: [LogEntry]) -> some View {
+        let isToday = Calendar.current.isDateInToday(day)
+        let title = isToday
+            ? "Copy yesterday's \(meal.title.lowercased())"
+            : "Copy \(meal.title.lowercased()) from \(TodayView.dayName(dayBefore))"
+        return Button {
+            copy(entries, day, meal)
+        } label: {
+            Label {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(title).font(.subheadline)
+                    Text(entries.map(\.name).joined(separator: ", "))
+                        .font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                    Text(MealCopy.summary(entries))
+                        .font(.caption).foregroundStyle(.secondary).monospacedDigit()
+                }
+            } icon: {
+                Image(systemName: "arrow.uturn.down.circle")
+            }
+        }
+        .accessibilityIdentifier("copyDayBefore.\(meal.rawValue)")
+    }
+
+    /// "…" on a meal's header: copy it to today, or to any day and meal.
+    private func mealMenu(_ meal: Meal, _ items: [LogEntry]) -> some View {
+        Menu {
+            if !Calendar.current.isDateInToday(day) {
+                Button("Copy to today's \(meal.title.lowercased())", systemImage: "arrow.right.circle") {
+                    copy(items, Calendar.current.startOfDay(for: .now), meal)
+                }
+            }
+            Button("Copy to…", systemImage: "doc.on.doc") {
+                chooseCopyTarget(TodayView.MealRef(day: day, meal: meal))
+            }
+        } label: {
+            Image(systemName: "ellipsis.circle")
+                .font(.body)
+                .padding(.leading, 4)
+                .contentShape(Rectangle())
+        }
+        .accessibilityLabel("\(meal.title) options")
+        .accessibilityIdentifier("mealMenu.\(meal.rawValue)")
     }
 }
 
