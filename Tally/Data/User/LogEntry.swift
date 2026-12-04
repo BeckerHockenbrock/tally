@@ -75,6 +75,21 @@ final class LogEntry {
         apply(nutrition)
     }
 
+    /// A copy of `other` at another time and meal, with the same numbers (see `MealCopy`).
+    init(copying other: LogEntry, date: Date, meal: Meal) {
+        id = UUID()
+        self.date = date
+        mealRaw = meal.rawValue
+        foodSourceID = other.foodSourceID
+        name = other.name
+        brand = other.brand
+        quantity = other.quantity
+        unitLabel = other.unitLabel
+        grams = other.grams
+        kcal = 0; protein = 0; carbs = 0; fat = 0
+        apply(other.nutrition)
+    }
+
     static let quickAddUnit = "quick add"
     var isQuickAdd: Bool { foodSourceID == nil && unitLabel == Self.quickAddUnit }
 
