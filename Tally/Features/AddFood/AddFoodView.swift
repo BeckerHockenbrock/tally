@@ -21,6 +21,8 @@ struct AddFoodView: View {
     /// Rows whose "+" just logged, showing a checkmark for a moment.
     @State private var justLoggedIDs: Set<String> = []
     @State private var banner: Banner?
+    /// Bumped when you create a food, so the search runs again and finds it.
+    @State private var searchRevision = 0
     /// Your logged, scanned and starred foods, for "Your foods" in search and the tabs.
     @Query private var savedFoods: [UserFood]
     @Query(filter: #Predicate<UserFood> { $0.favorite }, sort: \UserFood.name) private var favorites: [UserFood]
@@ -41,6 +43,7 @@ struct AddFoodView: View {
     enum Route: Hashable {
         case food(Selection)
         case quickAdd
+        case createFood(name: String, barcode: String?)
     }
 
     struct Selection: Identifiable, Hashable {
@@ -85,7 +88,7 @@ struct AddFoodView: View {
                 ToolbarItem(placement: .principal) { mealMenu }
             }
             .task(id: SearchKey(query: query, packInstalled: pack.state == .installed, loaded: loaded,
-                                favorites: favoriteIDs)) {
+                                favorites: favoriteIDs, revision: searchRevision)) {
                 await runSearch()
             }
             .onAppear(perform: loadUsage)
@@ -96,6 +99,8 @@ struct AddFoodView: View {
                     select(id)
                 }, onSearchByName: {
                     searchFocused = true
+                }, onCreate: { code in
+                    path.append(.createFood(name: "", barcode: code))
                 })
             }
             .navigationDestination(for: Route.self) { route in
@@ -107,6 +112,12 @@ struct AddFoodView: View {
                     }
                 case .quickAdd:
                     QuickAddView(day: day, meal: meal) { dismiss() }
+                case .createFood(let name, let barcode):
+                    CustomFoodView(name: name, barcode: barcode) { saved in
+                        searchRevision += 1
+                        // Straight on to logging it: Food Detail takes the form's place, so Back returns here.
+                        path[path.count - 1] = .food(Selection(sourceID: saved.summary.sourceID))
+                    }
                 }
             }
         }
@@ -162,6 +173,10 @@ struct AddFoodView: View {
                 .accessibilityIdentifier("scanBarcodeRow")
             ActionTile(title: "Quick add", systemImage: "plus.magnifyingglass") { path.append(.quickAdd) }
                 .accessibilityIdentifier("quickAddTile")
+            ActionTile(title: "Create food", systemImage: "square.and.pencil") {
+                path.append(.createFood(name: "", barcode: nil))
+            }
+            .accessibilityIdentifier("createFoodTile")
         }
     }
 
@@ -187,8 +202,11 @@ struct AddFoodView: View {
 
     /// Foods you usually have at this meal, then everything else you've logged lately.
     @ViewBuilder private var historyList: some View {
-        let usual = usage.recents(for: meal)
-        let others = usage.recents(excluding: Set(usual.map(\.sourceID)), limit: 25)
+        // Foods you created and then deleted can't be opened again, so they leave History too.
+        let saved = Set(savedFoods.map(\.sourceID))
+        let gone = Set(usage.stats.keys.filter { CustomFood.isCustom($0) && !saved.contains($0) })
+        let usual = usage.recents(for: meal, excluding: gone)
+        let others = usage.recents(excluding: gone.union(usual.map(\.sourceID)), limit: 25)
         let uses = usual + others
         if uses.isEmpty {
             emptyState("Nothing logged yet", "clock", "Search for a food or scan a barcode, and it shows up here.")
@@ -219,11 +237,13 @@ struct AddFoodView: View {
         }
     }
 
-    /// Products you've scanned (and, later, foods you create).
+    /// Foods you've created and products you've scanned, newest first.
     @ViewBuilder private var myFoodsList: some View {
-        let mine = savedFoods.filter { $0.barcode != nil }.sorted { $0.updatedAt > $1.updatedAt }
+        let mine = savedFoods.filter { $0.barcode != nil || CustomFood.isCustom($0.sourceID) }
+            .sorted { $0.updatedAt > $1.updatedAt }
         if mine.isEmpty {
-            emptyState("No foods of your own yet", "barcode", "Products you scan show up here.")
+            emptyState("No foods of your own yet", "square.and.pencil",
+                       "Foods you create from a label and products you scan show up here.")
         } else {
             ForEach(mine, id: \.sourceID) { food in
                 savedFoodCard(food).accessibilityIdentifier("myFood.\(food.sourceID)")
@@ -245,6 +265,12 @@ struct AddFoodView: View {
                 .listRowSeparator(.hidden)
                 .listRowBackground(Color.clear)
         }
+        // Nothing has every word you typed ("grandma's zucchini bread"): offer to create it before the near misses.
+        let createFirst = !searching && !results.contains { food in
+            let words = FoodSearch.queryWords(query)
+            return FoodSearch.personalMatches(food, queryWords: words, prefixLast: !query.hasSuffix(" "))
+        }
+        if createFirst { createFromSearchRow }
         let mine = results.filter(\.personal)
         if !mine.isEmpty {
             listHeader("Your foods")
@@ -252,6 +278,22 @@ struct AddFoodView: View {
             listHeader("All foods")
         }
         resultCards(results.filter { !$0.personal })
+        if !createFirst && !results.isEmpty { createFromSearchRow }
+    }
+
+    private var createFromSearchRow: some View {
+        Button {
+            path.append(.createFood(name: Self.foodName(query), barcode: nil))
+        } label: {
+            Label("Create “\(query.trimmingCharacters(in: .whitespaces))” as a food", systemImage: "square.and.pencil")
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(Color.accentColor)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.vertical, 8)
+        }
+        .listRowSeparator(.hidden)
+        .listRowBackground(Color.clear)
+        .accessibilityIdentifier("createFromSearch")
     }
 
     private func resultCards(_ foods: [FoodSummary]) -> some View {
@@ -271,6 +313,12 @@ struct AddFoodView: View {
             .padding(.top, 6)
             .listRowSeparator(.hidden)
             .listRowBackground(Color.clear)
+    }
+
+    /// "protein bar" → "Protein bar": the search as a starting name for a new food.
+    private static func foodName(_ query: String) -> String {
+        let t = query.trimmingCharacters(in: .whitespaces)
+        return t.prefix(1).uppercased() + t.dropFirst()
     }
 
     private func emptyState(_ title: String, _ image: String, _ text: String) -> some View {
@@ -322,6 +370,7 @@ struct AddFoodView: View {
         let packInstalled: Bool
         let loaded: Bool
         let favorites: Set<String>
+        let revision: Int
     }
 
     private var favoriteIDs: Set<String> { Set(favorites.map(\.sourceID)) }
@@ -461,7 +510,7 @@ private struct ActionTile: View {
     var body: some View {
         Button(action: action) {
             VStack(spacing: 6) {
-                Image(systemName: systemImage).font(.title2)
+                Image(systemName: systemImage).font(.title2).frame(height: 30)
                 Text(title).font(.subheadline.weight(.semibold))
             }
             .foregroundStyle(Color.accentColor)

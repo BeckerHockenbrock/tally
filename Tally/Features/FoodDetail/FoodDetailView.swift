@@ -9,6 +9,7 @@ struct FoodDetailView: View {
     }
 
     @Environment(\.modelContext) private var context
+    @Environment(\.dismiss) private var dismiss
     let sourceID: String
     let mode: Mode
     var initialQuantity: Double?
@@ -21,6 +22,7 @@ struct FoodDetailView: View {
     @State private var portion: Portion = .gram
     @State private var meal: Meal = .breakfast
     @State private var favorite = false
+    @State private var editingFood = false
     @FocusState private var amountFocused: Bool
 
     var body: some View {
@@ -28,8 +30,19 @@ struct FoodDetailView: View {
             if let food {
                 form(food)
             } else if loadFailed {
-                ContentUnavailableView("Food not found", systemImage: "questionmark.circle",
-                                       description: Text("It may have been removed from the food database."))
+                ContentUnavailableView {
+                    Label("Food not found", systemImage: "questionmark.circle")
+                } description: {
+                    Text("It may have been deleted or removed from the food database.")
+                } actions: {
+                    // Still lets you remove the entry (e.g. a food you created and then deleted).
+                    if case .edit(let entry) = mode {
+                        Button("Delete entry", role: .destructive) {
+                            context.delete(entry)
+                            onDone()
+                        }
+                    }
+                }
             } else {
                 ProgressView()
             }
@@ -121,7 +134,28 @@ struct FoodDetailView: View {
                 }
             }
         }
+        .sheet(isPresented: $editingFood) {
+            NavigationStack {
+                CustomFoodView(editing: food, barcode: FoodLibrary.saved(sourceID: sourceID, context: context)?.barcode,
+                               onSaved: { saved in
+                                   editingFood = false
+                                   reload(saved)
+                               }, onDeleted: {
+                                   editingFood = false
+                                   dismiss()
+                               })
+                .toolbar {
+                    ToolbarItem(placement: .cancellationAction) { Button("Cancel") { editingFood = false } }
+                }
+            }
+        }
         .toolbar {
+            if CustomFood.isCustom(sourceID) {
+                ToolbarItem(placement: .primaryAction) {
+                    Button("Edit") { editingFood = true }
+                        .accessibilityIdentifier("editFood")
+                }
+            }
             ToolbarItem(placement: .primaryAction) {
                 Button {
                     favorite.toggle()
@@ -181,6 +215,16 @@ struct FoodDetailView: View {
         portion = start.portion
         quantityText = start.quantity.formatted(.number.precision(.fractionLength(0...2)).grouping(.never))
         favorite = FoodLibrary.isFavorite(sourceID: sourceID, context: context)
+        food = detail
+    }
+
+    /// After editing a food you made: keep the amount when its unit still exists.
+    private func reload(_ detail: FoodDetail) {
+        let start = detail.startingAmount(quantity: quantity, unit: portion.label)
+        if start.portion != portion {
+            portion = start.portion
+            quantityText = start.quantity.formatted(.number.precision(.fractionLength(0...2)).grouping(.never))
+        }
         food = detail
     }
 
