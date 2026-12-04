@@ -4,6 +4,9 @@ import Foundation
 enum FoodSearch {
     static let candidateLimit = 2000
     static let restaurantCandidateLimit = 500
+    static let brandedCandidateLimit = 500
+    /// Kinds ranked by whether their chain or brand is named in the query.
+    static let brandedKinds: Set<String> = ["restaurant", "branded"]
     static let sourcePrior: [String: Double] = ["fndds": 1.0, "foundation": 0.4, "sr": 0.0]
     /// "mac and cheese" = "Mac & Cheese"; these are also slow to look up in FTS.
     static let queryStopWords: Set<String> = ["and", "with", "of"]
@@ -89,7 +92,7 @@ enum FoodSearch {
         var queryWords = allQueryWords
         var prefixLast = allPrefixLast
         var restaurantBonus = 0.0
-        if c.summary.kind == "restaurant" {
+        if brandedKinds.contains(c.summary.kind) {
             // Chains only rank up when named ("burger king", not "burger"). Once named, the chain's words
             // are left out of the name matching: "chipotle chicken" scores "Chicken" as a match for "chicken".
             if let brandWords = chainWords(c, queryWords: queryWords) {

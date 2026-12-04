@@ -154,7 +154,7 @@ struct FoodDetailView: View {
 
     private func load() async {
         guard food == nil else { return }
-        guard let detail = await FoodDatabase.shared?.detail(sourceID: sourceID) else {
+        guard let detail = await FoodLibrary.detail(sourceID: sourceID, context: context) else {
             loadFailed = true
             return
         }
@@ -179,6 +179,7 @@ struct FoodDetailView: View {
 
     private func save(_ food: FoodDetail) {
         guard let quantity else { return }
+        FoodLibrary.remember(food, context: context)  // so it reopens from recents even without its database
         switch mode {
         case .add(let day, _):
             context.insert(LogEntry(date: Self.timestamp(on: day), meal: meal, food: food, quantity: quantity, portion: portion))

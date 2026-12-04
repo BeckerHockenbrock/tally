@@ -1,25 +1,46 @@
 import Foundation
 import SQLite3
 
-/// Read-only access to the bundled core.sqlite (see scripts/build_core_db.py).
+/// Read-only access to the bundled core.sqlite (see scripts/build_core_db.py) and, once downloaded,
+/// the grocery-brand pack branded.sqlite (scripts/build_branded_db.py). Both share one schema.
 actor FoodDatabase {
-    static let shared: FoodDatabase? = try? FoodDatabase()
+    static let shared: FoodDatabase? = try? FoodDatabase(brandedURL: BrandedPack.installedURL)
 
-    // Only touched inside the actor, plus deinit once nothing else can reach it.
+    // Only touched inside the actor, plus deinit once nothing else can reach them.
     nonisolated(unsafe) private let db: OpaquePointer
+    nonisolated(unsafe) private var branded: OpaquePointer?
 
-    init(url: URL? = Bundle.main.url(forResource: "core", withExtension: "sqlite")) throws {
+    init(url: URL? = Bundle.main.url(forResource: "core", withExtension: "sqlite"), brandedURL: URL? = nil) throws {
         guard let url else { throw FoodDatabaseError.missing }
+        db = try Self.open(url)
+        if let brandedURL, FileManager.default.fileExists(atPath: brandedURL.path) {
+            branded = try? Self.open(brandedURL)
+        }
+    }
+
+    deinit {
+        sqlite3_close(db)
+        sqlite3_close(branded)
+    }
+
+    private static func open(_ url: URL) throws -> OpaquePointer {
         var handle: OpaquePointer?
         let flags = SQLITE_OPEN_READONLY | SQLITE_OPEN_NOMUTEX
         guard sqlite3_open_v2(url.path, &handle, flags, nil) == SQLITE_OK, let handle else {
             sqlite3_close(handle)
             throw FoodDatabaseError.open(url.path)
         }
-        db = handle
+        return handle
     }
 
-    deinit { sqlite3_close(db) }
+    var hasBrandedPack: Bool { branded != nil }
+
+    /// Starts using a freshly downloaded (or removed, with nil) branded pack.
+    func setBrandedPack(_ url: URL?) throws {
+        let new = try url.map(Self.open)
+        sqlite3_close(branded)
+        branded = new
+    }
 
     // MARK: Search
 
@@ -41,25 +62,30 @@ actor FoodDatabase {
         f.niche, f.boost, f.serving_only, f.keywords, f.brand_aliases
         """
 
-    /// Up to 2000 generic foods plus up to 500 restaurant items, merged in bm25 order, so the ~25k chain
-    /// items can't crowd generic foods out of the candidates.
+    /// Up to 2000 generic foods, 500 restaurant items and 500 grocery products, merged in bm25 order, so the
+    /// ~25k chain items and ~400k products can't crowd generic foods out of the candidates.
     private func fetchCandidates(_ match: String) -> [FoodSearch.Candidate] {
-        func fetch(restaurants: Bool) -> [(candidate: FoodSearch.Candidate, bm: Double)] {
+        func fetch(_ handle: OpaquePointer, _ filter: String, limit: Int) -> [(candidate: FoodSearch.Candidate, bm: Double)] {
             let sql = """
                 SELECT \(Self.summaryColumns), bm25(food_fts, 10.0, 4.0, 1.0) AS bm
                 FROM food_fts JOIN food f ON f.id = food_fts.rowid
-                WHERE food_fts MATCH ? AND f.kind \(restaurants ? "=" : "!=") 'restaurant'
-                ORDER BY bm LIMIT \(restaurants ? FoodSearch.restaurantCandidateLimit : FoodSearch.candidateLimit)
+                WHERE food_fts MATCH ? \(filter)
+                ORDER BY bm LIMIT \(limit)
                 """
-            return query(sql, bind: [match]) { stmt in
+            return query(sql, on: handle, bind: [match]) { stmt in
                 (FoodSearch.Candidate(summary: Self.summary(stmt), niche: sqlite3_column_int(stmt, 12) != 0,
                                       boost: sqlite3_column_double(stmt, 13), keywords: Self.text(stmt, 15),
                                       brandAliases: Self.text(stmt, 16)),
                  sqlite3_column_double(stmt, 17))
             }
         }
+        var pools = fetch(db, "AND f.kind != 'restaurant'", limit: FoodSearch.candidateLimit)
+            + fetch(db, "AND f.kind = 'restaurant'", limit: FoodSearch.restaurantCandidateLimit)
+        if let branded {
+            pools += fetch(branded, "", limit: FoodSearch.brandedCandidateLimit)
+        }
         // Stable merge by bm25: on ties generic foods stay first, as in scripts/foodsearch.py.
-        return (fetch(restaurants: false) + fetch(restaurants: true)).enumerated()
+        return pools.enumerated()
             .sorted { $0.element.bm != $1.element.bm ? $0.element.bm < $1.element.bm : $0.offset < $1.offset }
             .map(\.element.candidate)
     }
@@ -67,12 +93,29 @@ actor FoodDatabase {
     // MARK: Detail
 
     func detail(sourceID: String) -> FoodDetail? {
-        let sql = "SELECT \(Self.summaryColumns), f.fiber, f.sugar, f.sodium, f.data_year FROM food f WHERE f.source_id = ?"
-        guard let row = query(sql, bind: [sourceID], map: { stmt in
+        guard let handle = sourceID.hasPrefix("branded:") ? branded : db else { return nil }
+        return detail(on: handle, where: "f.source_id = ?", sourceID)
+    }
+
+    /// A grocery product by barcode (UPC-A, EAN-13, EAN-8, UPC-E), from the branded pack.
+    func product(barcode: String) -> FoodDetail? {
+        guard let branded else { return nil }
+        for key in Barcode.lookupKeys(barcode) {
+            if let found = detail(on: branded, where: "f.id = (SELECT food_id FROM barcode WHERE upc = ?)", key) {
+                return found
+            }
+        }
+        return nil
+    }
+
+    private func detail(on handle: OpaquePointer, where condition: String, _ value: String) -> FoodDetail? {
+        let sql = "SELECT \(Self.summaryColumns), f.fiber, f.sugar, f.sodium, f.data_year FROM food f WHERE \(condition) LIMIT 1"
+        guard let row = query(sql, on: handle, bind: [value], map: { stmt in
             (Self.summary(stmt), Self.optionalDouble(stmt, 17), Self.optionalDouble(stmt, 18), Self.optionalDouble(stmt, 19),
              Self.optionalDouble(stmt, 20).map(Int.init))
         }).first else { return nil }
-        let portions = query("SELECT label, grams FROM portion WHERE food_id = ? ORDER BY seq", bind: [row.0.id]) { stmt in
+        let portions = query("SELECT label, grams FROM portion WHERE food_id = ? ORDER BY seq", on: handle,
+                             bind: [row.0.id]) { stmt in
             Portion(label: Self.text(stmt, 0) ?? "", grams: sqlite3_column_double(stmt, 1))
         }
         var seen = Set<String>()
@@ -100,9 +143,9 @@ actor FoodDatabase {
         sqlite3_column_type(stmt, i) == SQLITE_NULL ? nil : sqlite3_column_double(stmt, i)
     }
 
-    private func query<T>(_ sql: String, bind: [Any], map: (OpaquePointer) -> T) -> [T] {
+    private func query<T>(_ sql: String, on handle: OpaquePointer, bind: [Any], map: (OpaquePointer) -> T) -> [T] {
         var stmt: OpaquePointer?
-        guard sqlite3_prepare_v2(db, sql, -1, &stmt, nil) == SQLITE_OK, let stmt else { return [] }
+        guard sqlite3_prepare_v2(handle, sql, -1, &stmt, nil) == SQLITE_OK, let stmt else { return [] }
         defer { sqlite3_finalize(stmt) }
         let transient = unsafeBitCast(-1, to: sqlite3_destructor_type.self)
         for (i, value) in bind.enumerated() {

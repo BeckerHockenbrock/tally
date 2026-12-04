@@ -118,7 +118,7 @@ pepperoni	^Pepperoni
 whey protein	^Whey protein
 banan	^Banana, raw
 protein powder	^(Whey )?protein powder
-diet coke	^Soda, diet cola
+diet coke	^Soda, diet cola|^Diet Coke
 turkey sandwich	^Turkey sandwich
 grilled chicken	^Chicken breast, roasted or grilled
 hard boiled egg	^Egg, hard-boiled

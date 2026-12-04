@@ -12,6 +12,8 @@ struct AddFoodView: View {
     @State private var searching = false
     @State private var searchFocused = true
     @State private var selected: Selection?
+    @State private var scanning = false
+    private var pack = BrandedPack.shared
 
     init(day: Date, meal: Meal) {
         self.day = day
@@ -50,8 +52,20 @@ struct AddFoodView: View {
             .textInputAutocapitalization(.never)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Done") { dismiss() } }
+                ToolbarItem(placement: .primaryAction) {
+                    Button { scanning = true } label: { Label("Scan barcode", systemImage: "barcode.viewfinder") }
+                        .accessibilityIdentifier("scanBarcode")
+                }
             }
-            .task(id: query) { await runSearch() }
+            .task(id: SearchKey(query: query, packInstalled: pack.state == .installed)) { await runSearch() }
+            .sheet(isPresented: $scanning) {
+                ScanView(onFound: { id in
+                    let last = history.first { $0.foodSourceID == id }
+                    selected = Selection(sourceID: id, lastQuantity: last?.quantity, lastUnit: last?.unitLabel)
+                }, onSearchByName: {
+                    searchFocused = true
+                })
+            }
             .navigationDestination(item: $selected) { sel in
                 FoodDetailView(sourceID: sel.sourceID, mode: .add(day: day, meal: meal),
                                initialQuantity: sel.lastQuantity, initialUnit: sel.lastUnit) {
@@ -63,7 +77,20 @@ struct AddFoodView: View {
 
     // MARK: Sections
 
+    private struct SearchKey: Equatable {
+        let query: String
+        let packInstalled: Bool
+    }
+
     @ViewBuilder private var recentSection: some View {
+        // Also here because the toolbar button hides while the search field is active.
+        Button { scanning = true } label: {
+            Label("Scan a barcode", systemImage: "barcode.viewfinder")
+        }
+        .accessibilityIdentifier("scanBarcodeRow")
+        if pack.state != .installed || pack.updateAvailable {
+            BrandedPackCard(pack: pack)
+        }
         let recents = recentFoods
         if recents.isEmpty {
             ContentUnavailableView("Search for a food", systemImage: "magnifyingglass",
@@ -147,5 +174,44 @@ private struct FoodRow: View {
             }
         }
         .contentShape(Rectangle())
+    }
+}
+
+/// Offers the grocery-brand pack until it's installed, and shows the download.
+private struct BrandedPackCard: View {
+    let pack: BrandedPack
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Label(pack.updateAvailable ? "Grocery brands: update available" : "Add grocery brands",
+                  systemImage: "cart")
+                .font(.headline)
+            Text("About \(foodsText) US products for search and offline barcode scans. A one-time \(pack.sizeDescription) download; Wi-Fi recommended.")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+            switch pack.state {
+            case .downloading(let fraction):
+                ProgressView(value: fraction) {
+                    Text("Downloading… \(Int((fraction * 100).rounded()))%").font(.caption)
+                }
+                Button("Cancel", role: .cancel) { pack.cancel() }.font(.callout)
+            case .verifying:
+                ProgressView { Text("Checking the download…").font(.caption) }
+            case .failed(let message):
+                Text(message).font(.caption).foregroundStyle(.orange)
+                Button("Download") { pack.download() }.buttonStyle(.bordered)
+            case .notInstalled, .installed:
+                Button(pack.updateAvailable ? "Update" : "Download") { pack.download() }
+                    .buttonStyle(.bordered)
+                    .accessibilityIdentifier("downloadBrandedPack")
+            }
+        }
+        .padding(.vertical, 6)
+        .listRowSeparator(.hidden)
+    }
+
+    private var foodsText: String {
+        let n = pack.manifest?.foods ?? 0
+        return n >= 1000 ? "\(n / 1000)k" : "\(n)"
     }
 }
