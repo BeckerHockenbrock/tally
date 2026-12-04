@@ -68,14 +68,14 @@ struct FoodDetailView: View {
                         .accessibilityIdentifier("amount")
                     Picker("Unit", selection: $portion) {
                         ForEach(food.portions) { p in
-                            Text(p.label == "g" || p.label == "oz" ? p.label : "\(p.label) (\(format(p.grams)) g)").tag(p)
+                            Text(unitLabel(p, food)).tag(p)
                         }
                     }
                     .labelsHidden()
                     .pickerStyle(.menu)
                     .frame(maxWidth: .infinity, alignment: .trailing)
                 }
-                if portion != .gram {
+                if portion != .gram, !food.summary.servingOnly {
                     Text("\(format(grams)) g").font(.caption).foregroundStyle(.secondary)
                 }
             }
@@ -87,7 +87,7 @@ struct FoodDetailView: View {
                 .pickerStyle(.segmented)
             }
 
-            Section("Nutrition") {
+            Section {
                 HStack(alignment: .firstTextBaseline) {
                     Text("\(Int(n.kcal.rounded()))").font(.largeTitle.bold()).monospacedDigit()
                     Text("kcal").foregroundStyle(.secondary)
@@ -103,6 +103,12 @@ struct FoodDetailView: View {
                 if let fiber = n.fiber { row("Fiber", "\(format(fiber)) g") }
                 if let sugar = n.sugar { row("Sugar", "\(format(sugar)) g") }
                 if let sodium = n.sodium { row("Sodium", "\(Int(sodium.rounded())) mg") }
+            } header: {
+                Text("Nutrition")
+            } footer: {
+                if let year = food.dataYear {
+                    Text("From the chain's published menu data (\(String(year))). Menus change, so numbers may differ today.")
+                }
             }
 
             if case .edit(let entry) = mode {
@@ -132,6 +138,12 @@ struct FoodDetailView: View {
             .padding(.horizontal).padding(.bottom, 8)
             .accessibilityIdentifier("addToDiary")
         }
+    }
+
+    /// "1 large (50 g)"; units and labels that already say their size ("1 drink (16 fl oz)") stay as they are.
+    private func unitLabel(_ p: Portion, _ food: FoodDetail) -> String {
+        if p == .gram || p == .ounce || food.summary.servingOnly || p.label.contains("(") { return p.label }
+        return "\(p.label) (\(format(p.grams)) g)"
     }
 
     private func row(_ label: String, _ value: String) -> some View {

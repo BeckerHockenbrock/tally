@@ -13,6 +13,8 @@ struct FoodSummary: Identifiable, Hashable, Sendable {
     let carbs: Double
     let fat: Double
     let defaultPortion: Portion?
+    /// No known weight (most restaurant items): one nominal 100 g serving, and no g/oz units.
+    var servingOnly = false
     var score: Double = 0
 
     var subtitle: String {
@@ -42,8 +44,10 @@ struct FoodDetail: Hashable, Sendable {
     let fiber: Double?
     let sugar: Double?
     let sodium: Double?
-    /// The food's own portions ("1 large (50 g)") followed by g and oz.
+    /// The food's own portions ("1 large (50 g)") followed by g and oz (not for serving-only foods).
     let portions: [Portion]
+    /// Year the nutrition was published (restaurant menus), if known.
+    var dataYear: Int?
 
     func nutrition(grams: Double) -> Nutrition {
         let f = grams / 100

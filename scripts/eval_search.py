@@ -34,7 +34,7 @@ def load_golden():
 
 def show(results, n):
     for r in results[:n]:
-        print(f"      {r['score']:6.2f}  {r['display_name']}  [{r['source']}]")
+        print(f"      {r['score']:6.2f}  {r['display_name']}  [{r['brand'] or r['source']}]")
 
 
 def main():

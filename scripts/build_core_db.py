@@ -1,10 +1,12 @@
 #!/usr/bin/env python3
 """Build Tally's bundled food database (core.sqlite) from USDA FoodData Central CSVs.
 
-Sources (run scripts/fetch_usda.sh first):
+Sources (run scripts/fetch_usda.sh and scripts/fetch_menustat.sh first):
   - FNDDS / Survey (2024-10-31): ~5.4k foods "as eaten" with household portions. Primary source.
-  - SR Legacy (2018-04): ~7.8k foods. Items covered 1:1 by an FNDDS food are dropped.
+  - SR Legacy (2018-04): ~7.8k foods. Items covered 1:1 by an FNDDS food are dropped, and so are its
+    fast-food items for chains MenuStat covers.
   - Foundation (latest): ~500 analytically measured foods.
+  - MenuStat (2018): ~25k items from 96 restaurant chains (scripts/menustat.py).
 
 Output: data/build/core.sqlite, then copied to Tally/Resources/core.sqlite.
 All nutrient amounts are per 100 g. Only Python's standard library is used.
@@ -19,6 +21,9 @@ import shutil
 import sqlite3
 import sys
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import menustat  # noqa: E402
+
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 RAW = os.path.join(ROOT, "data", "raw")
 BUILD = os.path.join(ROOT, "data", "build")
@@ -26,7 +31,7 @@ SCRIPT_DATA = os.path.join(ROOT, "scripts", "data")
 OUT = os.path.join(BUILD, "core.sqlite")
 APP_COPY = os.path.join(ROOT, "Tally", "Resources", "core.sqlite")
 
-SCHEMA_VERSION = 1
+SCHEMA_VERSION = 2
 
 # Canonical FDC nutrient ids for the columns stored directly on `food`.
 KCAL, PROTEIN, FAT, CARBS, FIBER, SUGAR, SODIUM = 1008, 1003, 1004, 1005, 1079, 2000, 1093
@@ -243,6 +248,20 @@ def load_overrides():
 # ---------------------------------------------------------------- build
 
 
+def norm(text):
+    return " ".join(re.findall(r"[a-z0-9%]+", text.lower().replace("'", "")))
+
+
+def insert_food(db, fid, row, keywords, portion_rows):
+    row = {"id": fid, **row}
+    cols = ", ".join(row)
+    db.execute(f"INSERT INTO food ({cols}) VALUES ({', '.join('?' * len(row))})", list(row.values()))
+    db.execute("INSERT INTO food_fts(rowid, display_name, keywords, description) VALUES (?,?,?,?)",
+               (fid, row["display_name"], keywords, row["description"]))
+    for seq, (label, grams) in enumerate(portion_rows):
+        db.execute("INSERT INTO portion VALUES (?,?,?,?)", (fid, seq, label, round(grams, 2)))
+
+
 def main():
     fndds_dir, sr_dir, fdn_dir = find_dir("FoodData_Central_survey_food_csv"), \
         find_dir("FoodData_Central_sr_legacy_food_csv"), find_dir("FoodData_Central_foundation_food_csv")
@@ -317,17 +336,21 @@ def main():
         CREATE TABLE food(
             id INTEGER PRIMARY KEY,
             source_id TEXT NOT NULL UNIQUE,   -- "fndds:2705384", "sr:167512", "foundation:..."
-            source TEXT NOT NULL,             -- fndds | sr | foundation (later: menustat, branded)
+            source TEXT NOT NULL,             -- fndds | sr | foundation | menustat (later: branded)
             kind TEXT NOT NULL,               -- generic | restaurant | branded
             display_name TEXT NOT NULL,
             description TEXT NOT NULL,        -- original USDA description
-            brand TEXT,
+            brand TEXT,                       -- chain or brand display name
+            brand_aliases TEXT,               -- "|"-separated phrases that also name the chain ("cfa|chickfila")
             category TEXT,
             niche INTEGER NOT NULL DEFAULT 0, -- baby food, formula...: ranked down
             boost REAL NOT NULL DEFAULT 0,    -- hand-curated ranking prior
+            keywords TEXT,                    -- nicknames that count as name words in ranking ("coke pepsi")
             kcal REAL NOT NULL, protein REAL NOT NULL, carbs REAL NOT NULL, fat REAL NOT NULL,
             fiber REAL, sugar REAL, sodium REAL,
-            kcal_estimated INTEGER NOT NULL DEFAULT 0
+            kcal_estimated INTEGER NOT NULL DEFAULT 0,
+            serving_only INTEGER NOT NULL DEFAULT 0, -- no known weight: one nominal 100 g serving, no g/oz
+            data_year INTEGER                 -- year the nutrition was published (restaurants)
         );
         CREATE TABLE portion(
             food_id INTEGER NOT NULL REFERENCES food(id),
@@ -352,6 +375,7 @@ def main():
     """)
 
     stats = collections.Counter()
+    chain_keys = menustat.chain_keys()
     used_nutrients = set()
     next_id = 1
     for f in foods:
@@ -380,21 +404,29 @@ def main():
         keywords = [words for pattern, words in synonyms if pattern.search(text)]
         if override.get("keywords"):
             keywords.append(override["keywords"])
+        nicknames = " ".join(keywords)
         if f["brand"]:
             keywords.append(f["brand"])
         niche = 1 if NICHE_PATTERN.search(f"{f['description']} {f['category']}") or NICHE_PATTERN.search(name) else 0
 
+        if f["source"] == "sr" and f["kind"] == "restaurant" and f["brand"] and norm(f["brand"]) in chain_keys:
+            stats["sr_dropped_menustat_chain"] += 1
+            continue
+        # FNDDS copies of chain items ("Big Mac (McDonalds)"): MenuStat has the chain's own version.
+        chain_suffix = re.search(r"\(([^)]+)\)$", name)
+        if f["source"] == "fndds" and chain_suffix and norm(chain_suffix.group(1)) in chain_keys:
+            stats["fndds_dropped_menustat_chain"] += 1
+            continue
+
         fid = next_id
         next_id += 1
-        db.execute("""INSERT INTO food VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
-                   (fid, f["id"], f["source"], f["kind"], name, f["description"], f["brand"], f["category"],
-                    niche, boost, round(kcal, 2), protein, carbs, fat,
-                    pick(FIBER), pick(SUGAR), pick(SODIUM), estimated))
-        db.execute("INSERT INTO food_fts(rowid, display_name, keywords, description) VALUES (?,?,?,?)",
-                   (fid, name, " ".join(keywords), f["description"]))
-        for seq, (label, grams) in enumerate(portions.get(f["fdc_id"], [])):
-            db.execute("INSERT INTO portion VALUES (?,?,?,?)", (fid, seq, label, round(grams, 2)))
-            stats["portions"] += 1
+        insert_food(db, fid, dict(
+            source_id=f["id"], source=f["source"], kind=f["kind"], display_name=name, description=f["description"],
+            brand=f["brand"], category=f["category"], niche=niche, boost=boost, keywords=nicknames or None,
+            kcal=round(kcal, 2),
+            protein=protein, carbs=carbs, fat=fat, fiber=pick(FIBER), sugar=pick(SUGAR), sodium=pick(SODIUM),
+            kcal_estimated=estimated), " ".join(keywords), portions.get(f["fdc_id"], []))
+        stats["portions"] += len(portions.get(f["fdc_id"], []))
         for nid, amount in n.items():
             if nid in COLUMN_IDS or nid not in defs:
                 continue
@@ -404,12 +436,29 @@ def main():
         stats[f"foods_{f['source']}"] += 1
         stats[f"kind_{f['kind']}"] += 1
 
+    for r in menustat.load(synonyms):
+        fid = next_id
+        next_id += 1
+        insert_food(db, fid, dict(
+            source_id=r["id"], source=r["source"], kind=r["kind"], display_name=r["name"],
+            description=r["description"], brand=r["brand"], brand_aliases=r["brand_aliases"],
+            category=r["category"], boost=round(r["boost"], 2), keywords=r["nicknames"] or None,
+            kcal=round(r["kcal"], 2),
+            protein=round(r["protein"], 3), carbs=round(r["carbs"], 3), fat=round(r["fat"], 3),
+            fiber=r["fiber"] and round(r["fiber"], 3), sugar=r["sugar"] and round(r["sugar"], 3),
+            sodium=r["sodium"] and round(r["sodium"], 2), serving_only=r["serving_only"], data_year=r["data_year"]),
+            r["keywords"], r["portions"])
+        stats["foods_menustat"] += 1
+        stats["kind_restaurant"] += 1
+        stats["menustat_serving_only"] += r["serving_only"]
+
     for nid in sorted(used_nutrients):
         name, unit = defs[nid]
         db.execute("INSERT INTO nutrient_def VALUES (?,?,?)", (nid, name, unit))
     db.executemany("INSERT INTO meta VALUES (?,?)", [
         ("schema_version", str(SCHEMA_VERSION)),
-        ("sources", "USDA FoodData Central: FNDDS 2024-10-31, SR Legacy 2018-04, Foundation (latest). Public domain."),
+        ("sources", "USDA FoodData Central: FNDDS 2024-10-31, SR Legacy 2018-04, Foundation (latest). Public domain. "
+                    "MenuStat 2018 (NYC DOHMH), restaurant chains."),
     ])
     db.execute("CREATE INDEX food_kind ON food(kind)")
     db.execute("INSERT INTO food_fts(food_fts) VALUES ('optimize')")

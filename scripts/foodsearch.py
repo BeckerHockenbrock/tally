@@ -6,7 +6,8 @@ golden test both run scripts/data/search_golden.tsv against it, so keep the two 
 Pipeline:
   1. Tokenize the query. Every token must match (AND); the last token is a prefix match,
      so results update as you type ("chick" → chicken).
-  2. FTS5 picks up to 2000 candidates by bm25 (display_name weighted over keywords and description).
+  2. FTS5 picks candidates by bm25 (display_name weighted over keywords and description): up to 2000
+     generic foods plus up to 500 restaurant items, so the ~25k chain items can't crowd out generics.
      If an AND query finds nothing, retry with OR.
   3. Rerank the candidates with the features in `score()`.
 """
@@ -15,7 +16,10 @@ import sqlite3
 
 TOKEN_RE = re.compile(r"[a-z0-9%]+")
 CANDIDATES = 2000  # rerank (nearly) every match; bm25 alone is too flat for common words
+RESTAURANT_CANDIDATES = 500
 SOURCE_PRIOR = {"fndds": 1.0, "foundation": 0.4, "sr": 0.0}
+QUERY_STOP_WORDS = {"and", "with", "of"}  # "mac and cheese" = "Mac & Cheese"; also slow in FTS
+STOP_BRAND_WORDS = {"s", "the"} | QUERY_STOP_WORDS
 NICHE_WORDS = {"baby", "babyfood", "infant", "formula", "toddler"}
 SUBSTITUTE_WORDS = {"meatless", "imitation", "substitute", "vegetarian", "vegan", "replacement"}
 
@@ -42,12 +46,27 @@ def fts_query(words, prefix_last, op=" "):
 
 
 def word_match(q, word, is_prefix):
-    """1.0 for the same word (ignoring plurals), 0.6 for a prefix of the word being typed, else 0."""
+    """1.0 for the same word (ignoring plurals), 0.6 for a prefix of the word being typed, 0.5 for the end
+    of a compound word, else 0."""
     if singular(word) == singular(q):
         return 1.0
     if is_prefix and word.startswith(q):
         return 0.6
+    if len(q) >= 5 and len(word) > len(q) and singular(word).endswith(singular(q)):
+        return 0.5  # end of a compound word: "burger" in "cheeseburger", "berry" in "strawberry"
     return 0.0
+
+
+def chain_words(row, query_words):
+    """Query words that name the row's chain, or None if the chain isn't typed. A chain is typed when every
+    word of its name or of one of its aliases is in the query ("burger king", "bk", "cfa")."""
+    phrases = [row["brand"] or ""] + (row["brand_aliases"] or "").split("|")
+    found = set()
+    for phrase in phrases:
+        words = [w for w in tokens(phrase) if w not in STOP_BRAND_WORDS]
+        if words and all(any(word_match(q, w, False) for q in query_words) for w in words):
+            found.update(q for q in query_words if any(word_match(q, w, False) for w in words))
+    return found or None
 
 
 def score(row, query_words, prefix_last, bm25_position):
@@ -55,10 +74,27 @@ def score(row, query_words, prefix_last, bm25_position):
     name_words = tokens(name)
     if not name_words:
         return -100.0
+    restaurant_bonus = 0.0
+    if row["kind"] == "restaurant":
+        # Chains only rank up when named ("burger king", not "burger"). Once named, the chain's words
+        # are left out of the name matching: "chipotle chicken" scores "Chicken" as a match for "chicken".
+        brand_words = chain_words(row, query_words)
+        if brand_words:
+            restaurant_bonus = 3.0
+            last = query_words[-1]
+            rest = [q for q in query_words if q not in brand_words]
+            if rest:
+                prefix_last = prefix_last and rest[-1] == last
+                query_words = rest
+        else:
+            restaurant_bonus = -3.0
     n = len(query_words)
     is_prefix = [prefix_last and i == n - 1 for i in range(n)]
-    matched = sum(max(word_match(q, w, is_prefix[i]) for w in name_words) for i, q in enumerate(query_words))
-    s = 3.0 * matched / n
+    # Nicknames ("coke" for "Soda, cola") count as name words for matching.
+    match_words = name_words + tokens(row["keywords"] or "")
+    matched = sum(max(word_match(q, w, is_prefix[i]) for w in match_words) for i, q in enumerate(query_words))
+    fraction = matched / n
+    s = 3.0 * fraction
 
     # Head noun: the first word of the name ("Egg, whole" beats "Eggnog" and "Noodles, egg").
     first = name_words[0]
@@ -80,7 +116,7 @@ def score(row, query_words, prefix_last, bm25_position):
     # Shorter, more generic names first.
     s -= 0.15 * max(0, len(name_words) - n)
     s += SOURCE_PRIOR.get(row["source"], 0.0)
-    s += row["boost"]
+    s += row["boost"] * fraction  # a staple's boost only counts when the query is about it
 
     # Baby food, odd cuts ("Chicken, back")...: buried for one-word queries, fine once you're specific.
     if row["niche"] and n == 1 and not NICHE_WORDS.intersection(query_words):
@@ -88,33 +124,38 @@ def score(row, query_words, prefix_last, bm25_position):
     # "Chicken, meatless" only when you ask for a substitute.
     if SUBSTITUTE_WORDS.intersection(name_words) and not SUBSTITUTE_WORDS.intersection(query_words):
         s -= 1.5
-    if row["kind"] == "restaurant":
-        # Only boost a chain when its whole name is typed ("burger king", not "burger").
-        brand = [w for w in tokens(row["brand"] or "") if w not in {"s", "the"}]
-        if brand and all(any(word_match(q, b, False) for q in query_words) for b in brand):
-            s += 3.0
-        else:
-            s -= 3.0
+    s += restaurant_bonus
 
     s += 1.0 * bm25_position  # 1.0 for FTS's best match, ~0 for its worst candidate
     return s
 
 
-def search(db, query, limit=25):
+def query_words(query):
     words = tokens(query)
+    return [w for w in words if w not in QUERY_STOP_WORDS] or words
+
+
+def search(db, query, limit=25):
+    words = query_words(query)
     if not words:
         return []
     prefix_last = not query.endswith(" ")
     db.row_factory = sqlite3.Row
-    sql = f"""
-        SELECT f.*, bm25(food_fts, 10.0, 4.0, 1.0) AS bm
-        FROM food_fts JOIN food f ON f.id = food_fts.rowid
-        WHERE food_fts MATCH ?
-        ORDER BY bm LIMIT {CANDIDATES}
-    """
-    candidates = db.execute(sql, (fts_query(words, prefix_last),)).fetchall()
+
+    def fetch(match):
+        sql = """
+            SELECT f.*, bm25(food_fts, 10.0, 4.0, 1.0) AS bm
+            FROM food_fts JOIN food f ON f.id = food_fts.rowid
+            WHERE food_fts MATCH ? AND f.kind {} 'restaurant'
+            ORDER BY bm LIMIT {}
+        """
+        rows = db.execute(sql.format("!=", CANDIDATES), (match,)).fetchall()
+        rows += db.execute(sql.format("=", RESTAURANT_CANDIDATES), (match,)).fetchall()
+        return sorted(rows, key=lambda r: r["bm"])  # stable: ties keep generic-first order
+
+    candidates = fetch(fts_query(words, prefix_last))
     if not candidates and len(words) > 1:
-        candidates = db.execute(sql, (fts_query(words, prefix_last, " OR "),)).fetchall()
+        candidates = fetch(fts_query(words, prefix_last, " OR "))
     total = max(1, len(candidates) - 1)
     ranked = sorted(
         ((score(r, words, prefix_last, 1 - i / total), r) for i, r in enumerate(candidates)),

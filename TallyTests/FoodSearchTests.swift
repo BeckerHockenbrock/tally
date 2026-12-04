@@ -53,6 +53,31 @@ struct FoodSearchTests {
         #expect(FoodSearch.singular("glass") == "glass")
     }
 
+    @Test func queryWordsDropFillers() {
+        #expect(FoodSearch.queryWords("mac and cheese") == ["mac", "cheese"])
+        #expect(FoodSearch.queryWords("and") == ["and"])
+        #expect(FoodSearch.wordMatch("burger", "cheeseburger", isPrefix: false) == 0.5)
+        #expect(FoodSearch.wordMatch("bun", "hamburger", isPrefix: false) == 0)
+    }
+
+    @Test func restaurantItemIsServingOnly() async throws {
+        let db = try #require(FoodDatabase.shared)
+        let results = await db.search("big mac")
+        let bigMac = try #require(results.first { $0.brand == "McDonald's" && $0.name == "Big Mac" })
+        #expect(bigMac.servingOnly)
+        let detail = try #require(await db.detail(sourceID: bigMac.sourceID))
+        #expect(!detail.portions.contains(.gram), "no weight in MenuStat, so no g/oz")
+        #expect(detail.portions.count == 1)
+        #expect(abs(detail.nutrition(grams: detail.portions[0].grams).kcal - 540) < 1)
+        #expect(detail.dataYear == 2018)
+    }
+
+    @Test func chainNicknameCountsAsChain() async throws {
+        let db = try #require(FoodDatabase.shared)
+        let top = try #require(await db.search("cfa sandwich").first)
+        #expect(top.brand == "Chick-fil-A")
+    }
+
     @Test func detailHasPortionsAndScales() async throws {
         let db = try #require(FoodDatabase.shared)
         let egg = try #require(await db.search("egg").first)
