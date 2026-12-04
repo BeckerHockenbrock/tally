@@ -7,12 +7,20 @@ struct GoalsView: View {
     @AppStorage(Goals.carbsKey) private var carbs = Goals.defaults[Goals.carbsKey]!
     @AppStorage(Goals.fatKey) private var fat = Goals.defaults[Goals.fatKey]!
     @AppStorage(Goals.macroModeKey) private var mode = Goals.MacroMode.grams
+    @AppStorage(AppleHealth.Keys.maintenance) private var maintenance = false
+    @Environment(AppleHealth.self) private var health
 
     var body: some View {
         NavigationStack {
             Form {
-                Section("Daily calories") {
+                Section {
                     field("Calories", value: $kcal, unit: "kcal")
+                } header: {
+                    Text("Daily calories")
+                } footer: {
+                    if health.isConnected, maintenance {
+                        Text("Apple Health sets each day's goal from the calories you burn. This number is used on days Health has no resting calories.")
+                    }
                 }
                 Section {
                     Picker("Set macros in", selection: $mode) {
@@ -35,6 +43,18 @@ struct GoalsView: View {
                     Text("Macros")
                 } footer: {
                     footer
+                }
+                Section {
+                    NavigationLink {
+                        HealthSettingsView()
+                    } label: {
+                        Label {
+                            Text("Apple Health")
+                        } icon: {
+                            Image(systemName: "heart.fill").foregroundStyle(.pink)
+                        }
+                    }
+                    .accessibilityIdentifier("goals.health")
                 }
             }
             .navigationTitle("Goals")

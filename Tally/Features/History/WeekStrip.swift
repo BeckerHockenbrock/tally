@@ -52,6 +52,11 @@ private struct WeekRow: View {
     let start: Date
     @Binding var day: Date
     @AppStorage(Goals.kcalKey) private var kcalGoal = Goals.defaults[Goals.kcalKey]!
+    @AppStorage(AppleHealth.Keys.addExercise) private var addExercise = false
+    @AppStorage(AppleHealth.Keys.maintenance) private var maintenance = false
+    @Environment(AppleHealth.self) private var health
+    /// Calories burned per day from Apple Health, for days whose goal follows them.
+    @State private var burned: [Date: Burned] = [:]
 
     init(start: Date, day: Binding<Date>) {
         self.start = start
@@ -75,7 +80,7 @@ private struct WeekRow: View {
                             .font(.caption2.weight(.semibold))
                             .foregroundStyle(isToday ? Color.accentColor : .secondary)
                         ZStack {
-                            DayRing(kcal: d.total.kcal, goal: kcalGoal, lineWidth: 3)
+                            DayRing(kcal: d.total.kcal, goal: goal(d.date), lineWidth: 3)
                             Text(d.date.formatted(.dateTime.day()))
                                 .font(.subheadline.weight(selected ? .bold : .regular))
                                 .monospacedDigit()
@@ -96,6 +101,25 @@ private struct WeekRow: View {
         }
         .padding(.horizontal, 8)
         .padding(.vertical, 6)
+        .task(id: BurnedKey(start: start, revision: health.activityRevision, mode: mode)) {
+            guard mode != .fixed else { burned = [:]; return }
+            let days = (0..<7).compactMap { Calendar.current.date(byAdding: .day, value: $0, to: start) }
+            burned = await health.burned(on: days)
+        }
+    }
+
+    private var mode: CalorieGoal.Mode {
+        health.isConnected ? CalorieGoal.mode(maintenance: maintenance, addExercise: addExercise) : .fixed
+    }
+
+    private func goal(_ date: Date) -> Double {
+        CalorieGoal.goal(fixed: kcalGoal, burned: burned[Calendar.current.startOfDay(for: date)], mode: mode)
+    }
+
+    private struct BurnedKey: Equatable {
+        let start: Date
+        let revision: Int
+        let mode: CalorieGoal.Mode
     }
 
     private static func accessibilityLabel(_ d: DiaryStats.Day) -> String {
