@@ -1,0 +1,55 @@
+# Hand edits for restaurant foods (see scripts/menustat.py). One row per change.
+# chain: MenuStat or display name ("Chick-fil-A"). item_match: regex for the MenuStat item name (whole name, any case).
+# display_name: blank keeps it. boost: ranking prior (~1-3). keywords: extra search words.
+# To add or replace an item with current numbers from the chain's site, put its exact name in item_match
+# (or display_name) and fill kcal..sodium per serving; serving_label like "1 sandwich", serving_grams if known.
+# year: when the chain published those numbers (blank = 2018, MenuStat). source: where they came from.
+chain,item_match,display_name,boost,keywords,serving_label,serving_grams,kcal,protein,carbs,fat,fiber,sugar,sodium,year,source
+Starbucks,Caffe Latte with 2% Milk.*,,3,latte,,,,,,,,,,,
+Starbucks,Caffe Americano.*,,1,americano,,,,,,,,,,,
+Chick-fil-A,Chick-fil-A Chicken Sandwich,,1.5,original,,,,,,,,,,,
+Chick-fil-A,(\d+ )?Chick-fil-A Nuggets,,1,,,,,,,,,,,,
+Five Guys,Hamburger,,1.5,burger,1 burger (no toppings),207,844,39,35,42,1,6,410,2026,"Five Guys Nutrition & Allergen USA 9-1-2026 (2 patties + bun, computed)"
+Five Guys,Cheeseburger,,1,,1 burger (no toppings),245,984,47,35,54,1,6,1010,2026,"Five Guys Nutrition & Allergen USA 9-1-2026 (2 patties + bun + 2 cheese, computed)"
+Five Guys,Bacon Burger,,,,1 burger (no toppings),221,914,44,35,48,1,6,620,2026,"Five Guys Nutrition & Allergen USA 9-1-2026 (computed)"
+Five Guys,Bacon Cheeseburger,,,,1 burger (no toppings),259,1054,52,35,60,1,6,1220,2026,"Five Guys Nutrition & Allergen USA 9-1-2026 (computed)"
+Five Guys,Little Hamburger,,,,1 burger (no toppings),142,542,23,35,25,1,6,360,2026,"Five Guys Nutrition & Allergen USA 9-1-2026 (1 patty + bun, computed)"
+Five Guys,Little Cheeseburger,,,,1 burger (no toppings),161,612,27,35,31,1,6,660,2026,"Five Guys Nutrition & Allergen USA 9-1-2026 (computed)"
+Five Guys,Little Bacon Burger,,,,1 burger (no toppings),156,612,28,35,31,1,6,570,2026,"Five Guys Nutrition & Allergen USA 9-1-2026 (computed)"
+Five Guys,Little Bacon Cheeseburger,,,,1 burger (no toppings),175,682,32,35,37,1,6,870,2026,"Five Guys Nutrition & Allergen USA 9-1-2026 (computed)"
+Five Guys,Hamburger Patty,,,,1 patty,65,302,16,0,17,0,0,50,2026,Five Guys Nutrition & Allergen USA 9-1-2026
+Five Guys,Bun,Hamburger Bun,,,1 bun,77,240,7,35,8,1,6,310,2026,Five Guys Nutrition & Allergen USA 9-1-2026
+Popeyes,Classic Chicken Sandwich,,3,,1 sandwich,,700,28,50,42,2,8,1440,2026,Popeyes USA Nutrition Guide November 2026
+Popeyes,Spicy Chicken Sandwich,,2,,1 sandwich,,700,28,50,42,2,8,1470,2026,Popeyes USA Nutrition Guide November 2026
+Popeyes,Classic Tender Wrap,,,,1 wrap,,480,19,31,32,2,2,1260,2026,Popeyes USA Nutrition Guide November 2026
+Popeyes,Spicy Tender Wrap,,,,1 wrap,,480,19,32,31,2,2,1320,2026,Popeyes USA Nutrition Guide November 2026
+Starbucks,"Pink Drink, Grande",,1,,1 drink (16 fl oz),473.18,140,0,28,2.5,1,25,85,2026,starbucks.com product page
+Starbucks,"Iced Brown Sugar Oatmilk Shaken Espresso, Grande",,1,,1 drink (16 fl oz),473.18,150,2,27,4.5,2,15,150,2026,starbucks.com product page
+Taco Bell,Mexican Pizza,,1,,1 pizza,,530,19,51,27,8,3,1000,2026,tacobell.com nutrition
+Raising Cane's,Chicken Finger,,1,tender tenders,1 finger,55,130,12,5,6,0.5,0,230,2026,Raising Cane's Allergen & Nutritional Information 8.26
+Raising Cane's,Crinkle-Cut Fries,,,fries,1 serving,144,420,5,53,21,6,0,320,2026,Raising Cane's Allergen & Nutritional Information 8.26
+Raising Cane's,Texas Toast,,,,1 slice,47,150,4,23,4.5,2,4,300,2026,Raising Cane's Allergen & Nutritional Information 8.26
+Raising Cane's,Coleslaw,,,,1 serving,87,90,1,10,6,2,8,310,2026,Raising Cane's Allergen & Nutritional Information 8.26
+Raising Cane's,Cane's Sauce,,,,1 serving,43,190,0,6,18,0.5,4,570,2026,Raising Cane's Allergen & Nutritional Information 8.26
+Raising Cane's,Chicken Sandwich,,,,1 sandwich,297,810,45,68,40,4,13,1650,2026,Raising Cane's Allergen & Nutritional Information 8.26
+Raising Cane's,Box Combo,,1,canes box,1 combo,,1270,60,99,70,11,16,2360,2026,Raising Cane's Allergen & Nutritional Information 8.26
+Raising Cane's,3 Finger Combo,,,,1 combo,,1050,46,84,58,9,8,1820,2026,Raising Cane's Allergen & Nutritional Information 8.26
+Raising Cane's,Caniac Combo,,,,1 combo,,1810,87,126,106,15,20,3480,2026,Raising Cane's Allergen & Nutritional Information 8.26
+Raising Cane's,Sandwich Combo,,,,1 combo,,1130,50,109,56,9,13,1890,2026,Raising Cane's Allergen & Nutritional Information 8.26
+Raising Cane's,Kid's Combo,,,,1 combo,,640,28,40,41,5,4,1190,2026,Raising Cane's Allergen & Nutritional Information 8.26
+Shake Shack,Single ShackBurger,,1,shack burger,1 burger,,500,29,26,30,0,6,1250,2026,Shake Shack Nutrition & Allergen Information 1.6.26
+Shake Shack,Double ShackBurger,,,shack burger,1 burger,,760,51,27,48,0,6,2280,2026,Shake Shack Nutrition & Allergen Information 1.6.26
+Shake Shack,Single SmokeShack,,,,1 burger,,600,36,28,38,2,7,1880,2026,Shake Shack Nutrition & Allergen Information 1.6.26
+Shake Shack,Double SmokeShack,,,,1 burger,,860,58,28,56,2,8,2910,2026,Shake Shack Nutrition & Allergen Information 1.6.26
+Shake Shack,Single Hamburger,,,,1 burger,,370,25,24,18,0,5,850,2026,Shake Shack Nutrition & Allergen Information 1.6.26
+Shake Shack,Double Hamburger,,,,1 burger,,560,44,24,30,0,5,1540,2026,Shake Shack Nutrition & Allergen Information 1.6.26
+Shake Shack,Single Cheeseburger,,,,1 burger,,440,29,25,24,0,5,1200,2026,Shake Shack Nutrition & Allergen Information 1.6.26
+Shake Shack,Double Cheeseburger,,,,1 burger,,700,51,25,42,0,5,2220,2026,Shake Shack Nutrition & Allergen Information 1.6.26
+Shake Shack,"Avocado Bacon Burger, Single",,,,1 burger,,670,37,30,45,5,6,1410,2026,Shake Shack Nutrition & Allergen Information 1.6.26
+Shake Shack,Shack Stack,,,,1 burger,,770,40,50,45,0,7,1700,2026,Shake Shack Nutrition & Allergen Information 1.6.26
+Shake Shack,Shroom Burger,,,mushroom,1 burger,,510,18,49,27,0,7,670,2026,Shake Shack Nutrition & Allergen Information 1.6.26
+Shake Shack,Chicken Shack,,1,chickn,1 sandwich,,550,33,34,31,0,6,1170,2026,Shake Shack Nutrition & Allergen Information 1.6.26
+Shake Shack,"Chicken Bites, 6 Piece",,,nuggets,1 order,,350,18,28,18,2,1,980,2026,Shake Shack Nutrition & Allergen Information 1.6.26
+Shake Shack,"Chicken Bites, 10 Piece",,,nuggets,1 order,,580,31,47,30,3,2,1640,2026,Shake Shack Nutrition & Allergen Information 1.6.26
+Shake Shack,Fries,,1,,1 order,,470,6,63,22,7,1,740,2026,Shake Shack Nutrition & Allergen Information 1.6.26
+Shake Shack,Cheese Fries,,,,1 order,,710,12,64,44,7,1,1020,2026,Shake Shack Nutrition & Allergen Information 1.6.26

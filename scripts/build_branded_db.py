@@ -1,0 +1,364 @@
+#!/usr/bin/env python3
+"""Build the downloadable grocery-brand pack (branded.sqlite) from USDA FoodData Central Branded Foods.
+
+Run scripts/fetch_branded.sh first. The CSVs are read straight from the zip (unzipped they are ~3 GB).
+
+Keeps US products that are not discontinued and have a UPC, calories and macros. One record per UPC (the
+newest FDC record wins); sizes of the same product share one food, and the `barcode` table maps every UPC. Schema matches core.sqlite (see build_core_db.py) plus a `upc` column, so the
+app searches both with the same code. Ids start at BRANDED_ID_BASE so they never collide with core ids.
+source_id is "branded:<upc>", stable across USDA releases (fdc_ids are not).
+
+Output: data/build/branded.sqlite and Tally/Resources/branded_pack.json (size and SHA-256, which the
+app checks after downloading the pack). Only Python's standard library is used.
+
+Usage: python3 -I scripts/build_branded_db.py [--limit N]   (N products, for a quick test build)
+"""
+import collections
+import csv
+import hashlib
+import io
+import json
+import os
+import re
+import sqlite3
+import sys
+import zipfile
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+RAW = os.path.join(ROOT, "data", "raw")
+BUILD = os.path.join(ROOT, "data", "build")
+OUT = os.path.join(BUILD, "branded.sqlite")
+MANIFEST = os.path.join(ROOT, "Tally", "Resources", "branded_pack.json")
+ZIP_PREFIX = "FoodData_Central_branded_food_csv_"
+
+SCHEMA_VERSION = 2
+BRANDED_ID_BASE = 10_000_000
+KCAL, PROTEIN, FAT, CARBS, FIBER, SUGAR, SODIUM = 1008, 1003, 1004, 1005, 1079, 2000, 1093
+NUTRIENT_COLUMNS = {KCAL: 0, PROTEIN: 1, FAT: 2, CARBS: 3, FIBER: 4, SUGAR: 5, SODIUM: 6}
+KCAL_ALT = {2047: 0, 2048: 0}  # Atwater energy, used only when 1008 is missing
+csv.field_size_limit(10_000_000)
+
+SMALL_WORDS = {"a", "an", "and", "as", "at", "by", "for", "in", "of", "on", "or", "the", "to", "with"}
+KEEP_UPPER = {"bbq", "usa", "us", "ii", "iii", "xl", "xxl", "bpa", "gmo", "dha", "pb", "uht", "nyc"}
+UNIT_WORDS = {
+    "tbsp": "tbsp", "tbs": "tbsp", "tablespoon": "tbsp", "tablespoons": "tbsp",
+    "tsp": "tsp", "teaspoon": "tsp", "teaspoons": "tsp",
+    "onz": "oz", "oz": "oz", "ounce": "oz", "ounces": "oz", "fl": "fl", "grm": "g", "mlt": "ml",
+}
+
+
+def find_zip():
+    for name in sorted(os.listdir(RAW), reverse=True):
+        if name.startswith(ZIP_PREFIX) and name.endswith(".zip"):
+            return os.path.join(RAW, name)
+    sys.exit("Missing the USDA Branded zip in data/raw. Run scripts/fetch_branded.sh first.")
+
+
+def member(z, filename):
+    for info in z.infolist():
+        if info.filename.endswith("/" + filename) or info.filename == filename:
+            return info
+    sys.exit(f"{filename} not found in {z.filename}")
+
+
+def csv_rows(z, filename):
+    with z.open(member(z, filename)) as raw:
+        yield from csv.DictReader(io.TextIOWrapper(raw, encoding="utf-8", newline=""))
+
+
+def num(value):
+    try:
+        x = float(value)
+    except (TypeError, ValueError):
+        return None
+    return x if x == x and x >= 0 else None
+
+
+def normalize_upc(value):
+    """Digits only, without leading zeros: UPC-A "012345678905", EAN-13 "0012345678905" and GTIN-14 match."""
+    digits = re.sub(r"\D", "", value or "").lstrip("0")
+    return digits if 6 <= len(digits) <= 14 else None
+
+
+def nice_case(text):
+    """"ULTRA-FILTERED REDUCED FAT MILK, 2%" → "Ultra-Filtered Reduced Fat Milk, 2%". Text that already has
+    lowercase letters is mostly left alone (brands like "fairlife" are lowercase on purpose)."""
+    text = re.sub(r"\s+", " ", (text or "").strip())
+    letters = [c for c in text if c.isalpha()]
+    if letters and sum(c.islower() for c in letters) > len(letters) * 0.3:
+        return text[:1].upper() + text[1:]
+
+    def word(m):
+        w = m.group(0)
+        lower = w.lower()
+        if lower in KEEP_UPPER:
+            return w.upper()
+        if lower in SMALL_WORDS and m.start() > 0:
+            return lower
+        return lower[:1].upper() + lower[1:]
+    return re.sub(r"[A-Za-z][A-Za-z']*", word, text)
+
+
+SIZE_RE = re.compile(
+    r"^(\d+(\.\d+)?\s*-?\s*(fl\.?\s*oz|oz|ounces?|lbs?|pounds?|liters?|litres?|l|ml|g|grams?|kg|ct|count|pk|"
+    r"pack|packs|pc|pcs|pieces?|servings?|bars?|cans?|bottles?)\.?|(\d+\s*x\s*)?\d+(\.\d+)?\s*(fl\.?\s*oz|oz|ml|g))$", re.I)
+
+
+def tidy_segments(name):
+    """Drops package sizes ("2 Liters", "52 Fl. Oz.") and segments that only repeat earlier words
+    ("Vanilla Coffee Creamer, Vanilla")."""
+    name = re.sub(r"(\w)- (\w)", r"\1-\2", name)  # "Ultra- Filtered"
+    parts = [p.strip() for p in re.split(r",| - ", name) if p.strip()]
+    kept, words = [], set()
+    for i, part in enumerate(parts):
+        part_words = set(re.findall(r"[a-z0-9]+", part.lower()))
+        if i > 0 and (SIZE_RE.match(part) or (part_words and part_words <= words)):
+            continue
+        kept.append(part)
+        words |= part_words
+    return ", ".join(kept)
+
+
+LEADING_SIZE_RE = re.compile(r"^\.?\d+(\.\d+)?\s*(fl\.?\s*oz|oz|ml|g|ct|lb)\.?\s+", re.I)
+TRAILING_SIZE_RE = re.compile(r"\s+\d+(\.\d+)?\s*(fl\.?\s*oz|oz|ml|g|ct|lbs?|l)\.?$", re.I)
+PACKAGE_RE = re.compile(r"\s+(cans?|bottles?|jars?|bags?|boxe?s?|cartons?|pouch(es)?|tubs?|packs?|multipack)$", re.I)
+
+
+def clean_name(description, brand):
+    """Product name without a leading copy of the brand ("CHOBANI GREEK YOGURT" → "Greek Yogurt"), a leading
+    size (".75Oz Doritos Nacho") or a trailing package word ("Diet Coke Cans")."""
+    name = tidy_segments(nice_case(description))
+    name = LEADING_SIZE_RE.sub("", name)
+    if " " in name:
+        name = PACKAGE_RE.sub("", name)
+        name = TRAILING_SIZE_RE.sub("", name)
+    if brand:
+        b = re.escape(brand.strip())
+        stripped = re.sub(rf"^{b}(?:'s)?[\s,:\-®™]*", "", name, flags=re.I).strip(" ,-")
+        if " " in stripped:  # "Doritos Nacho" stays; "Chobani Greek Yogurt" → "Greek Yogurt"
+            name = stripped[:1].upper() + stripped[1:]
+    return name.strip(" ,")
+
+
+def brand_of(r):
+    brand = (r.get("brand_name") or "").strip() or (r.get("brand_owner") or "").strip()
+    if not brand or brand.lower() in {"not a branded item", "none", "n/a", "unbranded"}:
+        return None
+    return nice_case(brand)
+
+
+def serving_label(r, grams):
+    """("1 cup", 240 g) → "1 cup"; a ml serving says so: "1 cup (240 ml)". None if there's no usable serving."""
+    text = (r.get("household_serving_fulltext") or "").strip().lower()
+    text = re.sub(r"\s+", " ", text)
+    words = [UNIT_WORDS.get(w, w) for w in text.split(" ")] if text else []
+    text = " ".join(words)
+    if not re.match(r"^(\d|½|¼|¾|one\b)", text) or len(text) > 40:
+        text = "1 serving"
+    unit = (r.get("serving_size_unit") or "").strip().lower()
+    if unit in {"ml", "mlt"} and "(" not in text:
+        text += f" ({grams:g} ml)"
+    return text
+
+
+def main():
+    limit = int(sys.argv[sys.argv.index("--limit") + 1]) if "--limit" in sys.argv else None
+    path = find_zip()
+    release = re.search(r"(\d{4}-\d{2}-\d{2})", os.path.basename(path)).group(1)
+    z = zipfile.ZipFile(path)
+    stats = collections.Counter()
+
+    # 1. Product rows: one per UPC, newest fdc_id wins.
+    products = {}
+    for r in csv_rows(z, "branded_food.csv"):
+        stats["branded_rows"] += 1
+        if (r.get("discontinued_date") or "").strip():
+            stats["skip_discontinued"] += 1
+            continue
+        country = (r.get("market_country") or "").strip()
+        if country and country not in {"United States", "US"}:
+            stats["skip_not_us"] += 1
+            continue
+        upc = normalize_upc(r.get("gtin_upc"))
+        if not upc:
+            stats["skip_no_upc"] += 1
+            continue
+        fdc_id = int(r["fdc_id"])
+        if upc in products and products[upc]["fdc_id"] > fdc_id:
+            stats["dup_upc"] += 1
+            continue
+        stats["dup_upc"] += upc in products
+        grams = num(r.get("serving_size"))
+        unit = (r.get("serving_size_unit") or "").strip().lower()
+        if unit not in {"g", "grm", "ml", "mlt"} or not grams or grams > 5000:
+            grams = None
+        products[upc] = dict(
+            fdc_id=fdc_id, upc=upc, brand=brand_of(r), owner=nice_case(r.get("brand_owner") or ""),
+            subbrand=nice_case(r.get("subbrand_name") or ""), category=(r.get("branded_food_category") or "").strip(),
+            grams=grams, label=serving_label(r, grams) if grams else None,
+        )
+    by_fdc = {p["fdc_id"]: p for p in products.values()}
+    if limit:
+        by_fdc = dict(sorted(by_fdc.items())[-limit:])
+    print(f"{len(by_fdc)} products with a UPC", flush=True)
+
+    # 2. Descriptions.
+    for r in csv_rows(z, "food.csv"):
+        p = by_fdc.get(int(r["fdc_id"]))
+        if p:
+            p["description"] = r["description"]
+
+    # 3. Nutrients (per 100 g). food_nutrient.csv has ~25M rows: parse only the columns needed.
+    wanted = {str(k): v for k, v in (NUTRIENT_COLUMNS | {k: 7 for k in KCAL_ALT}).items()}
+    values = {}
+    with z.open(member(z, "food_nutrient.csv")) as raw:
+        lines = io.TextIOWrapper(raw, encoding="utf-8", newline="")
+        header = next(csv.reader([next(lines)]))
+        i_fdc, i_nid, i_amount = header.index("fdc_id"), header.index("nutrient_id"), header.index("amount")
+        for line in lines:
+            parts = line.rstrip("\r\n").replace('"', "").split(",")
+            if len(parts) <= i_amount:
+                continue
+            slot = wanted.get(parts[i_nid])
+            if slot is None:
+                continue
+            fdc_id = int(parts[i_fdc])
+            if fdc_id not in by_fdc:
+                continue
+            amount = num(parts[i_amount])
+            if amount is None:
+                continue
+            v = values.get(fdc_id)
+            if v is None:
+                v = values[fdc_id] = [None] * 8
+            v[slot] = amount
+    print(f"nutrients for {len(values)} products", flush=True)
+
+    # 4. Write the pack.
+    os.makedirs(BUILD, exist_ok=True)
+    if os.path.exists(OUT):
+        os.remove(OUT)
+    db = sqlite3.connect(OUT)
+    db.executescript(f"""
+        PRAGMA user_version = {SCHEMA_VERSION};
+        PRAGMA page_size = 4096;
+        CREATE TABLE meta(key TEXT PRIMARY KEY, value TEXT NOT NULL);
+        CREATE TABLE food(
+            id INTEGER PRIMARY KEY,
+            source_id TEXT NOT NULL UNIQUE,   -- "branded:<upc>"
+            source TEXT NOT NULL,             -- branded
+            kind TEXT NOT NULL,               -- branded
+            display_name TEXT NOT NULL,
+            description TEXT NOT NULL,        -- original USDA description
+            brand TEXT,
+            brand_aliases TEXT,               -- "|"-separated phrases that also name the brand
+            category TEXT,
+            niche INTEGER NOT NULL DEFAULT 0,
+            boost REAL NOT NULL DEFAULT 0,
+            keywords TEXT,
+            kcal REAL NOT NULL, protein REAL NOT NULL, carbs REAL NOT NULL, fat REAL NOT NULL,
+            fiber REAL, sugar REAL, sodium REAL,
+            kcal_estimated INTEGER NOT NULL DEFAULT 0,
+            serving_only INTEGER NOT NULL DEFAULT 0,
+            data_year INTEGER
+        );
+        -- Every UPC, including other sizes of a product stored once ("Diet Coke" 12 fl oz, 2 L...).
+        CREATE TABLE barcode(
+            upc TEXT PRIMARY KEY,             -- digits without leading zeros
+            food_id INTEGER NOT NULL
+        ) WITHOUT ROWID;
+        CREATE TABLE portion(
+            food_id INTEGER NOT NULL REFERENCES food(id),
+            seq INTEGER NOT NULL,
+            label TEXT NOT NULL,
+            grams REAL NOT NULL,
+            PRIMARY KEY(food_id, seq)
+        ) WITHOUT ROWID;
+        CREATE VIRTUAL TABLE food_fts USING fts5(
+            display_name, keywords, description,
+            content='',
+            tokenize='porter unicode61 remove_diacritics 2',
+            prefix='1 2 3'
+        );
+    """)
+    next_id = BRANDED_ID_BASE + 1
+    seen_names = {}
+    for fdc_id, p in sorted(by_fdc.items()):
+        v = values.get(fdc_id)
+        description = (p.get("description") or "").strip()
+        if not v or not description:
+            stats["skip_no_data"] += 1
+            continue
+        kcal, protein, fat, carbs, fiber, sugar, sodium, kcal_alt = v
+        if protein is None or fat is None or carbs is None:
+            stats["skip_no_macros"] += 1
+            continue
+        estimated = 0
+        if kcal is None:
+            kcal, estimated = (kcal_alt, 0) if kcal_alt is not None else (protein * 4 + carbs * 4 + fat * 9, 1)
+        # Label typos: more than 100 g of macros in 100 g, or more energy than pure fat.
+        if protein + fat + carbs > 105 or kcal > 950 or (kcal == 0 and protein + fat + carbs > 5):
+            stats["skip_implausible"] += 1
+            continue
+        brand = p["brand"]
+        name = clean_name(description, brand)
+        if not name:
+            stats["skip_no_name"] += 1
+            continue
+        # Same product in several sizes: keep one per brand + name + calories.
+        key = (brand or "", name.lower(), round(kcal))
+        if key in seen_names:
+            db.execute("INSERT INTO barcode VALUES (?,?)", (p["upc"], seen_names[key]))
+            stats["same_product_other_size"] += 1
+            continue
+        aliases = [a for a in {p["owner"], p["subbrand"]} if a and brand and a.lower() != brand.lower()]
+        fid = next_id
+        next_id += 1
+        seen_names[key] = fid
+        db.execute("INSERT INTO barcode VALUES (?,?)", (p["upc"], fid))
+        db.execute(
+            "INSERT INTO food(id, source_id, source, kind, display_name, description, brand, brand_aliases, category,"
+            " kcal, protein, carbs, fat, fiber, sugar, sodium, kcal_estimated, serving_only, data_year)"
+            " VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+            (fid, f"branded:{p['upc']}", "branded", "branded", name, description, brand,
+             "|".join(sorted(aliases)) or None, p["category"] or None,
+             round(kcal, 2), round(protein, 3), round(carbs, 3), round(fat, 3),
+             fiber if fiber is None else round(fiber, 3), sugar if sugar is None else round(sugar, 3),
+             sodium if sodium is None else round(sodium, 2), estimated, 0, None))
+        if p["grams"]:
+            db.execute("INSERT INTO portion VALUES (?,?,?,?)", (fid, 0, p["label"], round(p["grams"], 2)))
+            stats["with_serving"] += 1
+        fts_keywords = " ".join(x for x in [brand, *aliases] if x)
+        db.execute("INSERT INTO food_fts(rowid, display_name, keywords, description) VALUES (?,?,?,?)",
+                   (fid, name, fts_keywords, p["category"]))
+        stats["foods"] += 1
+
+    db.executemany("INSERT INTO meta VALUES (?,?)", [
+        ("schema_version", str(SCHEMA_VERSION)),
+        ("pack", "branded"),
+        ("release", release),
+        ("sources", f"USDA FoodData Central Branded Foods {release}. Public domain."),
+        ("foods", str(stats["foods"])),
+    ])
+    db.execute("INSERT INTO food_fts(food_fts) VALUES ('optimize')")
+    db.commit()
+    db.execute("VACUUM")
+    db.close()
+
+    size = os.path.getsize(OUT)
+    sha = hashlib.sha256()
+    with open(OUT, "rb") as f:
+        for chunk in iter(lambda: f.read(1 << 20), b""):
+            sha.update(chunk)
+    if not limit:
+        with open(MANIFEST, "w", encoding="utf-8") as f:
+            json.dump({"release": release, "schemaVersion": SCHEMA_VERSION, "foods": stats["foods"],
+                       "bytes": size, "sha256": sha.hexdigest()}, f, indent=2)
+            f.write("\n")
+    print(f"branded.sqlite: {stats['foods']} foods, {size / 1_000_000:.1f} MB")
+    for k in sorted(stats):
+        print(f"  {k}: {stats[k]}")
+
+
+if __name__ == "__main__":
+    main()

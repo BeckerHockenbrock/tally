@@ -1,0 +1,267 @@
+import Foundation
+
+/// Swift port of scripts/foodsearch.py. Keep the two identical: both run scripts/data/search_golden.tsv.
+enum FoodSearch {
+    static let candidateLimit = 2000
+    static let restaurantCandidateLimit = 500
+    static let brandedCandidateLimit = 500
+    /// Kinds ranked by whether their chain or brand is named in the query.
+    static let brandedKinds: Set<String> = ["restaurant", "branded"]
+    static let sourcePrior: [String: Double] = ["fndds": 1.0, "foundation": 0.4, "sr": 0.0]
+    /// "mac and cheese" = "Mac & Cheese"; these are also slow to look up in FTS.
+    static let queryStopWords: Set<String> = ["and", "with", "of"]
+    static let brandStopWords: Set<String> = queryStopWords.union(["s", "the"])
+    static let nicheWords: Set<String> = ["baby", "babyfood", "infant", "formula", "toddler"]
+    static let substituteWords: Set<String> = ["meatless", "imitation", "substitute", "vegetarian", "vegan", "replacement"]
+    /// Points for a food you log all the time (usage 1.0) that fully matches the query.
+    static let usageBoost = 5.0
+    /// Most of your own foods listed first ("Your foods"), ahead of the normal ranking.
+    static let personalLimit = 5
+
+    /// A food you've logged or scanned (`UserFood`), and how much you use it (`FoodUsage.score`).
+    struct Personal: Sendable {
+        let summary: FoodSummary
+        let usage: Double
+    }
+
+    /// Candidate row as read from SQLite, before scoring.
+    struct Candidate: Sendable {
+        var summary: FoodSummary
+        let niche: Bool
+        let boost: Double
+        var keywords: String? = nil       // nicknames that count as name words ("coke pepsi")
+        var brandAliases: String? = nil   // "|"-separated phrases that also name the chain
+        var usage = 0.0                   // FoodUsage.score: 0 never logged, → 1 logged often and lately
+        var personal = false              // one of your foods (logged or scanned): a `Personal`
+    }
+
+    /// Lowercased ASCII runs of [a-z0-9%]; apostrophes are dropped first ("McDonald's" → "mcdonalds").
+    static func tokens(_ text: String) -> [String] {
+        var out: [String] = []
+        var current = ""
+        for ch in text.lowercased() where ch != "'" {
+            if ch.isASCII, ch.isLetter || ch.isNumber || ch == "%" {
+                current.append(ch)
+            } else if !current.isEmpty {
+                out.append(current)
+                current = ""
+            }
+        }
+        if !current.isEmpty { out.append(current) }
+        return out
+    }
+
+    /// Query tokens minus filler words (unless that leaves nothing).
+    static func queryWords(_ query: String) -> [String] {
+        let words = tokens(query)
+        let kept = words.filter { !queryStopWords.contains($0) }
+        return kept.isEmpty ? words : kept
+    }
+
+    static func singular(_ word: String) -> String {
+        if word.count > 4, word.hasSuffix("ies") { return String(word.dropLast(3)) + "y" }
+        if word.count > 3, ["ches", "shes", "sses", "toes"].contains(where: word.hasSuffix) { return String(word.dropLast(2)) }
+        if word.count > 3, word.hasSuffix("s"), !word.hasSuffix("ss") { return String(word.dropLast()) }
+        return word
+    }
+
+    static func ftsQuery(_ words: [String], prefixLast: Bool, op: String = " ") -> String {
+        var parts = words.map { "\"\($0)\"" }
+        if prefixLast, !parts.isEmpty { parts[parts.count - 1] += "*" }
+        return parts.joined(separator: op)
+    }
+
+    /// Shortest word that is prefix-matched against the grocery pack when it is the whole query.
+    static let brandedMinPrefix = 3
+
+    /// The grocery pack's FTS query, or nil to skip the pack. A lone 1–2 letter word being typed matches
+    /// 100k–300k products as a prefix ("b*", "br*"), and ranking them all costs 0.2–1.5 s, so it is matched
+    /// as a whole word instead ("v8" still finds V8). A lone single letter never names a brand: skipped.
+    static func brandedFTSQuery(_ words: [String], prefixLast: Bool, op: String = " ") -> String? {
+        guard words.count == 1, prefixLast, words[0].count < brandedMinPrefix else {
+            return ftsQuery(words, prefixLast: prefixLast, op: op)
+        }
+        return words[0].count < 2 ? nil : ftsQuery(words, prefixLast: false, op: op)
+    }
+
+    /// 1.0 for the same word (ignoring plurals), 0.6 for a prefix of the word being typed, 0.5 for the end
+    /// of a compound word ("burger" in "cheeseburger"), else 0.
+    static func wordMatch(_ q: String, _ word: String, isPrefix: Bool) -> Double {
+        if singular(word) == singular(q) { return 1.0 }
+        if isPrefix, word.hasPrefix(q) { return 0.6 }
+        if q.count >= 5, word.count > q.count, singular(word).hasSuffix(singular(q)) { return 0.5 }
+        return 0.0
+    }
+
+    /// Query words that name the candidate's chain, or nil if the chain isn't typed. A chain is typed when
+    /// every word of its name or of one of its aliases is in the query ("burger king", "bk", "cfa").
+    static func chainWords(_ c: Candidate, queryWords: [String]) -> Set<String>? {
+        let phrases = [c.summary.brand ?? ""] + (c.brandAliases ?? "").split(separator: "|", omittingEmptySubsequences: false).map(String.init)
+        var found = Set<String>()
+        for phrase in phrases {
+            let words = tokens(phrase).filter { !brandStopWords.contains($0) }
+            guard !words.isEmpty,
+                  words.allSatisfy({ w in queryWords.contains { wordMatch($0, w, isPrefix: false) > 0 } }) else { continue }
+            for q in queryWords where words.contains(where: { wordMatch(q, $0, isPrefix: false) > 0 }) {
+                found.insert(q)
+            }
+        }
+        return found.isEmpty ? nil : found
+    }
+
+    static func score(_ c: Candidate, queryWords allQueryWords: [String], prefixLast allPrefixLast: Bool,
+                      bm25Position: Double) -> Double {
+        let name = c.summary.name
+        let nameWords = tokens(name)
+        guard !nameWords.isEmpty else { return -100 }
+        var queryWords = allQueryWords
+        var prefixLast = allPrefixLast
+        var restaurantBonus = 0.0
+        if brandedKinds.contains(c.summary.kind) {
+            // Chains only rank up when named ("burger king", not "burger"). Once named, the chain's words
+            // are left out of the name matching: "chipotle chicken" scores "Chicken" as a match for "chicken".
+            if let brandWords = chainWords(c, queryWords: queryWords) {
+                restaurantBonus = 3.0
+                let rest = queryWords.filter { !brandWords.contains($0) }
+                if let restLast = rest.last {
+                    prefixLast = prefixLast && restLast == queryWords.last
+                    queryWords = rest
+                }
+            } else {
+                restaurantBonus = -3.0
+            }
+        }
+        let n = queryWords.count
+        let isPrefix = (0..<n).map { prefixLast && $0 == n - 1 }
+        // Nicknames ("coke" for "Soda, cola") count as name words for matching.
+        let matchWords = nameWords + tokens(c.keywords ?? "")
+        var matched = 0.0
+        for (i, q) in queryWords.enumerated() {
+            matched += matchWords.map { wordMatch(q, $0, isPrefix: isPrefix[i]) }.max() ?? 0
+        }
+        let fraction = matched / Double(n)
+        var s = 3.0 * fraction
+
+        // Head noun: the first word of the name ("Egg, whole" beats "Eggnog" and "Noodles, egg").
+        let first = nameWords[0]
+        var head = wordMatch(queryWords[0], first, isPrefix: isPrefix[0])
+        if head == 0 {
+            head = 0.5 * (queryWords.enumerated().map { wordMatch($1, first, isPrefix: isPrefix[$0]) }.max() ?? 0)
+        }
+        s += 3.0 * head
+
+        // The name's first segment is exactly the query: "Banana, raw" beats "Banana split".
+        let firstSegment = String(name.split(separator: ",", omittingEmptySubsequences: false).first ?? "")
+        if tokens(firstSegment).map(singular) == queryWords.map(singular) { s += 2.0 }
+
+        // The plain form of a food: "Pear, raw" beats "Pear, dried".
+        let segments = name.split(separator: ",", omittingEmptySubsequences: false)
+            .map { $0.trimmingCharacters(in: .whitespaces).lowercased() }
+        if segments.count == 2, segments[1] == "raw" || segments[1] == "cooked" { s += 0.6 }
+
+        // Shorter, more generic names first.
+        s -= 0.15 * Double(max(0, nameWords.count - n))
+        s += sourcePrior[c.summary.source] ?? 0
+        s += c.boost * fraction  // a staple's boost only counts when the query is about it
+
+        // Baby food, odd cuts: buried for one-word queries, fine once you're specific.
+        if c.niche, n == 1, nicheWords.isDisjoint(with: queryWords) { s -= 6.0 }
+        // "Chicken, meatless" only when you ask for a substitute.
+        if !substituteWords.isDisjoint(with: nameWords), substituteWords.isDisjoint(with: queryWords) { s -= 1.5 }
+        s += restaurantBonus
+
+        s += 1.0 * bm25Position  // 1.0 for FTS's best match, ~0 for its worst candidate
+
+        // Foods you've logged before, when the query is about them ("egg" doesn't lift "Eggplant" much).
+        s += usageBoost * c.usage * fraction * fraction
+        return s
+    }
+
+    /// Whether every query word matches a word of the food's name or brand (the last word as a prefix while
+    /// typing): how your own foods join a search without FTS.
+    static func personalMatches(_ food: FoodSummary, queryWords: [String], prefixLast: Bool) -> Bool {
+        personalMatchQuality(food, queryWords: queryWords, prefixLast: prefixLast) != nil
+    }
+
+    /// Average best `wordMatch` of the query words against the food's name and brand (1.0 = every word whole),
+    /// or nil if a word doesn't match at all.
+    static func personalMatchQuality(_ food: FoodSummary, queryWords: [String], prefixLast: Bool) -> Double? {
+        let words = tokens(food.name) + tokens(food.brand ?? "")
+        var total = 0.0
+        for (i, q) in queryWords.enumerated() {
+            let isPrefix = prefixLast && i == queryWords.count - 1
+            let best = words.map { wordMatch(q, $0, isPrefix: isPrefix) }.max() ?? 0
+            if best == 0 { return nil }
+            total += best
+        }
+        return total / Double(max(1, queryWords.count))
+    }
+
+    /// Gives candidates their usage, and appends your matching foods that FTS didn't return (Open Food Facts
+    /// scans, products ranked past the candidate limit). Appended foods rank on name match and usage alone.
+    static func addPersonal(_ personal: [Personal], to candidates: [Candidate], queryWords: [String],
+                            prefixLast: Bool) -> [Candidate] {
+        guard !personal.isEmpty else { return candidates }
+        let bySource = Dictionary(personal.map { ($0.summary.sourceID, $0) }, uniquingKeysWith: { a, _ in a })
+        var out = candidates
+        var present = Set<String>()
+        for i in out.indices {
+            let id = out[i].summary.sourceID
+            present.insert(id)
+            if let p = bySource[id] {
+                out[i].usage = p.usage
+                out[i].personal = true
+            }
+        }
+        for p in personal where !present.contains(p.summary.sourceID)
+            && personalMatches(p.summary, queryWords: queryWords, prefixLast: prefixLast) {
+            out.append(Candidate(summary: p.summary, niche: false, boost: 0, usage: p.usage, personal: true))
+            present.insert(p.summary.sourceID)
+        }
+        return out
+    }
+
+    /// Ranks candidates (already in bm25 order) and drops exact-duplicate names. Up to `personalLimit` of your
+    /// own foods whose names match every query word come first, marked `personal`: whole-word matches before
+    /// partial ones (a logged "Egg" before a logged "Eggplant parmesan" while typing "egg"), then most used
+    /// (favorites count as 1.0), then score.
+    static func rank(_ candidates: [Candidate], queryWords: [String], prefixLast: Bool, limit: Int) -> [FoodSummary] {
+        let total = Double(max(1, candidates.count - 1))
+        var scored = candidates.enumerated().map { i, c in
+            (score: score(c, queryWords: queryWords, prefixLast: prefixLast, bm25Position: 1 - Double(i) / total),
+             index: i, candidate: c, first: false)
+        }
+        .sorted { $0.score != $1.score ? $0.score > $1.score : $0.index < $1.index }
+
+        // "Your foods": a logged Chick-fil-A sandwich belongs above generic sandwiches for "chicken sandwich",
+        // which no score boost can promise against the chain penalty and head-noun rules.
+        let mine = scored.indices.compactMap { i -> (index: Int, quality: Double)? in
+            guard scored[i].candidate.personal,
+                  let q = personalMatchQuality(scored[i].candidate.summary, queryWords: queryWords, prefixLast: prefixLast)
+            else { return nil }
+            return (i, q)
+        }
+        .sorted { a, b in
+            let (ua, ub) = (scored[a.index].candidate.usage, scored[b.index].candidate.usage)
+            if a.quality != b.quality { return a.quality > b.quality }
+            if ua != ub { return ua > ub }
+            return a.index < b.index  // already in score order
+        }
+        .prefix(personalLimit).map(\.index)
+        for i in mine { scored[i].first = true }
+        let ordered = mine.map { scored[$0] } + scored.filter { !$0.first }
+
+        var results: [FoodSummary] = []
+        var seen = Set<String>()
+        for item in ordered {
+            let key = item.candidate.summary.name.lowercased() + "|" + (item.candidate.summary.brand ?? "")
+            guard seen.insert(key).inserted else { continue }
+            var summary = item.candidate.summary
+            summary.score = item.score
+            summary.personal = item.first
+            results.append(summary)
+            if results.count == limit { break }
+        }
+        return results
+    }
+}

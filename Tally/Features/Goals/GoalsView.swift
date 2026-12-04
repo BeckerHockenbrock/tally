@@ -1,0 +1,90 @@
+import SwiftUI
+
+struct GoalsView: View {
+    @Environment(\.dismiss) private var dismiss
+    @AppStorage(Goals.kcalKey) private var kcal = Goals.defaults[Goals.kcalKey]!
+    @AppStorage(Goals.proteinKey) private var protein = Goals.defaults[Goals.proteinKey]!
+    @AppStorage(Goals.carbsKey) private var carbs = Goals.defaults[Goals.carbsKey]!
+    @AppStorage(Goals.fatKey) private var fat = Goals.defaults[Goals.fatKey]!
+    @AppStorage(Goals.macroModeKey) private var mode = Goals.MacroMode.grams
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section("Daily calories") {
+                    field("Calories", value: $kcal, unit: "kcal")
+                }
+                Section {
+                    Picker("Set macros in", selection: $mode) {
+                        Text("Grams").tag(Goals.MacroMode.grams)
+                        Text("% of calories").tag(Goals.MacroMode.percent)
+                    }
+                    .pickerStyle(.segmented)
+                    .accessibilityIdentifier("goals.mode")
+                    switch mode {
+                    case .grams:
+                        field("Protein", value: $protein, unit: "g")
+                        field("Carbs", value: $carbs, unit: "g")
+                        field("Fat", value: $fat, unit: "g")
+                    case .percent:
+                        field("Protein", value: percent($protein, kcalPerGram: 4), unit: "%", grams: protein)
+                        field("Carbs", value: percent($carbs, kcalPerGram: 4), unit: "%", grams: carbs)
+                        field("Fat", value: percent($fat, kcalPerGram: 9), unit: "%", grams: fat)
+                    }
+                } header: {
+                    Text("Macros")
+                } footer: {
+                    footer
+                }
+            }
+            .navigationTitle("Goals")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
+            .onChange(of: kcal) { old, new in
+                // In percent mode the split is what you set, so changing calories scales the grams with it.
+                guard mode == .percent, old > 0, new > 0 else { return }
+                let f = new / old
+                protein = (protein * f).rounded(); carbs = (carbs * f).rounded(); fat = (fat * f).rounded()
+            }
+        }
+    }
+
+    @ViewBuilder private var footer: some View {
+        let fromMacros = Goals.kcal(protein: protein, carbs: carbs, fat: fat)
+        switch mode {
+        case .grams:
+            Text("These macros add up to \(Int(fromMacros.rounded())) kcal.")
+        case .percent:
+            let total = Int((fromMacros / max(1, kcal) * 100).rounded())
+            if total == 100 {
+                Text("Adds up to 100%.")
+            } else {
+                Text("Adds up to \(total)%. Aim for 100%.").foregroundStyle(.orange)
+            }
+        }
+    }
+
+    /// A macro's grams shown and edited as its share of the calorie goal.
+    private func percent(_ grams: Binding<Double>, kcalPerGram: Double) -> Binding<Double> {
+        Binding(
+            get: { (Goals.percent(grams: grams.wrappedValue, kcalPerGram: kcalPerGram, of: kcal)).rounded() },
+            set: { grams.wrappedValue = Goals.grams(percent: $0, kcalPerGram: kcalPerGram, of: kcal) }
+        )
+    }
+
+    private func field(_ label: String, value: Binding<Double>, unit: String, grams: Double? = nil) -> some View {
+        HStack {
+            Text(label)
+            if let grams {
+                Text("\(Int(grams.rounded())) g").font(.subheadline).foregroundStyle(.secondary).monospacedDigit()
+            }
+            Spacer()
+            TextField(label, value: value, format: .number.precision(.fractionLength(0)))
+                .keyboardType(.numberPad)
+                .multilineTextAlignment(.trailing)
+                .frame(maxWidth: 100)
+                .accessibilityIdentifier("goals.\(label.lowercased())")
+            Text(unit).foregroundStyle(.secondary)
+        }
+    }
+}

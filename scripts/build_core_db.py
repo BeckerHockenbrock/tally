@@ -1,0 +1,480 @@
+#!/usr/bin/env python3
+"""Build Tally's bundled food database (core.sqlite) from USDA FoodData Central CSVs.
+
+Sources (run scripts/fetch_usda.sh and scripts/fetch_menustat.sh first):
+  - FNDDS / Survey (2024-10-31): ~5.4k foods "as eaten" with household portions. Primary source.
+  - SR Legacy (2018-04): ~7.8k foods. Items covered 1:1 by an FNDDS food are dropped, and so are its
+    fast-food items for chains MenuStat covers.
+  - Foundation (latest): ~500 analytically measured foods.
+  - MenuStat (2018): ~25k items from 96 restaurant chains (scripts/menustat.py).
+
+Output: data/build/core.sqlite, then copied to Tally/Resources/core.sqlite.
+All nutrient amounts are per 100 g. Only Python's standard library is used.
+
+Usage: python3 -I scripts/build_core_db.py
+"""
+import collections
+import csv
+import os
+import re
+import shutil
+import sqlite3
+import sys
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import menustat  # noqa: E402
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+RAW = os.path.join(ROOT, "data", "raw")
+BUILD = os.path.join(ROOT, "data", "build")
+SCRIPT_DATA = os.path.join(ROOT, "scripts", "data")
+OUT = os.path.join(BUILD, "core.sqlite")
+APP_COPY = os.path.join(ROOT, "Tally", "Resources", "core.sqlite")
+
+SCHEMA_VERSION = 2
+
+# Canonical FDC nutrient ids for the columns stored directly on `food`.
+KCAL, PROTEIN, FAT, CARBS, FIBER, SUGAR, SODIUM = 1008, 1003, 1004, 1005, 1079, 2000, 1093
+FALLBACKS = {
+    KCAL: [1008, 2048, 2047],
+    FAT: [1004, 1085],
+    CARBS: [1005, 1050],
+    SUGAR: [2000, 1063],
+}
+# Energy rows that are just alternatives to the main kcal value; never stored as micros.
+ENERGY_IDS = {1008, 1062, 2047, 2048}
+COLUMN_IDS = {PROTEIN, FAT, CARBS, FIBER, SUGAR, SODIUM, 1085, 1050, 1063} | ENERGY_IDS
+
+SR_DROP_CATEGORIES = {"Quality Control Materials", "Branded Food Products Database"}
+SR_RESTAURANT_CATEGORIES = {"Fast Foods", "Restaurant Foods"}
+NICHE_PATTERN = re.compile(
+    r"\b(baby food|babyfood|infant formula|formula, |human milk|toddler)\b"
+    r"|^(chicken|turkey|duck)( or turkey)?, (back|tail|neck|skin|feet|wing tip)", re.I)
+
+
+def find_dir(prefix):
+    for name in sorted(os.listdir(RAW), reverse=True):
+        path = os.path.join(RAW, name)
+        if name.startswith(prefix) and os.path.isdir(path):
+            inner = os.path.join(path, name)
+            return inner if os.path.isdir(inner) else path
+    sys.exit(f"Missing {prefix}* in data/raw. Run scripts/fetch_usda.sh first.")
+
+
+def rows(directory, filename):
+    with open(os.path.join(directory, filename), newline="", encoding="utf-8") as f:
+        yield from csv.DictReader(f)
+
+
+def num(value):
+    try:
+        x = float(value)
+    except (TypeError, ValueError):
+        return None
+    return x if x == x and x >= 0 else None
+
+
+# ---------------------------------------------------------------- names
+
+DROP_PHRASES = [
+    r"\(Includes foods for USDA's Food Distribution Program\)",
+    r"\(includes [^)]*\)",
+    r",? ?NFS\b",
+    r", NS as to [^,]*",
+    r", broilers or fryers",
+    r", regular, enriched",
+    r", enriched",
+    r", unenriched",
+    r", without added salt",
+    r", without salt",
+    r", commercial",
+    r", year-round average",
+    r", all commercial varieties",
+    r", all varieties",
+    r", all types",
+]
+DROP_RE = [re.compile(p, re.I) for p in DROP_PHRASES]
+
+
+# USDA files many foods under a category word: "Fish, salmon, raw", "Beverages, coffee, brewed".
+# The food itself should lead the name; the category word stays searchable via the description.
+LEADING_CATEGORY_RE = re.compile(
+    r"^(Fish|Crustaceans|Mollusks|Beverages|Snacks|Spices|Nuts|Seeds|Candies|Cereals ready-to-eat|"
+    r"Cereals|Fast foods|Restaurant|Babyfood|Sweeteners|Alcoholic beverage|Alcoholic beverages|"
+    r"Game meat|Vegetarian fillets|Frozen novelties),\s*", re.I)
+
+
+BRAND_CASING = {"Mcdonald's": "McDonald's", "Kfc": "KFC", "Ihop": "IHOP", "T.G.I. Friday's": "TGI Fridays",
+                "Mori-Nu": "Mori-Nu", "Pizza Hut": "Pizza Hut", "Chick-Fil-A": "Chick-fil-A"}
+
+
+def fix_caps(text):
+    """"DOUBLE WHOPPER, no cheese" → "Double Whopper, no cheese". Mixed-case words are left alone."""
+    def word(m):
+        w = m.group(0)
+        return w.capitalize() if w.isupper() and len(w) > 2 else w
+    text = re.sub(r"[A-Za-z][A-Za-z']*", word, text)
+    return text[:1].upper() + text[1:]
+
+
+def split_brand(name):
+    """SR Legacy leads with the brand in caps: "McDONALD'S, Big Mac" → ("Big Mac", "McDonald's")."""
+    first, _, rest = name.partition(",")
+    letters = [c for c in first if c.isalpha()]
+    if not rest.strip() or len(letters) < 3 or sum(c.isupper() for c in letters) / len(letters) <= 0.7:
+        return name, None
+    brand = first.strip().title().replace("'S", "'s")
+    return rest.strip(), BRAND_CASING.get(brand, brand)
+
+
+def clean_name(description):
+    """Returns (display_name, brand)."""
+    name = description
+    for pattern in DROP_RE:
+        name = pattern.sub("", name)
+    stripped = LEADING_CATEGORY_RE.sub("", name)
+    if stripped and stripped != name and "," in name:
+        name = stripped
+    name = re.sub(r"\s+", " ", name).strip(" ,")
+    name, brand = split_brand(name)
+    # "Cheese, Mozzarella, part skim" → "Mozzarella cheese, part skim"
+    m = re.match(r"^Cheese, ([^,]+)(.*)$", name)
+    if m and m.group(1).lower() not in {"cheese"}:
+        name = f"{m.group(1)[:1].upper()}{m.group(1)[1:]} cheese{m.group(2)}"
+    return fix_caps(name), brand
+
+
+# ---------------------------------------------------------------- loading
+
+
+def load_nutrient_defs(sr_dir):
+    defs, nbr_to_id = {}, {}
+    for r in rows(sr_dir, "nutrient.csv"):
+        nid = int(r["id"])
+        defs[nid] = (r["name"], r["unit_name"].lower().replace("ug", "µg"))
+        if r["nutrient_nbr"]:
+            nbr_to_id[int(float(r["nutrient_nbr"]))] = nid
+    return defs, nbr_to_id
+
+
+def load_nutrients(directory, food_ids, id_map=None):
+    out = collections.defaultdict(dict)
+    for r in rows(directory, "food_nutrient.csv"):
+        fid = r["fdc_id"]
+        if fid not in food_ids:
+            continue
+        nid = int(float(r["nutrient_id"]))
+        if id_map is not None:
+            nid = id_map.get(nid)
+            if nid is None:
+                continue
+        amount = num(r["amount"])
+        if amount is not None:
+            out[fid][nid] = amount
+    return out
+
+
+def measure_units(directory):
+    return {r["id"]: r["name"] for r in rows(directory, "measure_unit.csv")}
+
+
+def fmt_amount(value):
+    x = num(value)
+    if x is None or x == 0:
+        return "1"
+    fractions = {0.25: "1/4", 0.33: "1/3", 0.5: "1/2", 0.67: "2/3", 0.75: "3/4"}
+    whole, frac = int(x), round(x - int(x), 2)
+    if frac in fractions:
+        return f"{whole} {fractions[frac]}" if whole else fractions[frac]
+    return f"{x:g}"
+
+
+def load_portions(directory, food_ids, kind):
+    units = measure_units(directory)
+    grouped = collections.defaultdict(lambda: collections.defaultdict(list))
+    order = collections.defaultdict(dict)
+    for r in rows(directory, "food_portion.csv"):
+        fid = r["fdc_id"]
+        grams = num(r["gram_weight"])
+        if fid not in food_ids or not grams:
+            continue
+        if kind == "fndds":
+            label = r["portion_description"].strip()
+            if not label or label.lower().startswith("quantity not specified"):
+                continue
+        elif kind == "sr":
+            label = f"{fmt_amount(r['amount'])} {r['modifier'].strip()}".strip()
+        else:  # foundation
+            unit = units.get(r["measure_unit_id"], "")
+            unit = "" if unit == "undetermined" else unit
+            label = " ".join(p for p in [fmt_amount(r["amount"]), unit, r["modifier"].strip()] if p)
+        label = re.sub(r"\s+", " ", label)
+        grouped[fid][label].append(grams)
+        seq = num(r["seq_num"]) or 999
+        order[fid][label] = min(order[fid].get(label, 999), seq)
+    result = {}
+    for fid, labels in grouped.items():
+        items = [(label, sum(g) / len(g)) for label, g in labels.items()]
+        items.sort(key=lambda item: order[fid][item[0]])
+        result[fid] = items
+    return result
+
+
+# ---------------------------------------------------------------- keywords
+
+
+def load_synonyms():
+    """scripts/data/synonyms.tsv: regex<TAB>extra keywords added to matching foods' search text."""
+    rules = []
+    with open(os.path.join(SCRIPT_DATA, "synonyms.tsv"), encoding="utf-8") as f:
+        for line in f:
+            if not line.strip() or line.startswith("#"):
+                continue
+            pattern, words = line.rstrip("\n").split("\t")[:2]
+            rules.append((re.compile(pattern, re.I), words.strip()))
+    return rules
+
+
+def load_overrides():
+    """scripts/data/food_overrides.csv: source_id,display_name,boost,keywords (blank = keep)."""
+    out = {}
+    path = os.path.join(SCRIPT_DATA, "food_overrides.csv")
+    with open(path, newline="", encoding="utf-8") as f:
+        for r in csv.DictReader(line for line in f if not line.startswith("#")):
+            out[r["source_id"].strip()] = r
+    return out
+
+
+# ---------------------------------------------------------------- build
+
+
+def norm(text):
+    return " ".join(re.findall(r"[a-z0-9%]+", text.lower().replace("'", "")))
+
+
+def insert_food(db, fid, row, keywords, portion_rows):
+    row = {"id": fid, **row}
+    cols = ", ".join(row)
+    db.execute(f"INSERT INTO food ({cols}) VALUES ({', '.join('?' * len(row))})", list(row.values()))
+    db.execute("INSERT INTO food_fts(rowid, display_name, keywords, description) VALUES (?,?,?,?)",
+               (fid, row["display_name"], keywords, row["description"]))
+    for seq, (label, grams) in enumerate(portion_rows):
+        db.execute("INSERT INTO portion VALUES (?,?,?,?)", (fid, seq, label, round(grams, 2)))
+
+
+def main():
+    fndds_dir, sr_dir, fdn_dir = find_dir("FoodData_Central_survey_food_csv"), \
+        find_dir("FoodData_Central_sr_legacy_food_csv"), find_dir("FoodData_Central_foundation_food_csv")
+    defs, nbr_to_id = load_nutrient_defs(sr_dir)
+    # FNDDS ids are legacy nutrient numbers (203 = protein); map them to FDC ids (1003).
+    for d in (fndds_dir, fdn_dir):
+        for r in rows(d, "nutrient.csv"):
+            nid = int(r["id"])
+            defs.setdefault(nid, (r["name"], r["unit_name"].lower().replace("ug", "µg")))
+
+    foods = []  # dicts: id, source, fdc_id, kind, description, category, brand
+
+    # FNDDS
+    wweia = {r["wweia_food_category"]: r["wweia_food_category_description"]
+             for r in rows(fndds_dir, "wweia_food_category.csv")}
+    for r in rows(fndds_dir, "food.csv"):
+        foods.append(dict(id=f"fndds:{r['fdc_id']}", source="fndds", fdc_id=r["fdc_id"], kind="generic",
+                          description=r["description"], category=wweia.get(r["food_category_id"], ""), brand=None))
+
+    # SR Legacy, minus items an FNDDS food is a straight copy of.
+    covered_ndb = set()
+    inputs = collections.defaultdict(list)
+    for r in rows(fndds_dir, "input_food.csv"):
+        inputs[r["fdc_id"]].append(r)
+    for items in inputs.values():
+        if len(items) == 1 and items[0]["sr_code"]:
+            covered_ndb.add(items[0]["sr_code"])
+    ndb = {r["fdc_id"]: r["NDB_number"] for r in rows(sr_dir, "sr_legacy_food.csv")}
+    sr_cats = {r["id"]: r["description"] for r in rows(sr_dir, "food_category.csv")}
+    dropped_covered = 0
+    for r in rows(sr_dir, "food.csv"):
+        cat = sr_cats.get(r["food_category_id"], "")
+        if cat in SR_DROP_CATEGORIES:
+            continue
+        if ndb.get(r["fdc_id"]) in covered_ndb:
+            dropped_covered += 1
+            continue
+        kind = "restaurant" if cat in SR_RESTAURANT_CATEGORIES else "generic"
+        foods.append(dict(id=f"sr:{r['fdc_id']}", source="sr", fdc_id=r["fdc_id"], kind=kind,
+                          description=r["description"], category=cat, brand=None))
+
+    # Foundation
+    fdn_cats = {r["id"]: r["description"] for r in rows(fdn_dir, "food_category.csv")}
+    for r in rows(fdn_dir, "food.csv"):
+        if r["data_type"] != "foundation_food":
+            continue
+        foods.append(dict(id=f"foundation:{r['fdc_id']}", source="foundation", fdc_id=r["fdc_id"], kind="generic",
+                          description=r["description"], category=fdn_cats.get(r["food_category_id"], ""), brand=None))
+
+    by_source = collections.defaultdict(set)
+    for f in foods:
+        by_source[f["source"]].add(f["fdc_id"])
+    nutrients = {}
+    nutrients.update(load_nutrients(fndds_dir, by_source["fndds"], nbr_to_id))
+    nutrients.update(load_nutrients(sr_dir, by_source["sr"]))
+    nutrients.update(load_nutrients(fdn_dir, by_source["foundation"]))
+    portions = {}
+    portions.update(load_portions(fndds_dir, by_source["fndds"], "fndds"))
+    portions.update(load_portions(sr_dir, by_source["sr"], "sr"))
+    portions.update(load_portions(fdn_dir, by_source["foundation"], "foundation"))
+
+    synonyms = load_synonyms()
+    overrides = load_overrides()
+
+    os.makedirs(BUILD, exist_ok=True)
+    if os.path.exists(OUT):
+        os.remove(OUT)
+    db = sqlite3.connect(OUT)
+    db.executescript(f"""
+        PRAGMA user_version = {SCHEMA_VERSION};
+        CREATE TABLE meta(key TEXT PRIMARY KEY, value TEXT NOT NULL);
+        CREATE TABLE food(
+            id INTEGER PRIMARY KEY,
+            source_id TEXT NOT NULL UNIQUE,   -- "fndds:2705384", "sr:167512", "foundation:..."
+            source TEXT NOT NULL,             -- fndds | sr | foundation | menustat (later: branded)
+            kind TEXT NOT NULL,               -- generic | restaurant | branded
+            display_name TEXT NOT NULL,
+            description TEXT NOT NULL,        -- original USDA description
+            brand TEXT,                       -- chain or brand display name
+            brand_aliases TEXT,               -- "|"-separated phrases that also name the chain ("cfa|chickfila")
+            category TEXT,
+            niche INTEGER NOT NULL DEFAULT 0, -- baby food, formula...: ranked down
+            boost REAL NOT NULL DEFAULT 0,    -- hand-curated ranking prior
+            keywords TEXT,                    -- nicknames that count as name words in ranking ("coke pepsi")
+            kcal REAL NOT NULL, protein REAL NOT NULL, carbs REAL NOT NULL, fat REAL NOT NULL,
+            fiber REAL, sugar REAL, sodium REAL,
+            kcal_estimated INTEGER NOT NULL DEFAULT 0,
+            serving_only INTEGER NOT NULL DEFAULT 0, -- no known weight: one nominal 100 g serving, no g/oz
+            data_year INTEGER                 -- year the nutrition was published (restaurants)
+        );
+        CREATE TABLE portion(
+            food_id INTEGER NOT NULL REFERENCES food(id),
+            seq INTEGER NOT NULL,
+            label TEXT NOT NULL,
+            grams REAL NOT NULL,
+            PRIMARY KEY(food_id, seq)
+        ) WITHOUT ROWID;
+        CREATE TABLE nutrient_def(id INTEGER PRIMARY KEY, name TEXT NOT NULL, unit TEXT NOT NULL);
+        CREATE TABLE nutrient(
+            food_id INTEGER NOT NULL,
+            nutrient_id INTEGER NOT NULL,
+            amount REAL NOT NULL,
+            PRIMARY KEY(food_id, nutrient_id)
+        ) WITHOUT ROWID;
+        CREATE VIRTUAL TABLE food_fts USING fts5(
+            display_name, keywords, description,
+            content='',
+            tokenize='porter unicode61 remove_diacritics 2',
+            prefix='1 2 3'
+        );
+    """)
+
+    stats = collections.Counter()
+    chain_keys = menustat.chain_keys()
+    used_nutrients = set()
+    next_id = 1
+    for f in foods:
+        n = nutrients.get(f["fdc_id"], {})
+
+        def pick(nid):
+            for candidate in FALLBACKS.get(nid, [nid]):
+                if candidate in n:
+                    return n[candidate]
+            return None
+
+        protein, fat, carbs = pick(PROTEIN), pick(FAT), pick(CARBS)
+        if protein is None or fat is None or carbs is None:
+            stats["skipped_no_macros"] += 1
+            continue
+        kcal, estimated = pick(KCAL), 0
+        if kcal is None:
+            kcal, estimated = protein * 4 + carbs * 4 + fat * 9, 1
+
+        override = overrides.get(f["id"], {})
+        name, brand = clean_name(f["description"])
+        f["brand"] = f["brand"] or brand
+        name = (override.get("display_name") or "").strip() or name
+        boost = float(override.get("boost") or 0)
+        text = f"{f['description']} {name}"
+        keywords = [words for pattern, words in synonyms if pattern.search(text)]
+        if override.get("keywords"):
+            keywords.append(override["keywords"])
+        nicknames = " ".join(keywords)
+        if f["brand"]:
+            keywords.append(f["brand"])
+        niche = 1 if NICHE_PATTERN.search(f"{f['description']} {f['category']}") or NICHE_PATTERN.search(name) else 0
+
+        if f["source"] == "sr" and f["kind"] == "restaurant" and f["brand"] and norm(f["brand"]) in chain_keys:
+            stats["sr_dropped_menustat_chain"] += 1
+            continue
+        # FNDDS copies of chain items ("Big Mac (McDonalds)"): MenuStat has the chain's own version.
+        chain_suffix = re.search(r"\(([^)]+)\)$", name)
+        if f["source"] == "fndds" and chain_suffix and norm(chain_suffix.group(1)) in chain_keys:
+            stats["fndds_dropped_menustat_chain"] += 1
+            continue
+
+        fid = next_id
+        next_id += 1
+        insert_food(db, fid, dict(
+            source_id=f["id"], source=f["source"], kind=f["kind"], display_name=name, description=f["description"],
+            brand=f["brand"], category=f["category"], niche=niche, boost=boost, keywords=nicknames or None,
+            kcal=round(kcal, 2),
+            protein=protein, carbs=carbs, fat=fat, fiber=pick(FIBER), sugar=pick(SUGAR), sodium=pick(SODIUM),
+            kcal_estimated=estimated), " ".join(keywords), portions.get(f["fdc_id"], []))
+        stats["portions"] += len(portions.get(f["fdc_id"], []))
+        for nid, amount in n.items():
+            if nid in COLUMN_IDS or nid not in defs:
+                continue
+            db.execute("INSERT INTO nutrient VALUES (?,?,?)", (fid, nid, amount))
+            used_nutrients.add(nid)
+            stats["nutrient_rows"] += 1
+        stats[f"foods_{f['source']}"] += 1
+        stats[f"kind_{f['kind']}"] += 1
+
+    for r in menustat.load(synonyms):
+        fid = next_id
+        next_id += 1
+        insert_food(db, fid, dict(
+            source_id=r["id"], source=r["source"], kind=r["kind"], display_name=r["name"],
+            description=r["description"], brand=r["brand"], brand_aliases=r["brand_aliases"],
+            category=r["category"], boost=round(r["boost"], 2), keywords=r["nicknames"] or None,
+            kcal=round(r["kcal"], 2),
+            protein=round(r["protein"], 3), carbs=round(r["carbs"], 3), fat=round(r["fat"], 3),
+            fiber=r["fiber"] and round(r["fiber"], 3), sugar=r["sugar"] and round(r["sugar"], 3),
+            sodium=r["sodium"] and round(r["sodium"], 2), serving_only=r["serving_only"], data_year=r["data_year"]),
+            r["keywords"], r["portions"])
+        stats["foods_menustat"] += 1
+        stats["kind_restaurant"] += 1
+        stats["menustat_serving_only"] += r["serving_only"]
+
+    for nid in sorted(used_nutrients):
+        name, unit = defs[nid]
+        db.execute("INSERT INTO nutrient_def VALUES (?,?,?)", (nid, name, unit))
+    db.executemany("INSERT INTO meta VALUES (?,?)", [
+        ("schema_version", str(SCHEMA_VERSION)),
+        ("sources", "USDA FoodData Central: FNDDS 2024-10-31, SR Legacy 2018-04, Foundation (latest). Public domain. "
+                    "MenuStat 2018 (NYC DOHMH), restaurant chains."),
+    ])
+    db.execute("CREATE INDEX food_kind ON food(kind)")
+    db.execute("INSERT INTO food_fts(food_fts) VALUES ('optimize')")
+    db.commit()
+    db.execute("VACUUM")
+    db.close()
+
+    os.makedirs(os.path.dirname(APP_COPY), exist_ok=True)
+    shutil.copyfile(OUT, APP_COPY)
+    size_mb = os.path.getsize(OUT) / 1_000_000
+    total = sum(v for k, v in stats.items() if k.startswith("foods_"))
+    print(f"core.sqlite: {total} foods, {size_mb:.1f} MB")
+    print(f"  SR items dropped as FNDDS duplicates: {dropped_covered}")
+    for k in sorted(stats):
+        print(f"  {k}: {stats[k]}")
+
+
+if __name__ == "__main__":
+    main()

@@ -1,0 +1,214 @@
+# Tally rebuild plan
+
+_Written 2026-12-03, updated the same day for restaurant foods and a 512 MB data budget. This replaces the current app. The old code gets archived, not patched._
+
+## Status
+
+| Milestone | State |
+|---|---|
+| M0 Reset | ✅ Old app archived on branch `archive/v0` (tag `v0-archive`), including the uncommitted Apple Health work. New Xcode project on branch `rebuild`: iOS 18, Swift 6, folder-synced groups, so new files need no project edits. |
+| M1 Core food DB | ✅ `core.sqlite`: **12,595 foods, 19.1 MB**, with full micronutrients and 28.8k portions. Golden search set: **148 queries, 98% top-1, 100% top-3.** |
+| M3 Core loop (pulled ahead of M2) | ✅ Runs on the simulator: Today (calorie ring, macro bars, four meals), Add Food (instant search, recents), Food Detail (portions, live macros), edit/delete, Goals. Talks to SQLite directly (no packages). The Swift search is a line-for-line port of `scripts/foodsearch.py` and runs the same golden set. |
+| M2 Restaurants | ✅ **25,832 items from 96 chains** (MenuStat 2018), plus 44 current items from the chains' own 2026 nutrition guides (Popeyes chicken sandwich, Five Guys burgers, Raising Cane's, Shake Shack, Pink Drink, Mexican Pizza), so `core.sqlite` is now **38,271 foods, 35 MB**. 57% of items have no published weight and are logged per serving. Chain names and nicknames ("cfa", "bk", "sbux") rank a chain's items first, and chains stay out of generic searches. Golden set: **181 queries, 98% top-1, 100% top-3.** Hand fixes and current menu items go in `scripts/data/restaurant_overrides.csv` (with the year and source of each number). Gaps: other post-2018 items are still missing. McDonald's McCrispy (mcdonalds.com was under maintenance, Dec 2026) and Taco Bell's Cantina Chicken menu (tacobell.com shows only calories; the full panels sit behind its nutrition calculator) wait until full official numbers can be read. |
+| M4 Branded + barcodes | ✅ Pack published as GitHub Release [`branded-2026-10-29`](https://github.com/BeckerHockenbrock/tally/releases/tag/branded-2026-10-29). `branded.sqlite` (USDA Branded Foods 2026-10-29): **386,452 US products, 199 MB**, plus a barcode table so every size of a product (442k UPCs) scans to it. "fairlife", "cheerios" and "chobani" find the right products offline. Golden set with the pack: **189 queries, 97% top-1, 100% top-3.** Barcode scan (VisionKit camera, or typing the number on the simulator) checks foods you've scanned before, then the pack, then Open Food Facts. Scanned and logged foods are copied into `UserFood`, so they keep working if the pack changes. The app downloads the pack from a GitHub Release with progress, resume, a free-space check and a SHA-256 check. Tested on the simulator: the in-app download took about 30 s, passed the SHA-256 check and installed. **Left:** the 10-pantry-items scan test on a real phone. |
+| M5 Make it fast | ✅ **Search speed done.** Measured over every keystroke on the way to each golden query (1,256 prefixes, `BrandedTests.keystrokeLatency`). Before: a lone 1–2 letter prefix ("b", "br") ranked 100k–300k grocery products, up to **1.6 s** in a debug build. Now the grocery pack matches a lone 1–2 letter word whole ("v8" still finds V8), skips a lone single letter, and reads columns and portions only for the rows it keeps. Optimized build on the simulator: **mean 20 ms, p95 57 ms**; worst is a 3-letter prefix such as "cas" (86k products, ~100 ms). Golden sets unchanged (97% / 100% with the pack). **Usage done:** foods you've logged or scanned matching every typed word are listed first under **Your foods** (up to 5, ordered by how often and how recently you log them), including Open Food Facts scans that no database has. The empty search shows **Usual for <meal>** and **Recent**, and every food opens pre-filled with the amount you logged last time. Usage is read from the diary (last 180 days, 30-day half-life) when Add Food opens, so there's no separate table to keep in sync. Checked on the simulator. **Favorites done:** a star on Food Detail (saved immediately, no need to log). Starred foods get a **Favorites** section at the top of the empty search (left out of the recents below it) and count as fully used in search, with a star on their rows. Inside **Your foods**, whole-word matches come before partial ones, then most used, so a logged "Egg" still beats a heavily logged "Eggplant parmesan" for "egg". Checked on the simulator. **Add Food redesign done:** a meal menu as the title ("Dinner ▾"), the search field, **History · Favorites · My Foods** tabs, **Barcode scan** and **Quick add** tiles, and food cards with a **+** that logs last time's amount (or the default serving) in one tap, with a 6 s Undo banner. **Quick Add done:** calories and macros with no food behind it (calories fill in from 4/4/9 when left blank). It's editable from Today and stays out of recents and ranking. **Custom foods done:** a **Create food** tile, a "Create “<search>” as a food" row in search (listed first when nothing matches every word), and **Create food from the label** when a barcode scan misses. You type the label per serving: name, brand, serving name and optional size in g or ml, then calories (from 4/4/9 when blank), macros, fiber, sugar and sodium. It's stored per 100 g as a `UserFood` (`custom:<uuid>`), so search, My Foods, favorites and barcode scans find it. Without a size it's logged by the serving only. Edit and Delete are on its Food Detail. Logged entries keep their numbers, a deleted food leaves History, and its old entries can still be deleted. Checked on the simulator, except the scan-miss button (its barcode path is unit-tested). **Copy meal done:** an empty meal on Today shows "Copy yesterday's dinner" (its foods, item count and kcal) when the day before had one, and every meal with entries has a **…** menu: "Copy to today's lunch" on other days, and **Copy to…** (any day and meal). Copies keep each entry's numbers and time of day, quick adds included, and a 6 s Undo banner removes them. Checked on the simulator. |
+| M6 Goals, history, saved meals | ✅ **History:** Today has a **week strip** (a ring per day for calories vs goal; tap a day, swipe for other weeks), the title opens a **month calendar** (rings on logged days, "Logged 12 of 20 days · averaged 2,050 kcal"), and a **Today** button appears when you're on another day. **Week** (chart button) shows calories per day against the goal line, the **daily average** of calories and P/C/F vs goals over the days with food logged (empty days are left out), and each day's totals; tap a day to open it. **Saved meals:** "Save as a meal…" in a meal's **…** menu names it and picks which foods to keep. They log in one tap from a new **Meals** tab in Add Food (this meal's first), from **Your meals** at the top of search, or from the meal's screen (rename, remove foods, delete). Each item keeps its own numbers like a copied meal, so editing or deleting a food doesn't change it, and the one-tap **+** has Undo. **Goals:** macros in grams or **% of calories** (grams are still what's stored; in % mode a calorie change scales them). Checked on the simulator; unit tests cover saving and logging meals, day totals, weekly averages, week starts and goal percentages. |
+
+Rebuild the DB: `scripts/fetch_usda.sh` and `scripts/fetch_menustat.sh`, then `python3 -I scripts/build_core_db.py`. Grocery pack: `scripts/fetch_branded.sh`, then `python3 -I scripts/build_branded_db.py` (about 2 minutes, writes `data/build/branded.sqlite` and `Tally/Resources/branded_pack.json`; upload the file as release `branded-<release>`). Check search: `python3 -I scripts/eval_search.py` (or add a query to try it ad hoc).
+
+## Why the current app feels broken
+
+1. **Search only knows 52 foods.** `CommonFoods.json` holds 52 hand-picked USDA items, and text search never goes online. "Bagel", "Fairlife", "turkey sandwich" and "Cheerios" all return nothing.
+2. **The only online path is barcodes**, through Open Food Facts. OFF's US coverage is spotty, so a miss leads straight to manual entry.
+3. **Search is a plain substring filter** (`localizedStandardContains`). There's no ranking, no typo tolerance, no synonyms, and no "you ate this before" boost.
+4. **Portions are just grams, ml or "servings".** There's no "1 cup", "1 large egg" or "1 slice", which is how people actually think about food.
+5. **The engineering went to edge cases instead of the core loop.** That includes 3-month barcode expiry and IU vs RAE vitamin A, while "find food → log it" was never solid.
+
+## What we're building
+
+A macro tracker where **logging a food takes under 10 seconds**: search, tap, pick an amount, add. Almost everything works offline.
+
+Decisions made:
+- **Everything is free.** No paid APIs, services or libraries. See "Cost" below.
+- **Food data:** big offline databases (up to **512 MB**) covering generic foods, restaurant chains and grocery brands. Online lookups only fill gaps.
+- **Logging style:** classic search → pick → set amount. No AI parsing in v1.
+- **Scope:** start fresh. Old diary data is not migrated. The old app gets tagged in git so nothing is lost.
+
+### Non-goals for v1
+AI or photo logging, social features, Apple Health, and widgets. Micronutrients are **stored** for generic foods, but v1's UI shows calories, protein, carbs and fat, plus fiber, sugar and sodium. A full nutrient screen comes later.
+
+---
+
+## Architecture
+
+```
+┌──────────────────── SwiftUI app ────────────────────┐
+│ Today · Add Food · Food Detail · Goals · History     │
+└───────────────┬──────────────────────────┬──────────┘
+                │                          │
+        FoodSearchService             DiaryStore (SwiftData)
+        ├─ core.sqlite     bundled: generic foods + restaurants
+        ├─ branded.sqlite  downloaded once: ~450k grocery products + UPCs
+        ├─ RemoteFoodDB    USDA FDC API (products newer than the pack)
+        ├─ BarcodeService  saved UserFood → branded.sqlite → Open Food Facts
+        └─ UserFoods       SwiftData: custom, cached remote, favorites
+```
+
+### Food data
+
+| Layer | Source | Est. size | Offline? | Covers |
+|---|---|---|---|---|
+| Generic foods | USDA **FNDDS** (~5.4k "as eaten" foods) + **SR Legacy** (~7.8k) + **Foundation**, deduplicated, with full micronutrients | 25–40 MB | ✅ bundled | Whole foods, home dishes, household portions |
+| Restaurants | **MenuStat** (NYC Health Dept, ~100 largest US chains) + USDA SR Legacy "Fast Foods" and "Restaurant Foods" groups + FNDDS fast-food items | 5–15 MB | ✅ bundled | McDonald's, Chipotle, Starbucks, Subway… |
+| Grocery brands | USDA **Branded Foods** bulk download (~450k US products with UPCs) | 150–250 MB | ✅ downloaded once | Packaged foods, offline barcode scans |
+| Newer products | USDA FDC API + Open Food Facts API | n/a | ❌ | Products newer than the pack |
+| Yours | Custom foods, plus any online food you've logged (copied locally) | small | ✅ | Everything else |
+
+**Why the branded pack is a download, not bundled:** at ~200 MB it would make every Xcode install to your phone slow. Grocery data also changes, and USDA republishes it every 6 months. The app fetches `branded.sqlite` from a **free GitHub Release** on first launch over Wi-Fi, and can refresh it later without an app update. Everything else ships in the app.
+
+### Restaurant foods
+
+- **MenuStat** is the main source. It's NYC Health Department data covering the ~100 largest US chains, and it's a free CSV download on data.gov. **Its most recent year appears to be 2018**, so some items are discontinued and some values have changed since. Each restaurant food shows the year its numbers were published (2018 for MenuStat, 2026 for override items).
+- **USDA SR Legacy** adds a few hundred public-domain fast-food and sit-down restaurant items, and **FNDDS** adds generic ones like "Cheeseburger, from fast food".
+- **`restaurant_overrides.csv`** is a hand-edited file for chains you eat at often. Add current items from the chain's own nutrition page and they override the old data on the next DB build. Nutrition numbers are facts, so this is fine for personal use.
+- **Chain aliases** feed search ranking: "mcd", "mcdonalds", "mickey d's" → McDonald's; "cfa", "chick fil a" → Chick-fil-A. A query with a chain name ranks that chain's items first.
+- **Build-your-own chains** (Chipotle, Subway, Cava) are logged per component: "Chipotle chicken", "Chipotle white rice" and so on. Saved meals in M6 make that one tap.
+
+### Database schema (`core.sqlite` and `branded.sqlite` share it)
+
+- `food(id, source, kind[generic|restaurant|branded], display_name, brand_or_chain, description, category, upc, data_year, kcal, protein, carbs, fat, fiber, sugar, sodium)`, nutrients per 100 g
+- `nutrient(food_id, nutrient_id, amount)`: full micronutrients, generic foods only
+- `portion(food_id, label, grams, is_default)`, e.g. "1 large (50 g)" or "1 sandwich (219 g)"
+- `food_fts`: FTS5 over `display_name`, `brand_or_chain`, `description`, synonyms
+- `synonym(term, expands_to)`, e.g. "pb" → "peanut butter" and "cfa" → "chick-fil-a"
+
+**Swift access:** [GRDB.swift](https://github.com/groue/GRDB.swift) via SPM, read-only. It searches both files at once with `ATTACH`.
+
+### Search ranking (the part that has to be great)
+
+Score = FTS5 `bm25` relevance, adjusted by:
+- **+ big:** foods you've logged before, weighted by how recently and how often
+- **+ big:** the query names a chain or brand → that chain's or brand's items
+- **+ medium:** prefix match on the first word of `display_name` ("egg" → "Egg, whole, scrambled" before "Eggplant")
+- **+ small:** shorter and more generic names, and default preparations ("cooked" over "raw" for meats and grains)
+- **− :** baby food, infant formula and other niche categories, unless the query asks for them
+
+Everything is local, so results update **on every keystroke**. Grouped sections: **Your foods · Common · Restaurants · Brands**. Online results only appear when local search finds nothing good.
+
+**Search quality is tested, not eyeballed.** `scripts/search_golden.tsv` holds ~100 real queries with the expected top-3 result. For example: `egg` → Egg, whole; `rice` → White rice, cooked; `bagel` → Bagel, plain; `pb` → Peanut butter; `big mac` → McDonald's Big Mac; `fairlife` → Fairlife milk; `cfa sandwich` → Chick-fil-A Chicken Sandwich. The Python eval runs against the SQLite files, and a Swift test runs the same file. Target: **≥ 90% of golden queries have the expected food in the top 3**, with search under 50 ms on a phone.
+
+### User data (SwiftData)
+
+- `LogEntry`: date, meal (Breakfast/Lunch/Dinner/Snacks), food snapshot (name, brand, source id), amount, unit label, grams, and the **computed nutrients stored on the entry**, so history never changes when food data does
+- `UserFood`: custom foods, cached online foods, and a copy of every logged, scanned or starred food (same shape as a DB food, with portions), plus a `favorite` flag
+- `FoodUsage`: food id → usage score, last amount and unit, per-meal weight. Computed from `LogEntry` (last 180 days) when Add Food opens, not stored. This drives recents, the "Your foods" group and pre-filled amounts.
+- `Goals`: calories and macros, optionally by weekday
+
+### Screens
+
+1. **Today:** calorie ring, P/C/F bars, and four meal sections with their entries. A "+" on each meal opens Add Food with that meal preselected.
+2. **Add Food (sheet):** search field focused immediately.
+   - Title is a meal menu ("Dinner ▾"); the meal can be switched without closing the sheet
+   - Empty query: tabs **History** (usual for this meal, then recent) · **Favorites** · **My Foods** (scanned products), and tiles for **Barcode scan** and **Quick add**
+   - Every food is a card: tap opens Food Detail; **+** logs last time's amount in one tap, with Undo
+   - Typing: **Your foods** first, then **All foods**
+   - A **Create food** tile (custom food from a label). Voice log, meal scan, saved meals and recipes aren't in v1 (see Non-goals and M6)
+3. **Food Detail:** amount field and unit picker built from the food's portions ("1 large (50 g)", "g", "oz", "1 sandwich"). Live macro preview, meal picker, Add. **Pre-filled with what you logged last time.**
+4. **Barcode scanner:** VisionKit `DataScannerViewController`. Checks the branded pack first, so most scans work offline. On a miss, offer "Search by name" or "Create from label".
+5. **Goals:** calories plus protein/carbs/fat in grams or as a percentage.
+6. **History:** a week strip on Today and a month calendar from the title. Tap a day to see its log. **Week** shows calories per day and the daily average vs goals. Copying and saving meals live in each meal's **…** menu.
+
+---
+
+## Milestones
+
+Each milestone ends with something you can run on your phone.
+
+### M0: Reset (½ day)
+- Tag the current state as `v0-archive` and start branch `rebuild`
+- Delete the stray `project (1).pbxproj`, `xcshareddata (1)/` and `xcuserdata (1)/`, and add a proper `.gitignore` (xcuserdata, DerivedData, `*.sqlite` build outputs, raw USDA downloads)
+- New clean Xcode project structure: `App/`, `Features/{Today,AddFood,FoodDetail,Goals,History}`, `Data/{FoodDB,Remote,User}`, `scripts/`
+- Remove the hardcoded contact email from source; put it in an untracked `Config.xcconfig`
+
+### M1: Core food database (2 days), Python before any Swift
+- `scripts/build_core_db.py`: download FNDDS, SR Legacy and Foundation, then join nutrients and portions
+- Clean `display_name`s using rules plus a hand-curated override CSV for the top ~500 foods
+- Deduplicate, drop junk categories, build the FTS5 index and synonyms
+- `scripts/eval_search.py` runs the golden queries and reports top-1 and top-3 hit rates
+- **Done when:** `core.sqlite` has ≥ 8k generic foods and the generic golden queries pass
+
+### M2: Restaurants (1–2 days)
+- Import MenuStat (the latest year per chain), the SR Legacy restaurant groups and the FNDDS fast-food items
+- Normalize chain names, write chain aliases, and turn serving sizes into portions ("1 burger (219 g)")
+- `restaurant_overrides.csv` support, starting with whichever chains you actually eat at
+- **Done when:** the restaurant golden queries pass ("big mac", "chipotle chicken", "starbucks latte", "cfa sandwich")
+
+### M3: Core loop, offline (2–3 days)
+- GRDB setup, `FoodDB.search(query)` with ranking, and a Swift port of the golden test
+- Add Food sheet, Food Detail with portions, and logging to SwiftData
+- Today screen with meal sections, totals and rings. Edit and delete entries.
+- **Done when:** in airplane mode you can log "2 large eggs, 1 slice toast, 1 tbsp butter" plus a Big Mac in under 40 seconds total, and totals are correct
+
+### M4: Grocery brands + barcodes (2–3 days)
+- `scripts/build_branded_db.py`: USDA Branded CSV (~427 MB zipped, ~2.9 GB unzipped) → slim `branded.sqlite` with names, brands, UPCs, serving portions, key nutrients and FTS
+- Publish it as a GitHub Release asset, and add an in-app first-launch download with progress, resume and a size check
+- Barcode scan: `branded.sqlite` by UPC → Open Food Facts. Any food you log is copied into `UserFood`. (Dropped the USDA API step: it needs a key, and the pack already holds USDA's branded data.)
+- **Done when:** "fairlife", "cheerios" and "chobani" return the right products offline, and scanning 10 random pantry items finds ≥ 8
+
+### M5: Make it fast (1–2 days)
+- ✅ Per-keystroke search speed: see Status. If 3-letter prefixes ever feel slow on the phone, raise `brandedMinPrefix` to 4 (worst case drops to ~70 ms, but "ore" stops finding Oreo products until "oreo").
+- ✅ `FoodUsage`: "Your foods" first in search, pre-fills the last amount, and shows per-meal recents. (A plain score boost wasn't enough: a logged Chick-fil-A sandwich still ranked 22nd for "chicken sandwich" behind the chain penalty, hence the separate group.)
+- ✅ Favorites (star on Food Detail)
+- ✅ Create Custom Food from a nutrition label (tile, search row, scan miss; edit and delete on Food Detail)
+- ✅ Quick Add (just calories and macros, no food), from a tile on Add Food
+- ✅ Add Food redesign: meal menu title, History / Favorites / My Foods tabs, action tiles, one-tap **+** with Undo
+- ✅ Copy yesterday's meal (row on an empty meal; **…** menu with Copy to today / Copy to…)
+
+### M6: Goals, history, saved meals (2 days)
+- ✅ Goals screen (grams or % of calories), week strip, calendar, and per-day view of past logs (Today on any day)
+- ✅ Weekly averages vs goals (Week screen; averages over logged days only)
+- ✅ Saved meals ("My Chipotle bowl" = 5 components, logged in one tap): saved from a logged meal, logged from the Meals tab or search. Or built from scratch: Add Food → Meals → Create a meal, then add foods by search, history, scan or quick add without logging them. Foods can be added to or removed from a saved meal later.
+
+### Later (not v1)
+Recipes with a per-serving calculator, a full micronutrient screen, Apple Health export, widgets and Live Activity, and AI plain-English logging.
+
+---
+
+## Cost: everything is free
+
+| Piece | Cost |
+|---|---|
+| USDA FoodData Central datasets (generic + branded) | Free, public domain |
+| MenuStat restaurant data | Free download from NYC / data.gov (no license stated; see risks) |
+| USDA FDC API (gap filling) | Free api.data.gov key, 1,000 requests/hour |
+| Open Food Facts API (barcode fallback) | Free, open database (ODbL) |
+| GitHub Releases (hosts `branded.sqlite`) | Free |
+| GRDB.swift (SQLite library) | Free, MIT license |
+| VisionKit barcode scanner, SwiftData | Built into iOS |
+
+The one cost outside the code is Apple's. Running on **your own iPhone is free** with a personal Apple ID in Xcode, but the app has to be re-installed from Xcode every 7 days. TestFlight or the App Store needs the Apple Developer Program at $99/year.
+
+## Storage budget (512 MB max)
+
+| Part | Estimate |
+|---|---|
+| `core.sqlite`: 12.4k generic foods with full micronutrients, 28.8k portions, search index | **19.1 MB (measured)** |
+| Restaurants inside `core.sqlite` (25.8k items, mostly search index for long menu descriptions) | **16 MB (measured)** |
+| `branded.sqlite`: 386k products, key nutrients, 442k UPCs, search index | **199 MB (measured)** |
+| **Total on the phone** | **~234 MB**, under 512 MB |
+
+All sizes are measured from the build scripts. If the branded pack comes in large, the first thing to cut is products with no UPC and no serving size.
+
+## Risks / open questions
+
+- **Restaurant data is dated.** MenuStat's latest year appears to be 2018, so items and numbers will drift from today's menus. The overrides CSV is the fix for chains you actually eat at. **MenuStat has no stated license.** That's fine for personal use, but check with NYC before any App Store release.
+- **USDA names are ugly** ("Chicken, broilers or fryers, breast, meat only, cooked, roasted"). The rule-based cleanup plus override CSV is the biggest manual effort in M1. It's worth it, because good names drive both search quality and how the app feels.
+- **Branded data quality varies.** It's what manufacturers submit, so there will be duplicates and odd serving sizes. The build dedupes by UPC, keeping the newest entry.
+- **The FDC API key ships in the app.** That's fine for personal and TestFlight use. Before an App Store release, move it behind a tiny proxy on the Cloudflare Workers free tier.
+- **Large first download:** the ~200 MB branded pack needs Wi-Fi on first launch. Generic and restaurant foods work immediately without it.
+
+## Sources
+- [FoodData Central downloads](https://fdc.nal.usda.gov/download-datasets)
+- [DOHMH MenuStat (Historical) on data.gov](https://catalog.data.gov/dataset/dohmh-menustat-historical)
+- [MenuStat profile (NCCOR)](https://tools.nccor.org/css/system/105/)
+- [SR Legacy documentation](https://www.ars.usda.gov/Arsuserfiles/80400525/Data/SR-Legacy/SR-Legacy_Doc.Pdf)
