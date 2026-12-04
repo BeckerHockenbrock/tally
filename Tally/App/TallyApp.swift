@@ -7,6 +7,6 @@ struct TallyApp: App {
         WindowGroup {
             TodayView()
         }
-        .modelContainer(for: [LogEntry.self, UserFood.self])
+        .modelContainer(for: [LogEntry.self, UserFood.self, SavedMeal.self])
     }
 }

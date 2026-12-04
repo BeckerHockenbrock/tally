@@ -8,6 +8,9 @@ struct TodayView: View {
     @State private var editing: LogEntry?
     @State private var showingGoals = false
     @State private var copyingMeal: MealRef?
+    @State private var savingMeal: MealRef?
+    @State private var showingCalendar = false
+    @State private var showingWeek = false
     @State private var banner: CopyBanner?
 
     /// A meal on a day, e.g. Tuesday's dinner.
@@ -27,19 +30,33 @@ struct TodayView: View {
     var body: some View {
         NavigationStack {
             DayLog(day: day, addingTo: $addingTo, editing: $editing,
-                   copy: copy, chooseCopyTarget: { copyingMeal = $0 })
+                   copy: copy, chooseCopyTarget: { copyingMeal = $0 }, saveMeal: { savingMeal = $0 })
+                .safeAreaInset(edge: .top, spacing: 0) {
+                    WeekStrip(day: $day)
+                        .background(.bar)
+                }
                 .navigationTitle(title)
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar {
-                    ToolbarItem(placement: .topBarLeading) {
-                        Button("Previous day", systemImage: "chevron.left") { shift(-1) }
+                    ToolbarItemGroup(placement: .topBarLeading) {
+                        Button("Week", systemImage: "chart.bar.xaxis") { showingWeek = true }
+                            .accessibilityIdentifier("weekButton")
+                        if !Calendar.current.isDateInToday(day) {
+                            Button("Today") { withAnimation(.snappy) { day = Calendar.current.startOfDay(for: .now) } }
+                                .accessibilityIdentifier("todayButton")
+                        }
                     }
                     ToolbarItem(placement: .principal) {
-                        Text(title).font(.headline)
-                            .onTapGesture { day = Calendar.current.startOfDay(for: .now) }
+                        Button { showingCalendar = true } label: {
+                            HStack(spacing: 4) {
+                                Text(title).font(.headline).foregroundStyle(.primary)
+                                Image(systemName: "calendar").font(.subheadline)
+                            }
+                        }
+                        .accessibilityLabel("\(title), open calendar")
+                        .accessibilityIdentifier("calendarButton")
                     }
-                    ToolbarItemGroup(placement: .topBarTrailing) {
-                        Button("Next day", systemImage: "chevron.right") { shift(1) }
+                    ToolbarItem(placement: .topBarTrailing) {
                         Button("Goals", systemImage: "target") { showingGoals = true }
                     }
                 }
@@ -72,6 +89,15 @@ struct TodayView: View {
             NavigationStack { EditEntryView(entry: entry) }
         }
         .sheet(isPresented: $showingGoals) { GoalsView() }
+        .sheet(isPresented: $showingCalendar) {
+            MonthCalendarView(selected: day) { picked in day = picked }
+        }
+        .sheet(isPresented: $showingWeek) {
+            WeekView(week: day) { picked in day = picked }
+        }
+        .sheet(item: $savingMeal) { ref in
+            SaveMealView(from: ref)
+        }
         .sheet(item: $copyingMeal) { from in
             CopyMealView(from: from) { copies, to in
                 copyingMeal = nil
@@ -122,9 +148,6 @@ struct TodayView: View {
         return day.formatted(.dateTime.weekday(.abbreviated).month(.abbreviated).day())
     }
 
-    private func shift(_ days: Int) {
-        day = Calendar.current.date(byAdding: .day, value: days, to: day) ?? day
-    }
 }
 
 /// The list for one day; a separate view so its @Query follows `day`.
@@ -138,13 +161,15 @@ private struct DayLog: View {
     @Binding var editing: LogEntry?
     var copy: (_ entries: [LogEntry], _ to: Date, _ meal: Meal) -> Void
     var chooseCopyTarget: (TodayView.MealRef) -> Void
+    var saveMeal: (TodayView.MealRef) -> Void
     @AppStorage(Goals.kcalKey) private var kcalGoal = Goals.defaults[Goals.kcalKey]!
     @AppStorage(Goals.proteinKey) private var proteinGoal = Goals.defaults[Goals.proteinKey]!
     @AppStorage(Goals.carbsKey) private var carbsGoal = Goals.defaults[Goals.carbsKey]!
     @AppStorage(Goals.fatKey) private var fatGoal = Goals.defaults[Goals.fatKey]!
 
     init(day: Date, addingTo: Binding<Meal?>, editing: Binding<LogEntry?>,
-         copy: @escaping ([LogEntry], Date, Meal) -> Void, chooseCopyTarget: @escaping (TodayView.MealRef) -> Void) {
+         copy: @escaping ([LogEntry], Date, Meal) -> Void, chooseCopyTarget: @escaping (TodayView.MealRef) -> Void,
+         saveMeal: @escaping (TodayView.MealRef) -> Void) {
         let cal = Calendar.current
         self.day = cal.startOfDay(for: day)
         _entries = Query(LogEntry.day(day))
@@ -153,6 +178,7 @@ private struct DayLog: View {
         _editing = editing
         self.copy = copy
         self.chooseCopyTarget = chooseCopyTarget
+        self.saveMeal = saveMeal
     }
 
     private var dayBefore: Date { Calendar.current.date(byAdding: .day, value: -1, to: day) ?? day }
@@ -238,6 +264,10 @@ private struct DayLog: View {
             Button("Copy to…", systemImage: "doc.on.doc") {
                 chooseCopyTarget(TodayView.MealRef(day: day, meal: meal))
             }
+            Divider()
+            Button("Save as a meal…", systemImage: "square.stack.3d.up") {
+                saveMeal(TodayView.MealRef(day: day, meal: meal))
+            }
         } label: {
             Image(systemName: "ellipsis.circle")
                 .font(.body)
@@ -314,7 +344,7 @@ private struct SummaryCard: View {
     }
 }
 
-private struct MacroBar: View {
+struct MacroBar: View {
     let name: String
     let value: Double
     let goal: Double

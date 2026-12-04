@@ -26,6 +26,7 @@ struct AddFoodView: View {
     /// Your logged, scanned and starred foods, for "Your foods" in search and the tabs.
     @Query private var savedFoods: [UserFood]
     @Query(filter: #Predicate<UserFood> { $0.favorite }, sort: \UserFood.name) private var favorites: [UserFood]
+    @Query private var savedMeals: [SavedMeal]
     private var pack = BrandedPack.shared
 
     init(day: Date, meal: Meal) {
@@ -34,7 +35,7 @@ struct AddFoodView: View {
     }
 
     enum Tab: String, CaseIterable, Identifiable {
-        case history = "History", favorites = "Favorites", myFoods = "My Foods"
+        case history = "History", favorites = "Favorites", myFoods = "My Foods", meals = "Meals"
         var id: String { rawValue }
     }
 
@@ -44,6 +45,7 @@ struct AddFoodView: View {
         case food(Selection)
         case quickAdd
         case createFood(name: String, barcode: String?)
+        case savedMeal(UUID)
     }
 
     struct Selection: Identifiable, Hashable {
@@ -57,7 +59,7 @@ struct AddFoodView: View {
     struct Banner: Identifiable {
         let id = UUID()
         let text: String
-        let entry: LogEntry
+        let entries: [LogEntry]
     }
 
     var body: some View {
@@ -117,6 +119,10 @@ struct AddFoodView: View {
                         searchRevision += 1
                         // Straight on to logging it: Food Detail takes the form's place, so Back returns here.
                         path[path.count - 1] = .food(Selection(sourceID: saved.summary.sourceID))
+                    }
+                case .savedMeal(let id):
+                    if let saved = savedMeals.first(where: { $0.id == id }) {
+                        SavedMealView(saved: saved, day: day, meal: meal) { _ in dismiss() }
                     }
                 }
             }
@@ -197,6 +203,7 @@ struct AddFoodView: View {
         case .history: historyList
         case .favorites: favoritesList
         case .myFoods: myFoodsList
+        case .meals: mealsList
         }
     }
 
@@ -251,6 +258,26 @@ struct AddFoodView: View {
         }
     }
 
+    /// Meals you've saved, the ones usually had at this meal first.
+    @ViewBuilder private var mealsList: some View {
+        if savedMeals.isEmpty {
+            emptyState("No saved meals yet", "square.stack.3d.up",
+                       "On Today, open a meal's ••• menu and choose Save as a meal. It logs here in one tap.")
+        } else {
+            ForEach(SavedMeals.sorted(savedMeals, for: meal)) { saved in
+                savedMealCard(saved)
+            }
+        }
+    }
+
+    private func savedMealCard(_ saved: SavedMeal) -> some View {
+        let key = "meal:\(saved.id.uuidString)"
+        return FoodCard(name: saved.name, subtitle: saved.summary, badge: "Meal", badgeColor: .teal,
+                        logged: justLoggedIDs.contains(key),
+                        onOpen: { path.append(.savedMeal(saved.id)) }, onLog: { quickLog(saved) })
+            .accessibilityIdentifier("savedMeal.\(saved.name)")
+    }
+
     private func savedFoodCard(_ food: UserFood) -> some View {
         FoodCard(name: food.name, subtitle: subtitle(for: food.detail.summary), favorite: food.favorite,
                  logged: justLoggedIDs.contains(food.sourceID),
@@ -260,23 +287,28 @@ struct AddFoodView: View {
     // MARK: Search results
 
     @ViewBuilder private var resultsSection: some View {
-        if results.isEmpty && !searching {
+        if results.isEmpty && !searching && SavedMeals.matching(savedMeals, query: query).isEmpty {
             ContentUnavailableView.search(text: query)
                 .listRowSeparator(.hidden)
                 .listRowBackground(Color.clear)
         }
         // Nothing has every word you typed ("grandma's zucchini bread"): offer to create it before the near misses.
-        let createFirst = !searching && !results.contains { food in
+        let meals = SavedMeals.matching(savedMeals, query: query)
+        let createFirst = !searching && meals.isEmpty && !results.contains { food in
             let words = FoodSearch.queryWords(query)
             return FoodSearch.personalMatches(food, queryWords: words, prefixLast: !query.hasSuffix(" "))
         }
         if createFirst { createFromSearchRow }
+        if !meals.isEmpty {
+            listHeader("Your meals")
+            ForEach(meals) { savedMealCard($0) }
+        }
         let mine = results.filter(\.personal)
         if !mine.isEmpty {
             listHeader("Your foods")
             resultCards(mine)
-            listHeader("All foods")
         }
+        if !mine.isEmpty || !meals.isEmpty { listHeader("All foods") }
         resultCards(results.filter { !$0.personal })
         if !createFirst && !results.isEmpty { createFromSearchRow }
     }
@@ -378,7 +410,7 @@ struct AddFoodView: View {
             let entry = FoodLibrary.log(food, quantity: start.quantity, portion: start.portion, meal: meal, day: day,
                                         context: context)
             justLoggedIDs.insert(sourceID)
-            let new = Banner(text: "Added \(entry.name) to \(meal.title) · \(Int(entry.kcal.rounded())) kcal", entry: entry)
+            let new = Banner(text: "Added \(entry.name) to \(meal.title) · \(Int(entry.kcal.rounded())) kcal", entries: [entry])
             withAnimation(.snappy) { banner = new }
             try? await Task.sleep(for: .seconds(1.5))
             justLoggedIDs.remove(sourceID)
@@ -387,8 +419,25 @@ struct AddFoodView: View {
         }
     }
 
+    /// "+" on a saved meal: logs all its foods to the chosen meal.
+    private func quickLog(_ saved: SavedMeal) {
+        let key = "meal:\(saved.id.uuidString)"
+        let entries = SavedMeals.log(saved, to: day, meal: meal, context: context)
+        guard !entries.isEmpty else { return }
+        let kcal = Int(entries.reduce(0) { $0 + $1.kcal }.rounded())
+        justLoggedIDs.insert(key)
+        let new = Banner(text: "Added \(saved.name) to \(meal.title) · \(kcal) kcal", entries: entries)
+        withAnimation(.snappy) { banner = new }
+        Task {
+            try? await Task.sleep(for: .seconds(1.5))
+            justLoggedIDs.remove(key)
+            try? await Task.sleep(for: .seconds(4.5))
+            if banner?.id == new.id { withAnimation(.snappy) { banner = nil } }
+        }
+    }
+
     private func undo(_ b: Banner) {
-        context.delete(b.entry)
+        for entry in b.entries { context.delete(entry) }
         withAnimation(.snappy) { banner = nil }
     }
 
@@ -438,6 +487,7 @@ private struct FoodCard: View {
     let name: String
     let subtitle: String
     var badge: String?
+    var badgeColor: Color = .orange
     var favorite = false
     var logged = false
     let onOpen: () -> Void
@@ -459,8 +509,8 @@ private struct FoodCard: View {
                         if let badge {
                             Text(badge).font(.caption2.weight(.medium))
                                 .padding(.horizontal, 6).padding(.vertical, 2)
-                                .background(.orange.opacity(0.15), in: Capsule())
-                                .foregroundStyle(.orange)
+                                .background(badgeColor.opacity(0.15), in: Capsule())
+                                .foregroundStyle(badgeColor)
                         }
                     }
                 }

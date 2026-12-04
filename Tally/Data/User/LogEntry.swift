@@ -149,4 +149,19 @@ final class LogEntry {
 enum Goals {
     static let kcalKey = "goal.kcal", proteinKey = "goal.protein", carbsKey = "goal.carbs", fatKey = "goal.fat"
     static let defaults: [String: Double] = [kcalKey: 2200, proteinKey: 150, carbsKey: 230, fatKey: 75]
+
+    /// Whether macros are set in grams or as a share of calories. Grams are stored either way.
+    static let macroModeKey = "goal.macroMode"
+    enum MacroMode: String { case grams, percent }
+
+    static func kcal(protein: Double, carbs: Double, fat: Double) -> Double { protein * 4 + carbs * 4 + fat * 9 }
+
+    static func percent(grams: Double, kcalPerGram: Double, of kcal: Double) -> Double {
+        kcal > 0 ? grams * kcalPerGram / kcal * 100 : 0
+    }
+
+    /// Whole grams for a share of `kcal`.
+    static func grams(percent: Double, kcalPerGram: Double, of kcal: Double) -> Double {
+        (max(0, percent) / 100 * kcal / kcalPerGram).rounded()
+    }
 }
