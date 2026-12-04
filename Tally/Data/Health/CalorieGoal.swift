@@ -12,24 +12,36 @@ struct Burned: Hashable, Sendable {
 }
 
 /// The day's calorie goal: the fixed goal, the fixed goal plus exercise, or what Health says you
-/// burned (maintenance).
+/// burned (maintenance), moved up or down by a set amount to gain or lose weight.
 enum CalorieGoal {
-    enum Mode: Hashable, Sendable { case fixed, plusExercise, maintenance }
+    enum Mode: Hashable, Sendable {
+        case fixed, plusExercise
+        /// Calories burned plus `adjust`: negative to lose weight, positive to gain.
+        case maintenance(adjust: Double)
 
-    static func mode(maintenance: Bool, addExercise: Bool) -> Mode {
-        maintenance ? .maintenance : addExercise ? .plusExercise : .fixed
+        var isMaintenance: Bool { if case .maintenance = self { true } else { false } }
+        var adjust: Double { if case .maintenance(let a) = self { a } else { 0 } }
+    }
+
+    /// How far a maintenance goal may move from maintenance, and in what steps.
+    static let adjustRange: ClosedRange<Double> = -1000...1000
+    static let adjustStep: Double = 50
+
+    static func mode(maintenance: Bool, addExercise: Bool, adjust: Double = 0) -> Mode {
+        maintenance ? .maintenance(adjust: adjust) : addExercise ? .plusExercise : .fixed
     }
 
     /// Maintenance without resting calories (no Apple Watch, or a day with no data) falls back to
-    /// the fixed goal, so the goal never collapses to just a few hundred active calories.
+    /// the fixed goal, so the goal never collapses to just a few hundred active calories. The fixed
+    /// goal is already the person's target, so the adjustment isn't applied to it.
     static func goal(fixed: Double, burned: Burned?, mode: Mode) -> Double {
         switch mode {
         case .fixed:
             fixed
         case .plusExercise:
             fixed + (burned?.active ?? 0)
-        case .maintenance:
-            if let total = burned?.total, (burned?.resting ?? 0) > 0 { total } else { fixed }
+        case .maintenance(let adjust):
+            if let total = burned?.total, (burned?.resting ?? 0) > 0 { max(0, total + adjust) } else { fixed }
         }
     }
 

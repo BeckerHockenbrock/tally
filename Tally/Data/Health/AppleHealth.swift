@@ -14,6 +14,8 @@ final class AppleHealth {
         static let addExercise = "health.addExercise"
         /// Read by Today with @AppStorage: each day's goal is the calories burned that day (maintenance).
         static let maintenance = "health.maintenance"
+        /// kcal added to maintenance for the goal: negative to lose weight, positive to gain.
+        static let maintenanceAdjust = "health.maintenanceAdjust"
     }
 
     let isAvailable = HKHealthStore.isHealthDataAvailable()

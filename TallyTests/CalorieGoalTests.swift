@@ -20,19 +20,32 @@ struct CalorieGoalTests {
         let b = Burned(active: 400, resting: 1800)
         #expect(CalorieGoal.goal(fixed: 2200, burned: b, mode: .fixed) == 2200)
         #expect(CalorieGoal.goal(fixed: 2200, burned: b, mode: .plusExercise) == 2600)
-        #expect(CalorieGoal.goal(fixed: 2200, burned: b, mode: .maintenance) == 2200)
-        #expect(CalorieGoal.goal(fixed: 2200, burned: Burned(active: 450, resting: 1800), mode: .maintenance) == 2250)
+        #expect(CalorieGoal.goal(fixed: 2200, burned: b, mode: .maintenance(adjust: 0)) == 2200)
+        #expect(CalorieGoal.goal(fixed: 2200, burned: Burned(active: 450, resting: 1800), mode: .maintenance(adjust: 0)) == 2250)
     }
 
     @Test func maintenanceWithoutRestingFallsBackToTheGoal() {
-        #expect(CalorieGoal.goal(fixed: 2200, burned: Burned(active: 300, resting: nil), mode: .maintenance) == 2200)
-        #expect(CalorieGoal.goal(fixed: 2200, burned: nil, mode: .maintenance) == 2200)
-        #expect(!CalorieGoal.usesHealth(burned: Burned(active: 300, resting: nil), mode: .maintenance))
-        #expect(CalorieGoal.goal(fixed: 2200, burned: Burned(active: nil, resting: 1700), mode: .maintenance) == 1700)
+        #expect(CalorieGoal.goal(fixed: 2200, burned: Burned(active: 300, resting: nil), mode: .maintenance(adjust: 0)) == 2200)
+        #expect(CalorieGoal.goal(fixed: 2200, burned: nil, mode: .maintenance(adjust: 0)) == 2200)
+        #expect(!CalorieGoal.usesHealth(burned: Burned(active: 300, resting: nil), mode: .maintenance(adjust: 0)))
+        #expect(CalorieGoal.goal(fixed: 2200, burned: Burned(active: nil, resting: 1700), mode: .maintenance(adjust: 0)) == 1700)
+    }
+
+    @Test func adjustmentMovesTheGoalFromMaintenance() {
+        let b = Burned(active: 400, resting: 1800)
+        #expect(CalorieGoal.goal(fixed: 2200, burned: b, mode: .maintenance(adjust: -500)) == 1700)
+        #expect(CalorieGoal.goal(fixed: 2200, burned: b, mode: .maintenance(adjust: 250)) == 2450)
+        // Without resting calories the fixed goal is used as is: it's already the target.
+        #expect(CalorieGoal.goal(fixed: 2200, burned: Burned(active: 400, resting: nil), mode: .maintenance(adjust: -500)) == 2200)
+        // Never below zero.
+        #expect(CalorieGoal.goal(fixed: 2200, burned: Burned(active: nil, resting: 300), mode: .maintenance(adjust: -1000)) == 0)
     }
 
     @Test func togglesPickTheMode() {
-        #expect(CalorieGoal.mode(maintenance: true, addExercise: true) == .maintenance)
+        #expect(CalorieGoal.mode(maintenance: true, addExercise: true) == .maintenance(adjust: 0))
+        #expect(CalorieGoal.mode(maintenance: true, addExercise: false, adjust: -500) == .maintenance(adjust: -500))
+        // The adjustment only applies to maintenance.
+        #expect(CalorieGoal.mode(maintenance: false, addExercise: true, adjust: -500) == .plusExercise)
         #expect(CalorieGoal.mode(maintenance: false, addExercise: true) == .plusExercise)
         #expect(CalorieGoal.mode(maintenance: false, addExercise: false) == .fixed)
     }

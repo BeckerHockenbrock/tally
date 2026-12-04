@@ -162,14 +162,10 @@ private struct DayLog: View {
     var copy: (_ entries: [LogEntry], _ to: Date, _ meal: Meal) -> Void
     var chooseCopyTarget: (TodayView.MealRef) -> Void
     var saveMeal: (TodayView.MealRef) -> Void
-    @AppStorage(Goals.kcalKey) private var kcalGoal = Goals.defaults[Goals.kcalKey]!
     @AppStorage(Goals.proteinKey) private var proteinGoal = Goals.defaults[Goals.proteinKey]!
     @AppStorage(Goals.carbsKey) private var carbsGoal = Goals.defaults[Goals.carbsKey]!
     @AppStorage(Goals.fatKey) private var fatGoal = Goals.defaults[Goals.fatKey]!
-    @AppStorage(AppleHealth.Keys.addExercise) private var addExercise = false
-    @AppStorage(AppleHealth.Keys.maintenance) private var maintenance = false
-    @AppStorage(Goals.macroModeKey) private var macroMode = Goals.MacroMode.grams
-    @Environment(AppleHealth.self) private var health
+    private var goals = GoalSettings()
     /// Calories burned on `day`, from Apple Health.
     @State private var burned: Burned?
 
@@ -193,11 +189,12 @@ private struct DayLog: View {
         let total = entries.reduce(Nutrition.zero) { $0 + $1.nutrition }
         List {
             Section {
-                SummaryCard(total: total, kcalGoal: kcalGoal, proteinGoal: proteinGoal,
-                            carbsGoal: carbsGoal, fatGoal: fatGoal,
-                            burned: health.isConnected ? burned : nil,
-                            mode: health.isConnected ? CalorieGoal.mode(maintenance: maintenance, addExercise: addExercise) : .fixed,
-                            scalesMacros: macroMode == .percent)
+                let goal = goals.goal(burned)
+                let scale = goals.macroScale(goal: goal)
+                SummaryCard(total: total, kcalGoal: goals.kcalGoal, goal: goal,
+                            proteinGoal: (proteinGoal * scale).rounded(), carbsGoal: (carbsGoal * scale).rounded(),
+                            fatGoal: (fatGoal * scale).rounded(),
+                            burned: burned, mode: goals.mode)
             }
             .listRowInsets(EdgeInsets())
             .listRowBackground(Color.clear)
@@ -236,15 +233,9 @@ private struct DayLog: View {
             }
         }
         .listStyle(.insetGrouped)
-        .task(id: BurnedKey(day: day, revision: health.activityRevision, connected: health.isConnected)) {
-            burned = await health.burned(on: [day])[day]
+        .task(id: BurnedKey(start: day, health: goals.burnedKey)) {
+            burned = await goals.burned(on: [day])[day]
         }
-    }
-
-    private struct BurnedKey: Equatable {
-        let day: Date
-        let revision: Int
-        let connected: Bool
     }
 
     /// "Copy yesterday's dinner · 3 items · 640 kcal", on a meal with nothing logged yet.
@@ -321,15 +312,13 @@ private struct EntryRow: View {
 
 private struct SummaryCard: View {
     let total: Nutrition
-    let kcalGoal, proteinGoal, carbsGoal, fatGoal: Double
+    /// The fixed goal from Goals, and the day's goal (which may come from Health).
+    let kcalGoal, goal: Double
+    /// Already scaled to the day's goal when set as % of calories.
+    let proteinGoal, carbsGoal, fatGoal: Double
     /// Calories burned from Apple Health; nil when not connected or no data.
     var burned: Burned?
     var mode = CalorieGoal.Mode.fixed
-    /// Macros set as % of calories follow the day's calorie goal.
-    var scalesMacros = false
-
-    private var goal: Double { CalorieGoal.goal(fixed: kcalGoal, burned: burned, mode: mode) }
-    private var macroScale: Double { scalesMacros && kcalGoal > 0 ? goal / kcalGoal : 1 }
 
     var body: some View {
         VStack(spacing: 16) {
@@ -353,9 +342,11 @@ private struct SummaryCard: View {
                     let remaining = goal - total.kcal
                     Text(remaining >= 0 ? "\(Int(remaining.rounded())) left" : "\(Int(-remaining.rounded())) over")
                         .font(.title3.bold()).monospacedDigit()
-                    let goalName = mode == .maintenance && CalorieGoal.usesHealth(burned: burned, mode: mode)
-                        ? "Maintenance" : "Goal"
-                    let goalNumber = (goalName == "Goal" ? kcalGoal : goal).kcalText
+                    // Plus exercise shows the fixed goal, with "+412 burned" under it. Maintenance shows
+                    // the day's goal: "Maintenance" when eating at it, "Goal" when adjusted from it.
+                    let fromHealth = mode.isMaintenance && CalorieGoal.usesHealth(burned: burned, mode: mode)
+                    let goalName = fromHealth && mode.adjust == 0 ? "Maintenance" : "Goal"
+                    let goalNumber = (fromHealth ? goal : kcalGoal).kcalText
                     // Maintenance numbers can be too wide next to the ring; drop "kcal" before truncating.
                     ViewThatFits(in: .horizontal) {
                         Text("\(goalName) \(goalNumber) kcal")
@@ -368,9 +359,9 @@ private struct SummaryCard: View {
                 Spacer(minLength: 0)
             }
             HStack(spacing: 12) {
-                MacroBar(name: "Protein", value: total.protein, goal: (proteinGoal * macroScale).rounded(), color: .pink)
-                MacroBar(name: "Carbs", value: total.carbs, goal: (carbsGoal * macroScale).rounded(), color: .blue)
-                MacroBar(name: "Fat", value: total.fat, goal: (fatGoal * macroScale).rounded(), color: .yellow)
+                MacroBar(name: "Protein", value: total.protein, goal: proteinGoal, color: .pink)
+                MacroBar(name: "Carbs", value: total.carbs, goal: carbsGoal, color: .blue)
+                MacroBar(name: "Fat", value: total.fat, goal: fatGoal, color: .yellow)
             }
         }
         .padding()
@@ -379,19 +370,28 @@ private struct SummaryCard: View {
         .padding(.top, 4)
     }
 
-    /// "🔥 2,180 resting + 412 active" in maintenance, otherwise "🔥 412 burned" (active).
+    /// "🔥 2,180 resting + 412 active" at maintenance, "🔥 2,592 burned − 500" adjusted from it,
+    /// otherwise "🔥 412 burned" (active).
     @ViewBuilder private var burnedLine: some View {
         let active = (burned?.active ?? 0).kcalText
-        if mode == .maintenance, let resting = burned?.resting, resting > 0 {
-            flame("\(resting.kcalText) resting + \(active) active",
-                  label: "Maintenance from Apple Health: \(resting.kcalText) resting and \(active) active calories")
+        if mode.isMaintenance, let resting = burned?.resting, resting > 0 {
+            let detail = "Maintenance from Apple Health: \(resting.kcalText) resting and \(active) active calories"
+            let adjust = mode.adjust
+            if adjust == 0 {
+                flame("\(resting.kcalText) resting + \(active) active", label: detail)
+            } else {
+                let total = (burned?.total ?? 0).kcalText
+                let change = abs(adjust).kcalText
+                flame("\(total) burned \(adjust < 0 ? "−" : "+") \(change)",
+                      label: detail + (adjust < 0 ? ", minus \(change) to lose weight" : ", plus \(change) to gain weight"))
+            }
         } else {
             if let a = burned?.active {
                 let n = a.kcalText
                 flame(mode == .plusExercise ? "+\(n) burned" : "\(n) burned",
                       label: "\(n) active calories burned, from Apple Health" + (mode == .plusExercise ? ", added to your goal" : ""))
             }
-            if mode == .maintenance {
+            if mode.isMaintenance {
                 Text("No resting calories in Health, so using your goal")
                     .font(.caption).foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)

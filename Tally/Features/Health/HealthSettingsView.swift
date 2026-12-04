@@ -5,6 +5,7 @@ struct HealthSettingsView: View {
     @Environment(AppleHealth.self) private var health
     @AppStorage(AppleHealth.Keys.addExercise) private var addExercise = false
     @AppStorage(AppleHealth.Keys.maintenance) private var maintenance = false
+    @AppStorage(AppleHealth.Keys.maintenanceAdjust) private var adjust = 0.0
     @AppStorage(Goals.kcalKey) private var kcalGoal = Goals.defaults[Goals.kcalKey]!
     @State private var confirmingRemove = false
 
@@ -56,7 +57,16 @@ struct HealthSettingsView: View {
                 Section {
                     Toggle("Use calories burned as maintenance", isOn: $maintenance)
                         .accessibilityIdentifier("health.maintenance")
-                    if !maintenance {
+                    if maintenance {
+                        Stepper(value: $adjust, in: CalorieGoal.adjustRange, step: CalorieGoal.adjustStep) {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text("Daily goal")
+                                Text(adjustText).font(.subheadline).foregroundStyle(.secondary).monospacedDigit()
+                            }
+                        }
+                        .accessibilityValue(adjustText)
+                        .accessibilityIdentifier("health.adjust")
+                    } else {
                         Toggle("Add exercise to calorie goal", isOn: $addExercise)
                             .accessibilityIdentifier("health.addExercise")
                     }
@@ -64,7 +74,7 @@ struct HealthSettingsView: View {
                     Text("Calories burned")
                 } footer: {
                     if maintenance {
-                        Text("Each day's calorie goal is what Health says you burned: resting calories plus active calories. Today counts a full day of resting calories (your average over the last week) plus the active calories so far, so the goal grows as you move. This needs resting energy in Health, which an Apple Watch records. On days without it, Tally uses your goal of \(Int(kcalGoal)) kcal.")
+                        Text("Each day's calorie goal is what Health says you burned: resting calories plus active calories, moved by Daily goal: under maintenance to lose weight, over it to gain. Today counts a full day of resting calories (your average over the last week) plus the active calories so far, so the goal grows as you move. This needs resting energy in Health, which an Apple Watch records. On days without it, Tally uses your goal of \(Int(kcalGoal)) kcal.")
                     } else {
                         Text("Today shows the active calories Health recorded for the day (from your Apple Watch, iPhone or workout apps). Add exercise raises the day's goal by that amount, so exercise earns more food. Your goal already covers the calories you burn at rest.")
                     }
@@ -94,5 +104,10 @@ struct HealthSettingsView: View {
         } message: {
             Text("This also turns off Send food to Health. Your Tally diary isn't changed, and data from other apps stays.")
         }
+    }
+
+    private var adjustText: String {
+        let n = Int(abs(adjust).rounded()).formatted()
+        return adjust == 0 ? "Maintenance" : adjust < 0 ? "\(n) kcal under maintenance" : "\(n) kcal over maintenance"
     }
 }

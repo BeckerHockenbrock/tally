@@ -10,7 +10,9 @@ struct WeekView: View {
 
     @State private var start: Date
     @State private var days: [DiaryStats.Day] = []
-    @AppStorage(Goals.kcalKey) private var kcalGoal = Goals.defaults[Goals.kcalKey]!
+    private var goals = GoalSettings()
+    /// Calories burned per day from Apple Health, for days whose goal follows them.
+    @State private var burned: [Date: Burned] = [:]
     @AppStorage(Goals.proteinKey) private var proteinGoal = Goals.defaults[Goals.proteinKey]!
     @AppStorage(Goals.carbsKey) private var carbsGoal = Goals.defaults[Goals.carbsKey]!
     @AppStorage(Goals.fatKey) private var fatGoal = Goals.defaults[Goals.fatKey]!
@@ -51,6 +53,9 @@ struct WeekView: View {
                 ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }
             }
             .task(id: start) { days = DiaryStats.days(from: start, count: 7, context: context) }
+            .task(id: BurnedKey(start: start, health: goals.burnedKey)) {
+                burned = await goals.burned(on: (0..<7).compactMap { cal.date(byAdding: .day, value: $0, to: start) })
+            }
         }
     }
 
@@ -76,26 +81,51 @@ struct WeekView: View {
         .accessibilityIdentifier("week.header")
     }
 
+    private func goal(_ date: Date) -> Double { goals.goal(burned[date]) }
+
+    /// Days up to today: the ones a goal can be judged on.
+    private var pastDays: [DiaryStats.Day] { days.filter { $0.date <= cal.startOfDay(for: .now) } }
+
+    /// The one goal every day shares, or nil when Health moves it day to day.
+    private var sharedGoal: Double? {
+        let values = Set((pastDays.isEmpty ? days : pastDays).map { goal($0.date).rounded() })
+        return values.count <= 1 ? values.first ?? goals.kcalGoal : nil
+    }
+
     private var chart: some View {
-        Chart {
+        let shared = sharedGoal
+        let dash = StrokeStyle(lineWidth: 1.5, dash: [4, 3])
+        return Chart {
             ForEach(days) { d in
                 BarMark(x: .value("Day", d.date, unit: .day), y: .value("kcal", d.total.kcal))
-                    .foregroundStyle(DayRing.color(kcal: d.total.kcal, goal: kcalGoal))
+                    .foregroundStyle(DayRing.color(kcal: d.total.kcal, goal: goal(d.date)))
                     .cornerRadius(4)
             }
-            RuleMark(y: .value("Goal", kcalGoal))
-                .foregroundStyle(.secondary)
-                .lineStyle(StrokeStyle(lineWidth: 1, dash: [4, 3]))
-                .annotation(position: .top, alignment: .leading) {
-                    Text("Goal \(Int(kcalGoal))").font(.caption2).foregroundStyle(.secondary)
+            if let shared {
+                RuleMark(y: .value("Goal", shared))
+                    .foregroundStyle(.secondary)
+                    .lineStyle(dash)
+                    .annotation(position: .top, alignment: .leading) {
+                        Text("Goal \(Int(shared))").font(.caption2).foregroundStyle(.secondary)
+                    }
+            } else {
+                // A goal mark across each day's bar.
+                ForEach(pastDays) { d in
+                    RuleMark(xStart: .value("Day", d.date),
+                             xEnd: .value("Day", cal.date(byAdding: .day, value: 1, to: d.date) ?? d.date),
+                             y: .value("Goal", goal(d.date)))
+                        .foregroundStyle(.secondary)
+                        .lineStyle(dash)
                 }
+            }
         }
         .chartXAxis {
             AxisMarks(values: .stride(by: .day)) { _ in
                 AxisValueLabel(format: .dateTime.weekday(.narrow), centered: true)
             }
         }
-        .chartYScale(domain: 0...max(kcalGoal * 1.25, days.map(\.total.kcal).max() ?? 0))
+        .chartYScale(domain: 0...max((days.map { goal($0.date) }.max() ?? goals.kcalGoal) * 1.25,
+                                     days.map(\.total.kcal).max() ?? 0))
         .frame(height: 180)
         .padding(.vertical, 6)
         .accessibilityLabel("Calories per day")
@@ -106,22 +136,27 @@ struct WeekView: View {
             Text("Nothing logged this week.").foregroundStyle(.secondary)
         } else {
             let kcal = avg.average.kcal
-            let diff = kcal - kcalGoal
+            // Compared with the goals of the same days the average covers.
+            let logged = days.filter(\.isLogged)
+            let avgGoal = logged.map { goal($0.date) }.reduce(0, +) / Double(max(1, logged.count))
+            let diff = kcal - avgGoal
+            let scale = goals.macroScale(goal: avgGoal)
             VStack(alignment: .leading, spacing: 14) {
                 HStack(alignment: .firstTextBaseline) {
                     VStack(alignment: .leading, spacing: 2) {
                         Text("\(Int(kcal.rounded())) kcal").font(.title2.bold()).monospacedDigit()
-                        Text("Goal \(Int(kcalGoal)) kcal").font(.subheadline).foregroundStyle(.secondary)
+                        Text("\(sharedGoal == nil ? "Average goal" : "Goal") \(Int(avgGoal.rounded()).formatted()) kcal")
+                            .font(.subheadline).foregroundStyle(.secondary).monospacedDigit()
                     }
                     Spacer()
                     Text(abs(diff) < 1 ? "On goal" : diff < 0 ? "\(Int(-diff.rounded())) under" : "\(Int(diff.rounded())) over")
                         .font(.headline).monospacedDigit()
-                        .foregroundStyle(diff > kcalGoal * 0.05 ? Color.orange : .primary)
+                        .foregroundStyle(diff > avgGoal * 0.05 ? Color.orange : .primary)
                 }
                 HStack(spacing: 12) {
-                    MacroBar(name: "Protein", value: avg.average.protein, goal: proteinGoal, color: .pink)
-                    MacroBar(name: "Carbs", value: avg.average.carbs, goal: carbsGoal, color: .blue)
-                    MacroBar(name: "Fat", value: avg.average.fat, goal: fatGoal, color: .yellow)
+                    MacroBar(name: "Protein", value: avg.average.protein, goal: (proteinGoal * scale).rounded(), color: .pink)
+                    MacroBar(name: "Carbs", value: avg.average.carbs, goal: (carbsGoal * scale).rounded(), color: .blue)
+                    MacroBar(name: "Fat", value: avg.average.fat, goal: (fatGoal * scale).rounded(), color: .yellow)
                 }
                 Text("Logged \(avg.loggedDays) of \(avg.days) days")
                     .font(.caption).foregroundStyle(.secondary)
@@ -138,7 +173,7 @@ struct WeekView: View {
             dismiss()
         } label: {
             HStack {
-                DayRing(kcal: d.total.kcal, goal: kcalGoal, lineWidth: 3).frame(width: 22, height: 22)
+                DayRing(kcal: d.total.kcal, goal: goal(d.date), lineWidth: 3).frame(width: 22, height: 22)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(dayTitle(d.date))
                     if d.isLogged {
