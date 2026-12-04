@@ -50,6 +50,34 @@ struct BrandedTests {
         #expect(failures.isEmpty, "\(failures.joined(separator: "\n"))")
     }
 
+    /// Search runs on every keystroke, so time every prefix typed on the way to each golden query
+    /// ("c", "ch", "chi"...), not just the finished words. Prints mean / p95 / max and the slowest prefixes.
+    @Test(.enabled(if: BrandedTests.packBuilt)) func keystrokeLatency() async throws {
+        let db = try Self.database()
+        let queries = try (FoodSearchTests.golden(FoodSearchTests.goldenURL)
+            + FoodSearchTests.golden(Self.repo.appending(path: "scripts/data/search_golden_branded.tsv"))).map(\.query)
+        var prefixes = Set<String>()
+        for q in queries {
+            for end in q.indices.dropFirst() + [q.endIndex] where !q[..<end].hasSuffix(" ") {
+                prefixes.insert(String(q[..<end]))
+            }
+        }
+        _ = await db.search("warm up")
+        let clock = ContinuousClock()
+        var timings: [(ms: Double, prefix: String)] = []
+        for prefix in prefixes.sorted() {
+            let elapsed = await clock.measure { _ = await db.search(prefix) }
+            timings.append((Double(elapsed.components.attoseconds) / 1e15 + Double(elapsed.components.seconds) * 1000, prefix))
+        }
+        timings.sort { $0.ms > $1.ms }
+        let ms = timings.map(\.ms)
+        let mean = ms.reduce(0, +) / Double(ms.count)
+        let p95 = ms[ms.count / 20]
+        print(String(format: "Keystroke latency: %d prefixes · mean %.1f ms · p95 %.1f ms · max %.1f ms",
+                     ms.count, mean, p95, ms[0]))
+        print("Slowest: " + timings.prefix(10).map { String(format: "%@ %.0f", $0.prefix, $0.ms) }.joined(separator: ", "))
+    }
+
     @Test(.enabled(if: BrandedTests.packBuilt)) func brandedSearchNamesTheBrand() async throws {
         let db = try Self.database()
         let results = await db.search("chobani greek yogurt")

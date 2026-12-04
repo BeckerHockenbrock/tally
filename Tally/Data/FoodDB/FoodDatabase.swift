@@ -48,9 +48,11 @@ actor FoodDatabase {
         let words = FoodSearch.queryWords(query)
         guard !words.isEmpty else { return [] }
         let prefixLast = !query.hasSuffix(" ")
-        var candidates = fetchCandidates(FoodSearch.ftsQuery(words, prefixLast: prefixLast))
+        var candidates = fetchCandidates(FoodSearch.ftsQuery(words, prefixLast: prefixLast),
+                                         branded: FoodSearch.brandedFTSQuery(words, prefixLast: prefixLast))
         if candidates.isEmpty, words.count > 1 {
-            candidates = fetchCandidates(FoodSearch.ftsQuery(words, prefixLast: prefixLast, op: " OR "))
+            candidates = fetchCandidates(FoodSearch.ftsQuery(words, prefixLast: prefixLast, op: " OR "),
+                                         branded: FoodSearch.brandedFTSQuery(words, prefixLast: prefixLast, op: " OR "))
         }
         return FoodSearch.rank(candidates, queryWords: words, prefixLast: prefixLast, limit: limit)
     }
@@ -64,13 +66,21 @@ actor FoodDatabase {
 
     /// Up to 2000 generic foods, 500 restaurant items and 500 grocery products, merged in bm25 order, so the
     /// ~25k chain items and ~400k products can't crowd generic foods out of the candidates.
-    private func fetchCandidates(_ match: String) -> [FoodSearch.Candidate] {
-        func fetch(_ handle: OpaquePointer, _ filter: String, limit: Int) -> [(candidate: FoodSearch.Candidate, bm: Double)] {
+    /// `brandedMatch` is the grocery pack's query (see `FoodSearch.brandedFTSQuery`); nil skips the pack.
+    private func fetchCandidates(_ match: String, branded brandedMatch: String?) -> [FoodSearch.Candidate] {
+        func fetch(_ handle: OpaquePointer, _ match: String, _ filter: String, limit: Int)
+            -> [(candidate: FoodSearch.Candidate, bm: Double)] {
+            // Rank and cut to `limit` first, then read columns and portions for just those rows: SQLite would
+            // otherwise compute every column, portion lookups included, for all matches before sorting.
             let sql = """
-                SELECT \(Self.summaryColumns), bm25(food_fts, 10.0, 4.0, 1.0) AS bm
-                FROM food_fts JOIN food f ON f.id = food_fts.rowid
-                WHERE food_fts MATCH ? \(filter)
-                ORDER BY bm LIMIT \(limit)
+                WITH hits AS (
+                    SELECT f.id, bm25(food_fts, 10.0, 4.0, 1.0) AS bm
+                    FROM food_fts JOIN food f ON f.id = food_fts.rowid
+                    WHERE food_fts MATCH ? \(filter)
+                    ORDER BY bm LIMIT \(limit))
+                SELECT \(Self.summaryColumns), hits.bm
+                FROM hits JOIN food f ON f.id = hits.id
+                ORDER BY hits.bm
                 """
             return query(sql, on: handle, bind: [match]) { stmt in
                 (FoodSearch.Candidate(summary: Self.summary(stmt), niche: sqlite3_column_int(stmt, 12) != 0,
@@ -79,10 +89,10 @@ actor FoodDatabase {
                  sqlite3_column_double(stmt, 17))
             }
         }
-        var pools = fetch(db, "AND f.kind != 'restaurant'", limit: FoodSearch.candidateLimit)
-            + fetch(db, "AND f.kind = 'restaurant'", limit: FoodSearch.restaurantCandidateLimit)
-        if let branded {
-            pools += fetch(branded, "", limit: FoodSearch.brandedCandidateLimit)
+        var pools = fetch(db, match, "AND f.kind != 'restaurant'", limit: FoodSearch.candidateLimit)
+            + fetch(db, match, "AND f.kind = 'restaurant'", limit: FoodSearch.restaurantCandidateLimit)
+        if let branded, let brandedMatch {
+            pools += fetch(branded, brandedMatch, "", limit: FoodSearch.brandedCandidateLimit)
         }
         // Stable merge by bm25: on ties generic foods stay first, as in scripts/foodsearch.py.
         return pools.enumerated()
