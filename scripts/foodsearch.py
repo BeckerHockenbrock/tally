@@ -9,6 +9,7 @@ Pipeline:
   2. FTS5 picks candidates by bm25 (display_name weighted over keywords and description): up to 2000
      generic foods plus up to 500 restaurant items, so the ~25k chain items can't crowd out generics,
      plus up to 500 grocery products from the branded pack (branded.sqlite) when it's installed.
+     The pack gets `branded_fts_query()`: a lone 1-2 letter word is matched whole, not as a prefix.
      If an AND query finds nothing, retry with OR.
   3. Rerank the candidates with the features in `score()`.
 """
@@ -46,6 +47,18 @@ def fts_query(words, prefix_last, op=" "):
     if prefix_last:
         parts[-1] += "*"
     return op.join(parts)
+
+
+BRANDED_MIN_PREFIX = 3  # shortest lone word prefix-matched against the branded pack
+
+
+def branded_fts_query(words, prefix_last, op=" "):
+    """The branded pack's FTS query, or None to skip the pack. A lone 1-2 letter word being typed matches
+    100k-300k products as a prefix ("b*", "br*"), and ranking them all costs 0.2-1.5 s, so it is matched
+    as a whole word instead ("v8" still finds V8). A lone single letter never names a brand: skipped."""
+    if len(words) != 1 or not prefix_last or len(words[0]) >= BRANDED_MIN_PREFIX:
+        return fts_query(words, prefix_last, op)
+    return None if len(words[0]) < 2 else fts_query(words, False, op)
 
 
 def word_match(q, word, is_prefix):
@@ -148,7 +161,7 @@ def search(db, query, limit=25, branded=None):
     if branded is not None:
         branded.row_factory = sqlite3.Row
 
-    def fetch(match):
+    def fetch(match, branded_match):
         sql = """
             SELECT f.*, bm25(food_fts, 10.0, 4.0, 1.0) AS bm
             FROM food_fts JOIN food f ON f.id = food_fts.rowid
@@ -157,13 +170,13 @@ def search(db, query, limit=25, branded=None):
         """
         rows = db.execute(sql.format("AND f.kind != 'restaurant'", CANDIDATES), (match,)).fetchall()
         rows += db.execute(sql.format("AND f.kind = 'restaurant'", RESTAURANT_CANDIDATES), (match,)).fetchall()
-        if branded is not None:
-            rows += branded.execute(sql.format("", BRANDED_CANDIDATES), (match,)).fetchall()
+        if branded is not None and branded_match is not None:
+            rows += branded.execute(sql.format("", BRANDED_CANDIDATES), (branded_match,)).fetchall()
         return sorted(rows, key=lambda r: r["bm"])  # stable: ties keep generic, restaurant, branded order
 
-    candidates = fetch(fts_query(words, prefix_last))
+    candidates = fetch(fts_query(words, prefix_last), branded_fts_query(words, prefix_last))
     if not candidates and len(words) > 1:
-        candidates = fetch(fts_query(words, prefix_last, " OR "))
+        candidates = fetch(fts_query(words, prefix_last, " OR "), branded_fts_query(words, prefix_last, " OR "))
     total = max(1, len(candidates) - 1)
     ranked = sorted(
         ((score(r, words, prefix_last, 1 - i / total), r) for i, r in enumerate(candidates)),

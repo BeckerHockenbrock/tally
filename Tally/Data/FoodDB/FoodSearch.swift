@@ -59,6 +59,19 @@ enum FoodSearch {
         return parts.joined(separator: op)
     }
 
+    /// Shortest word that is prefix-matched against the grocery pack when it is the whole query.
+    static let brandedMinPrefix = 3
+
+    /// The grocery pack's FTS query, or nil to skip the pack. A lone 1–2 letter word being typed matches
+    /// 100k–300k products as a prefix ("b*", "br*"), and ranking them all costs 0.2–1.5 s, so it is matched
+    /// as a whole word instead ("v8" still finds V8). A lone single letter never names a brand: skipped.
+    static func brandedFTSQuery(_ words: [String], prefixLast: Bool, op: String = " ") -> String? {
+        guard words.count == 1, prefixLast, words[0].count < brandedMinPrefix else {
+            return ftsQuery(words, prefixLast: prefixLast, op: op)
+        }
+        return words[0].count < 2 ? nil : ftsQuery(words, prefixLast: false, op: op)
+    }
+
     /// 1.0 for the same word (ignoring plurals), 0.6 for a prefix of the word being typed, 0.5 for the end
     /// of a compound word ("burger" in "cheeseburger"), else 0.
     static func wordMatch(_ q: String, _ word: String, isPrefix: Bool) -> Double {
