@@ -16,6 +16,8 @@ struct FoodSummary: Identifiable, Hashable, Sendable {
     /// No known weight (most restaurant items): one nominal 100 g serving, and no g/oz units.
     var servingOnly = false
     var score: Double = 0
+    /// Listed under "Your foods": you've logged or scanned it and it matches the whole query.
+    var personal = false
 
     var subtitle: String {
         var parts: [String] = []

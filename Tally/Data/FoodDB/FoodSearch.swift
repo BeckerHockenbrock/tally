@@ -13,6 +13,16 @@ enum FoodSearch {
     static let brandStopWords: Set<String> = queryStopWords.union(["s", "the"])
     static let nicheWords: Set<String> = ["baby", "babyfood", "infant", "formula", "toddler"]
     static let substituteWords: Set<String> = ["meatless", "imitation", "substitute", "vegetarian", "vegan", "replacement"]
+    /// Points for a food you log all the time (usage 1.0) that fully matches the query.
+    static let usageBoost = 5.0
+    /// Most of your own foods listed first ("Your foods"), ahead of the normal ranking.
+    static let personalLimit = 5
+
+    /// A food you've logged or scanned (`UserFood`), and how much you use it (`FoodUsage.score`).
+    struct Personal: Sendable {
+        let summary: FoodSummary
+        let usage: Double
+    }
 
     /// Candidate row as read from SQLite, before scoring.
     struct Candidate: Sendable {
@@ -21,6 +31,8 @@ enum FoodSearch {
         let boost: Double
         var keywords: String? = nil       // nicknames that count as name words ("coke pepsi")
         var brandAliases: String? = nil   // "|"-separated phrases that also name the chain
+        var usage = 0.0                   // FoodUsage.score: 0 never logged, → 1 logged often and lately
+        var personal = false              // one of your foods (logged or scanned): a `Personal`
     }
 
     /// Lowercased ASCII runs of [a-z0-9%]; apostrophes are dropped first ("McDonald's" → "mcdonalds").
@@ -159,25 +171,74 @@ enum FoodSearch {
         s += restaurantBonus
 
         s += 1.0 * bm25Position  // 1.0 for FTS's best match, ~0 for its worst candidate
+
+        // Foods you've logged before, when the query is about them ("egg" doesn't lift "Eggplant" much).
+        s += usageBoost * c.usage * fraction * fraction
         return s
     }
 
-    /// Ranks candidates (already in bm25 order) and drops exact-duplicate names.
+    /// Whether every query word matches a word of the food's name or brand (the last word as a prefix while
+    /// typing): how your own foods join a search without FTS.
+    static func personalMatches(_ food: FoodSummary, queryWords: [String], prefixLast: Bool) -> Bool {
+        let words = tokens(food.name) + tokens(food.brand ?? "")
+        return queryWords.enumerated().allSatisfy { i, q in
+            let isPrefix = prefixLast && i == queryWords.count - 1
+            return words.contains { wordMatch(q, $0, isPrefix: isPrefix) > 0 }
+        }
+    }
+
+    /// Gives candidates their usage, and appends your matching foods that FTS didn't return (Open Food Facts
+    /// scans, products ranked past the candidate limit). Appended foods rank on name match and usage alone.
+    static func addPersonal(_ personal: [Personal], to candidates: [Candidate], queryWords: [String],
+                            prefixLast: Bool) -> [Candidate] {
+        guard !personal.isEmpty else { return candidates }
+        let bySource = Dictionary(personal.map { ($0.summary.sourceID, $0) }, uniquingKeysWith: { a, _ in a })
+        var out = candidates
+        var present = Set<String>()
+        for i in out.indices {
+            let id = out[i].summary.sourceID
+            present.insert(id)
+            if let p = bySource[id] {
+                out[i].usage = p.usage
+                out[i].personal = true
+            }
+        }
+        for p in personal where !present.contains(p.summary.sourceID)
+            && personalMatches(p.summary, queryWords: queryWords, prefixLast: prefixLast) {
+            out.append(Candidate(summary: p.summary, niche: false, boost: 0, usage: p.usage, personal: true))
+            present.insert(p.summary.sourceID)
+        }
+        return out
+    }
+
+    /// Ranks candidates (already in bm25 order) and drops exact-duplicate names. Up to `personalLimit` of your
+    /// own foods whose names match every query word come first, marked `personal`.
     static func rank(_ candidates: [Candidate], queryWords: [String], prefixLast: Bool, limit: Int) -> [FoodSummary] {
         let total = Double(max(1, candidates.count - 1))
-        let scored = candidates.enumerated().map { i, c in
+        var scored = candidates.enumerated().map { i, c in
             (score: score(c, queryWords: queryWords, prefixLast: prefixLast, bm25Position: 1 - Double(i) / total),
-             index: i, candidate: c)
+             index: i, candidate: c, first: false)
         }
         .sorted { $0.score != $1.score ? $0.score > $1.score : $0.index < $1.index }
 
+        // "Your foods": a logged Chick-fil-A sandwich belongs above generic sandwiches for "chicken sandwich",
+        // which no score boost can promise against the chain penalty and head-noun rules.
+        var picked = 0
+        for i in scored.indices where picked < personalLimit && scored[i].candidate.personal
+            && personalMatches(scored[i].candidate.summary, queryWords: queryWords, prefixLast: prefixLast) {
+            scored[i].first = true
+            picked += 1
+        }
+        let ordered = scored.filter(\.first) + scored.filter { !$0.first }
+
         var results: [FoodSummary] = []
         var seen = Set<String>()
-        for item in scored {
+        for item in ordered {
             let key = item.candidate.summary.name.lowercased() + "|" + (item.candidate.summary.brand ?? "")
             guard seen.insert(key).inserted else { continue }
             var summary = item.candidate.summary
             summary.score = item.score
+            summary.personal = item.first
             results.append(summary)
             if results.count == limit { break }
         }
