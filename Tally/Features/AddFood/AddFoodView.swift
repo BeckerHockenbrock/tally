@@ -255,7 +255,8 @@ struct AddFoodView: View {
             listHeader("Recently logged")
             ForEach(uses, id: \.sourceID) { use in
                 FoodCard(name: use.name, subtitle: subtitle(kcal: use.kcal, amount: use.amountDescription, brand: use.brand),
-                         favorite: favoriteIDs.contains(use.sourceID), logged: justLoggedIDs.contains(use.sourceID),
+                         favorite: favoriteIDs.contains(use.sourceID), verified: FoodDatabase.isVerified(use.sourceID),
+                         logged: justLoggedIDs.contains(use.sourceID),
                          onOpen: { path.append(.food(Selection(sourceID: use.sourceID, lastQuantity: use.quantity,
                                                                       lastUnit: use.unitLabel))) },
                          onLog: { quickLog(use.sourceID) })
@@ -330,7 +331,7 @@ struct AddFoodView: View {
 
     private func savedFoodCard(_ food: UserFood) -> some View {
         FoodCard(name: food.name, subtitle: subtitle(for: food.detail.summary), favorite: food.favorite,
-                 logged: justLoggedIDs.contains(food.sourceID),
+                 verified: FoodDatabase.isVerified(food.sourceID), logged: justLoggedIDs.contains(food.sourceID),
                  onOpen: { select(food.sourceID) }, onLog: { quickLog(food.sourceID) })
     }
 
@@ -386,7 +387,8 @@ struct AddFoodView: View {
     private func resultCards(_ foods: [FoodSummary]) -> some View {
         ForEach(foods, id: \.sourceID) { food in
             FoodCard(name: food.name, subtitle: subtitle(for: food), badge: food.kind == "restaurant" ? "Restaurant" : nil,
-                     favorite: favoriteIDs.contains(food.sourceID), logged: justLoggedIDs.contains(food.sourceID),
+                     favorite: favoriteIDs.contains(food.sourceID), verified: food.verified,
+                     logged: justLoggedIDs.contains(food.sourceID),
                      onOpen: { select(food.sourceID) }, onLog: { quickLog(food.sourceID) })
                 .accessibilityIdentifier("result.\(food.sourceID)")
         }
@@ -588,6 +590,7 @@ private struct FoodCard: View {
     var badge: String?
     var badgeColor: Color = .orange
     var favorite = false
+    var verified = false
     var logged = false
     let onOpen: () -> Void
     let onLog: () -> Void
@@ -598,6 +601,7 @@ private struct FoodCard: View {
                 VStack(alignment: .leading, spacing: 4) {
                     HStack(spacing: 6) {
                         Text(name).font(.body).foregroundStyle(.primary).lineLimit(2)
+                        if verified { VerifiedBadge() }
                         if favorite {
                             Image(systemName: "star.fill").font(.caption).foregroundStyle(.yellow)
                                 .accessibilityLabel("Favorite")

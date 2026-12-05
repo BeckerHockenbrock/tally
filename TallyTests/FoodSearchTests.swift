@@ -46,6 +46,23 @@ struct FoodSearchTests {
         #expect(failures.isEmpty, "\(failures.joined(separator: "\n"))")
     }
 
+    /// Every row of scripts/data/verified_foods.csv is verified in the bundled core.sqlite (the build fails
+    /// otherwise), and a food with cooking fat added that isn't in the list is not.
+    @Test func verifiedFoodsCarryTheCheckMark() throws {
+        let db = try FoodDatabase()
+        let csv = try String(contentsOf: Self.goldenURL.deletingLastPathComponent().appending(path: "verified_foods.csv"),
+                             encoding: .utf8)
+        let listed = csv.split(separator: "\n").dropFirst().filter { !$0.hasPrefix("#") }
+            .map { String($0.split(separator: ",", maxSplits: 1)[0]) }
+            .filter { $0 != "source_id" }
+        #expect(listed.count > 80)
+        #expect(Set(listed).isSubset(of: db.verifiedSourceIDs))
+        #expect(db.verifiedSourceIDs.contains("fndds:2705956"))   // Chicken breast, roasted or grilled, no skin
+        #expect(!db.verifiedSourceIDs.contains("fndds:2706286"))  // Salmon, baked or broiled (fat added)
+        #expect(db.verifiedSourceIDs.contains { $0.hasPrefix("chain:") })  // 2026 items from chains' own guides
+        #expect(!db.verifiedSourceIDs.contains { $0.hasPrefix("menustat:") })  // 2018 MenuStat: never
+    }
+
     @Test func tokensMatchPython() {
         #expect(FoodSearch.tokens("McDonald's Big-Mac 2%") == ["mcdonalds", "big", "mac", "2%"])
         #expect(FoodSearch.singular("strawberries") == "strawberry")

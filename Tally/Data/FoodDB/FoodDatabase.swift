@@ -10,9 +10,20 @@ actor FoodDatabase {
     nonisolated(unsafe) private let db: OpaquePointer
     nonisolated(unsafe) private var branded: OpaquePointer?
 
+    /// Source ids of verified foods (core.sqlite `verified`, see scripts/data/verified_foods.csv): checked by hand
+    /// against a second source. They show a check mark wherever they're listed.
+    nonisolated let verifiedSourceIDs: Set<String>
+
+    /// Whether a food shows the verified check mark. Grocery products, custom foods and foods logged from an older
+    /// database that no longer verifies them don't.
+    nonisolated static func isVerified(_ sourceID: String) -> Bool {
+        shared?.verifiedSourceIDs.contains(sourceID) ?? false
+    }
+
     init(url: URL? = Bundle.main.url(forResource: "core", withExtension: "sqlite"), brandedURL: URL? = nil) throws {
         guard let url else { throw FoodDatabaseError.missing }
         db = try Self.open(url)
+        verifiedSourceIDs = Self.verifiedIDs(db)
         if let brandedURL, FileManager.default.fileExists(atPath: brandedURL.path) {
             branded = try? Self.open(brandedURL)
         }
@@ -34,6 +45,19 @@ actor FoodDatabase {
     }
 
     var hasBrandedPack: Bool { branded != nil }
+
+    /// Empty for a database built before the `verified` column existed (the query fails to prepare).
+    private static func verifiedIDs(_ handle: OpaquePointer) -> Set<String> {
+        var stmt: OpaquePointer?
+        guard sqlite3_prepare_v2(handle, "SELECT source_id FROM food WHERE verified = 1", -1, &stmt, nil) == SQLITE_OK,
+              let stmt else { return [] }
+        defer { sqlite3_finalize(stmt) }
+        var ids = Set<String>()
+        while sqlite3_step(stmt) == SQLITE_ROW {
+            if let text = sqlite3_column_text(stmt, 0) { ids.insert(String(cString: text)) }
+        }
+        return ids
+    }
 
     /// Starts using a freshly downloaded (or removed, with nil) branded pack.
     func setBrandedPack(_ url: URL?) throws {

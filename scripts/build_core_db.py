@@ -22,6 +22,7 @@ import sqlite3
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import datacheck  # noqa: E402
 import menustat  # noqa: E402
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -31,10 +32,11 @@ SCRIPT_DATA = os.path.join(ROOT, "scripts", "data")
 OUT = os.path.join(BUILD, "core.sqlite")
 APP_COPY = os.path.join(ROOT, "Tally", "Resources", "core.sqlite")
 
-SCHEMA_VERSION = 2
+SCHEMA_VERSION = 3  # 3: issues and verified columns
 
 # Canonical FDC nutrient ids for the columns stored directly on `food`.
 KCAL, PROTEIN, FAT, CARBS, FIBER, SUGAR, SODIUM = 1008, 1003, 1004, 1005, 1079, 2000, 1093
+ALCOHOL = 1018
 FALLBACKS = {
     KCAL: [1008, 2048, 2047],
     FAT: [1004, 1085],
@@ -245,6 +247,67 @@ def load_overrides():
     return out
 
 
+def pick(n, nid):
+    """A nutrient from one food's {nutrient_id: amount}, trying FALLBACKS ids in order."""
+    for candidate in FALLBACKS.get(nid, [nid]):
+        if candidate in n:
+            return n[candidate]
+    return None
+
+
+def macros_of(n):
+    """kcal/protein/carbs/fat per 100 g from a food's nutrients, or None without protein, carbs and fat."""
+    protein, fat, carbs = pick(n, PROTEIN), pick(n, FAT), pick(n, CARBS)
+    if protein is None or fat is None or carbs is None:
+        return None
+    kcal = pick(n, KCAL)
+    if kcal is None:
+        kcal = protein * 4 + carbs * 4 + fat * 9
+    return dict(kcal=kcal, protein=protein, carbs=carbs, fat=fat)
+
+
+def load_verified():
+    """scripts/data/verified_foods.csv rows (see the header of that file)."""
+    with open(os.path.join(SCRIPT_DATA, "verified_foods.csv"), newline="", encoding="utf-8") as f:
+        return [r for r in csv.DictReader(line for line in f if not line.startswith("#"))]
+
+
+def verify(db, verified_rows, nutrients, auto_reference):
+    """Sets food.verified for verified_foods.csv. Returns a list of errors (the build fails on any): a food that
+    is missing, has a data issue, has no reference when it needs one, or disagrees with its reference."""
+    errors, seen = [], set()
+    for r in verified_rows:
+        sid = r["source_id"].strip()
+        if sid in seen:
+            errors.append(f"{sid}: listed twice")
+            continue
+        seen.add(sid)
+        row = db.execute("SELECT id, display_name, kcal, protein, carbs, fat, issues FROM food WHERE source_id = ?",
+                         (sid,)).fetchone()
+        if row is None:
+            errors.append(f"{sid}: not in core.sqlite")
+            continue
+        fid, name, kcal, protein, carbs, fat, issues = row
+        if issues:
+            errors.append(f"{sid} {name}: data issues ({issues})")
+            continue
+        ref = r["reference"].strip() or auto_reference.get(sid)
+        if not ref and sid.startswith("fndds:"):
+            errors.append(f"{sid} {name}: FNDDS foods need a reference (not built from a single SR food)")
+            continue
+        if ref:
+            ref_macros = macros_of(nutrients.get(ref.split(":", 1)[1], {}))
+            if ref_macros is None:
+                errors.append(f"{sid} {name}: reference {ref} not found")
+                continue
+            off = datacheck.disagreements(dict(kcal=kcal, protein=protein, carbs=carbs, fat=fat), ref_macros)
+            if off:
+                errors.append(f"{sid} {name}: disagrees with {ref} ({', '.join(off)})")
+                continue
+        db.execute("UPDATE food SET verified = 1 WHERE id = ?", (fid,))
+    return errors
+
+
 # ---------------------------------------------------------------- build
 
 
@@ -311,9 +374,22 @@ def main():
         foods.append(dict(id=f"foundation:{r['fdc_id']}", source="foundation", fdc_id=r["fdc_id"], kind="generic",
                           description=r["description"], category=fdn_cats.get(r["food_category_id"], ""), brand=None))
 
+    # Verified foods: an FNDDS food built from one SR food is checked against that SR food.
+    verified_rows = load_verified()
+    sr_by_ndb = {v: k for k, v in ndb.items()}
+    auto_reference = {}
+    for fdc_id, items in inputs.items():
+        if len(items) == 1 and items[0]["sr_code"] in sr_by_ndb:
+            auto_reference[f"fndds:{fdc_id}"] = f"sr:{sr_by_ndb[items[0]['sr_code']]}"
+
     by_source = collections.defaultdict(set)
     for f in foods:
         by_source[f["source"]].add(f["fdc_id"])
+    for r in verified_rows:  # references may be foods the build drops (SR copies of FNDDS foods)
+        ref = r["reference"].strip() or auto_reference.get(r["source_id"].strip(), "")
+        if ref:
+            source, fdc_id = ref.split(":", 1)
+            by_source[source].add(fdc_id)
     nutrients = {}
     nutrients.update(load_nutrients(fndds_dir, by_source["fndds"], nbr_to_id))
     nutrients.update(load_nutrients(sr_dir, by_source["sr"]))
@@ -350,7 +426,9 @@ def main():
             fiber REAL, sugar REAL, sodium REAL,
             kcal_estimated INTEGER NOT NULL DEFAULT 0,
             serving_only INTEGER NOT NULL DEFAULT 0, -- no known weight: one nominal 100 g serving, no g/oz
-            data_year INTEGER                 -- year the nutrition was published (restaurants)
+            data_year INTEGER,                -- year the nutrition was published (restaurants)
+            issues TEXT,                      -- ","-separated scripts/datacheck.py codes; NULL when the numbers check out
+            verified INTEGER NOT NULL DEFAULT 0 -- checked by hand against a second source (verified_foods.csv)
         );
         CREATE TABLE portion(
             food_id INTEGER NOT NULL REFERENCES food(id),
@@ -380,20 +458,12 @@ def main():
     next_id = 1
     for f in foods:
         n = nutrients.get(f["fdc_id"], {})
-
-        def pick(nid):
-            for candidate in FALLBACKS.get(nid, [nid]):
-                if candidate in n:
-                    return n[candidate]
-            return None
-
-        protein, fat, carbs = pick(PROTEIN), pick(FAT), pick(CARBS)
-        if protein is None or fat is None or carbs is None:
+        m = macros_of(n)
+        if m is None:
             stats["skipped_no_macros"] += 1
             continue
-        kcal, estimated = pick(KCAL), 0
-        if kcal is None:
-            kcal, estimated = protein * 4 + carbs * 4 + fat * 9, 1
+        kcal, protein, carbs, fat = m["kcal"], m["protein"], m["carbs"], m["fat"]
+        estimated = 0 if pick(n, KCAL) is not None else 1
 
         override = overrides.get(f["id"], {})
         name, brand = clean_name(f["description"])
@@ -420,12 +490,16 @@ def main():
 
         fid = next_id
         next_id += 1
+        fiber, sugar = pick(n, FIBER), pick(n, SUGAR)
+        issues = datacheck.issues(kcal, protein, carbs, fat, fiber, sugar, alcohol=n.get(ALCOHOL))
+        for code in issues:
+            stats[f"issue_{code}"] += 1
         insert_food(db, fid, dict(
             source_id=f["id"], source=f["source"], kind=f["kind"], display_name=name, description=f["description"],
             brand=f["brand"], category=f["category"], niche=niche, boost=boost, keywords=nicknames or None,
             kcal=round(kcal, 2),
-            protein=protein, carbs=carbs, fat=fat, fiber=pick(FIBER), sugar=pick(SUGAR), sodium=pick(SODIUM),
-            kcal_estimated=estimated), " ".join(keywords), portions.get(f["fdc_id"], []))
+            protein=protein, carbs=carbs, fat=fat, fiber=fiber, sugar=sugar, sodium=pick(n, SODIUM),
+            kcal_estimated=estimated, issues=",".join(issues) or None), " ".join(keywords), portions.get(f["fdc_id"], []))
         stats["portions"] += len(portions.get(f["fdc_id"], []))
         for nid, amount in n.items():
             if nid in COLUMN_IDS or nid not in defs:
@@ -439,6 +513,10 @@ def main():
     for r in menustat.load(synonyms):
         fid = next_id
         next_id += 1
+        issues = datacheck.issues(r["kcal"], r["protein"], r["carbs"], r["fat"], r["fiber"], r["sugar"],
+                                  per_100g=not r["serving_only"])
+        for code in issues:
+            stats[f"issue_{code}"] += 1
         insert_food(db, fid, dict(
             source_id=r["id"], source=r["source"], kind=r["kind"], display_name=r["name"],
             description=r["description"], brand=r["brand"], brand_aliases=r["brand_aliases"],
@@ -446,11 +524,22 @@ def main():
             kcal=round(r["kcal"], 2),
             protein=round(r["protein"], 3), carbs=round(r["carbs"], 3), fat=round(r["fat"], 3),
             fiber=r["fiber"] and round(r["fiber"], 3), sugar=r["sugar"] and round(r["sugar"], 3),
-            sodium=r["sodium"] and round(r["sodium"], 2), serving_only=r["serving_only"], data_year=r["data_year"]),
+            sodium=r["sodium"] and round(r["sodium"], 2), serving_only=r["serving_only"], data_year=r["data_year"],
+            issues=",".join(issues) or None, verified=0 if issues else r["verified"]),
             r["keywords"], r["portions"])
         stats["foods_menustat"] += 1
         stats["kind_restaurant"] += 1
         stats["menustat_serving_only"] += r["serving_only"]
+        stats["menustat_weight_dropped"] += r["weight_dropped"]
+
+    errors = verify(db, verified_rows, nutrients, auto_reference)
+    if errors:
+        db.close()
+        print("Verified foods failed their checks (scripts/data/verified_foods.csv):")
+        for e in errors:
+            print(f"  {e}")
+        sys.exit(1)
+    stats["verified"] = db.execute("SELECT COUNT(*) FROM food WHERE verified = 1").fetchone()[0]
 
     for nid in sorted(used_nutrients):
         name, unit = defs[nid]

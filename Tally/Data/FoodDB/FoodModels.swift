@@ -18,6 +18,8 @@ struct FoodSummary: Identifiable, Hashable, Sendable {
     var score: Double = 0
     /// Listed under "Your foods": you've logged or scanned it and it matches the whole query.
     var personal = false
+    /// Checked against a second source (see `FoodDatabase.isVerified`): shows a check mark.
+    var verified: Bool { FoodDatabase.isVerified(sourceID) }
 
     var subtitle: String {
         var parts: [String] = []
