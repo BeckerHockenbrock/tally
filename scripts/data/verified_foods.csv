@@ -20,7 +20,7 @@ sr:171077,"Chicken breast, raw",foundation:2646170,chicken breast raw,skinless b
 fndds:2706030,"Chicken thigh, cooked",sr:172388,chicken thigh,grilled roasted baked skinless boneless,,,
 fndds:2708403,"Rice, white, cooked",sr:168878,white rice,long grain,,,"FNDDS 'NS as to fat', but its numbers are plain rice"
 fndds:2708409,"Rice, brown, cooked",sr:169704,brown rice,,,,
-fndds:2708357,"Pasta, cooked",sr:169737,pasta,spaghetti penne noodles,,,
+fndds:2708357,"Pasta, cooked",sr:169737,pasta,"spaghetti, penne, macaroni, noodles",,,
 fndds:2708381,"Oatmeal, made with water",sr:173905,oatmeal,porridge,"1 cup, cooked=240|1/2 cup dry oats, cooked=240",,made with water
 fndds:2708489,"Oats, dry",foundation:2346396,oats,rolled old fashioned quick,1/2 cup=40,,
 fndds:2708400,"Quinoa, cooked",sr:168917,quinoa,,,,
@@ -211,14 +211,14 @@ foundation:332397,"Ham, sliced, extra lean",,extra lean ham,"deli ham, 96% fat f
 sr:174370,"Ground lamb, raw",,ground lamb,minced lamb,,,
 sr:172544,"Ground lamb, cooked",,cooked ground lamb,minced lamb,,,broiled
 sr:174373,"Lamb leg, roasted",,leg of lamb,lamb,,,"lean and fat, 1/8"" trim"
-sr:172156,"Ribeye steak, raw",,raw ribeye,"rib eye, steak",,-1,"boneless, lean and fat"
-sr:173392,"Ribeye steak, cooked",,ribeye,"rib eye, steak",,,"boneless, grilled, lean and fat"
-sr:169563,"Flank steak, raw",,raw flank steak,steak,,-1,lean and fat
-sr:168733,"Flank steak, cooked",,flank steak,steak,,,"broiled, lean and fat"
-sr:169542,"Filet mignon, raw",,raw filet mignon,"beef tenderloin, steak",,-1,lean and fat
-sr:169543,"Filet mignon, cooked",,filet mignon,"beef tenderloin, steak, fillet",,,"broiled, lean and fat"
-sr:171775,"New York strip steak, raw",,raw new york strip,"strip steak, top loin, steak",,-1,lean and fat
-sr:174714,"New York strip steak, cooked",,new york strip,"strip steak, ny strip, top loin, steak",,,"grilled, lean and fat"
+sr:172156,"Ribeye steak, raw",,raw ribeye,rib eye,,-1,"boneless, lean and fat"
+sr:173392,"Ribeye steak, cooked",,ribeye,rib eye,,,"boneless, grilled, lean and fat"
+sr:169563,"Flank steak, raw",,raw flank steak,,,-1,lean and fat
+sr:168733,"Flank steak, cooked",,flank steak,,,,"broiled, lean and fat"
+sr:169542,"Filet mignon, raw",,raw filet mignon,beef tenderloin,,-1,lean and fat
+sr:169543,"Filet mignon, cooked",,filet mignon,"beef tenderloin, fillet",,,"broiled, lean and fat"
+sr:171775,"New York strip steak, raw",,raw new york strip,"strip steak, top loin",,-1,lean and fat
+sr:174714,"New York strip steak, cooked",,new york strip,"strip steak, ny strip, top loin",,,"grilled, lean and fat"
 sr:168664,"Brisket, raw",,raw brisket,beef brisket,,-1,lean and fat
 sr:168665,"Brisket, cooked",,brisket,beef brisket,,,"braised, lean and fat"
 sr:168667,"Pot roast, cooked",,pot roast,"chuck roast, beef roast",,,"chuck arm, braised, lean and fat"
@@ -267,8 +267,8 @@ fndds:2706351,"Oysters, raw",,oysters,,,,eastern
 sr:174223,"Squid, raw",,squid,calamari,,,
 sr:174249,"Octopus, cooked",,octopus,,,,steamed
 fndds:2705387,"Milk, 1%",,1% milk,low fat milk,,,
-fndds:2705470,"Chocolate milk, 1%",,chocolate milk,low fat chocolate milk,,-3,
-fndds:2705468,"Chocolate milk, 2%",,2% chocolate milk,,,-3,
+fndds:2705470,"Chocolate milk, 1%",,chocolate milk,low fat chocolate milk,,,
+fndds:2705468,"Chocolate milk, 2%",,2% chocolate milk,,,,
 fndds:2705597,Heavy cream,,heavy cream,"heavy whipping cream, whipping cream",1 tbsp=15,,
 fndds:2705594,Half and half,,half and half,"half & half, creamer",1 tbsp=15,,
 foundation:2259793,"Yogurt, plain, whole milk",,plain yogurt,regular yogurt,,,
@@ -298,7 +298,7 @@ foundation:2346384,"Cottage cheese, 4%",,4% cottage cheese,"full fat cottage che
 sr:170860,"Whipped cream, aerosol",,whipped cream,"reddi wip, spray whipped cream",,,pressurized
 sr:168877,"Rice, white, dry",,dry white rice,"uncooked rice, raw rice, long grain",,-1,"long grain, enriched"
 sr:169703,"Rice, brown, dry",,dry brown rice,"uncooked brown rice, long grain",,-1,long grain
-sr:169736,"Pasta, dry",,dry pasta,"uncooked pasta, spaghetti, penne, macaroni",,-1,enriched
+sr:169736,"Pasta, dry",,dry pasta,uncooked pasta,,-1,enriched
 sr:168910,"Pasta, whole wheat, cooked",,whole wheat pasta,whole grain pasta,,,
 sr:169738,"Pasta, whole wheat, dry",,dry whole wheat pasta,uncooked,,-1,
 sr:168874,"Quinoa, dry",,dry quinoa,uncooked quinoa,,-1,
@@ -399,3 +399,77 @@ fndds:2710702,Gin,,gin,80 proof,1 shot (1.5 fl oz)=42,,
 fndds:2710705,Tequila,,tequila,80 proof,1 shot (1.5 fl oz)=42,,
 fndds:2710771,Sports drink,,sports drink,"gatorade, powerade",1 bottle (20 fl oz)=600,,
 fndds:2709321,Apple juice,,apple juice,,,,100% juice
+fndds:2708448,"Cereal, toasted oats (Cheerios-style)",sr:173884,toasted oat cereal,"o's, oat rings",1 cup=28,,"plain, like Cheerios"
+fndds:2708464,"Cereal, honey nut toasted oats (Honey Nut Cheerios-style)",sr:171681,honey nut toasted oats,honey nut o's,1 cup=37,,
+fndds:2708453,"Cereal, corn flakes",sr:174648,corn flakes,"corn flakes, cornflakes",1 cup=28,,
+fndds:2708474,"Cereal, frosted flakes",sr:172990,frosted flakes,"frosted flakes, frosties, sugar frosted flakes",1 cup=39,,
+fndds:2708455,"Cereal, crispy rice (Rice Krispies-style)",sr:172983,crispy rice cereal,"rice crispies, crisp rice",1 cup=26,,
+fndds:2708469,"Cereal, raisin bran",sr:171650,raisin bran,raisin bran,1 cup=59,,
+fndds:2708456,"Cereal, bran flakes",sr:173002,bran flakes,"bran flakes, wheat bran flakes",1 cup=40,,
+fndds:2708459,"Cereal, fruit rings (Froot Loops-style)",sr:172984,fruit rings,"fruit rings, fruit loops",1 cup=29,,
+fndds:2708462,"Cereal, honey oat clusters (Honey Bunches of Oats-style)",sr:168138,honey oat clusters,,1 cup=40,,
+fndds:2708447,"Cereal, sweetened corn and oat (Cap'n Crunch-style)",sr:171642,sweetened corn and oat cereal,"captain crunch, capn crunch",1 cup=36,,
+fndds:2708479,"Cereal, shredded wheat",sr:172987,shredded wheat,shredded wheat,1 cup=49,,
+fndds:2708457,"Cereal, frosted shredded wheat (Frosted Mini-Wheats-style)",sr:173000,frosted shredded wheat,,1 cup=55,,
+fndds:2710328,"Chocolate, milk",,milk chocolate,"milk chocolate, chocolate bar, hershey's, hersheys",1 bar (1.55 oz)=43,,
+fndds:2710365,"Chocolate candies, candy-coated (M&M's-style)",,candy coated chocolate,m and m,1 fun size pack=18,,
+fndds:2710339,"Chocolate, white",,white chocolate,white chocolate,,,
+fndds:2710359,Gummy candy,,gummy bears,"gummy bears, gummies, gummy worms",,,
+fndds:2710360,Hard candy,,hard candy,"jolly rancher, lollipop",,,
+fndds:2710352,Licorice,,licorice,"twizzlers, red vines",,,
+fndds:2710353,Marshmallows,,marshmallows,marshmallow,1 large=7,,
+fndds:2710367,Fruit snacks,,fruit snacks,"welch's, gushers",1 pouch=25,,
+fndds:2707920,,,chocolate sandwich cookie,sandwich cookie,1 cookie=11,,
+fndds:2707909,"Cookie, chocolate chip",,chocolate chip cookie,chips ahoy,,,
+fndds:2707945,"Cookie, oatmeal",,oatmeal cookie,oatmeal raisin cookie,,,
+fndds:2710742,"Protein powder, whey",sr:173180,protein powder,"protein powder, whey protein, whey protein, whey protein powder, protein shake",1 scoop=30,,average of whey powders
+fndds:2710743,"Protein powder, soy",sr:173181,soy protein powder,"soy protein, plant protein",1 scoop=30,,
+fndds:2710289,Chocolate hazelnut spread (Nutella-style),,chocolate hazelnut spread,hazelnut spread,1 tbsp=18.5,,
+fndds:2708101,"Granola bar, crunchy",,granola bar,"nature valley, oats and honey",1 bar=21,,
+fndds:2708095,"Granola bar, chewy",,chewy granola bar,quaker chewy,1 bar=24,-0.5,
+sr:170693,"Hamburger, fast food, plain",,hamburger,"burger, plain burger",,,"single regular patty, no condiments"
+sr:170690,"Cheeseburger, fast food, plain",,cheeseburger,cheese burger,,,"single regular patty, no condiments"
+fndds:2708614,"Pizza, cheese",sr:173292,cheese pizza,"pizza, cheese pizza",,,regular crust
+fndds:2709461,"French fries, fast food",sr:170698,fast food fries,"fries, french fries",,,fried in vegetable oil
+sr:170437,"French fries, frozen, oven-baked",,oven baked fries,frozen fries,,,crinkle or regular cut
+fndds:2706098,"Chicken tenders, breaded",sr:173321,chicken tenders,"chicken strips, chicken fingers",,,
+sr:170689,"Taco, beef, hard shell",,taco,beef taco,,,with cheese and lettuce
+sr:170763,"Taco, beef, soft",,soft taco,,,-0.5,with cheese and lettuce
+fndds:2708548,"Burrito, bean and cheese",sr:172039,bean burrito,bean and cheese burrito,,,
+sr:169770,"Mac and cheese, boxed, prepared",,mac and cheese,"macaroni and cheese, kraft mac and cheese",,,
+sr:172187,Scrambled eggs,,scrambled eggs,scrambled egg,,,
+sr:172185,"Omelet, plain",,omelet,omelette,,,
+sr:172186,"Egg, poached",,poached egg,,1 large=50,,
+sr:168555,Mashed potatoes,,mashed potatoes,mashed potato,,,"homemade, whole milk and butter"
+sr:171476,Fried chicken breast,,fried chicken breast,fried chicken,,,"flour-coated, meat and skin"
+sr:172909,"Chicken noodle soup, canned",,chicken noodle soup,,1 cup=241,,prepared with water
+fndds:2709759,"Tomato soup, canned",sr:171176,tomato soup,,1 cup=244,,prepared with water
+sr:175207,"Chili with beans, canned",,chili,chili con carne,,,
+fndds:2708750,Lasagna with meat,sr:172114,lasagna,,,,
+sr:173330,"Beef stew, canned",,beef stew,,,,
+sr:169269,Potato salad,,potato salad,,,,homemade
+sr:170300,Coleslaw,,coleslaw,cole slaw,,,
+fndds:2709277,"Blueberries, frozen",,frozen blueberries,,1 cup=155,,unsweetened
+fndds:2709285,"Strawberries, frozen",,frozen strawberries,,1 cup=149,,unsweetened
+fndds:2709282,"Raspberries, frozen",,frozen raspberries,,1 cup=125,,unsweetened
+fndds:2709244,"Mango, frozen",,frozen mango,mango chunks,1 cup=165,,unsweetened
+fndds:2709233,"Cherries, frozen",,frozen cherries,,1 cup=155,,unsweetened
+sr:169930,"Peaches, canned in juice",,canned peaches,,1 cup=248,,solids and liquid
+sr:169111,"Peaches, canned in light syrup",,peaches in light syrup,,1 cup=251,,solids and liquid
+sr:169936,"Pears, canned in juice",,canned pears,,1 cup=248,,solids and liquid
+sr:169126,"Pineapple, canned in juice",,canned pineapple,"pineapple chunks, pineapple tidbits",1 cup=249,,solids and liquid
+sr:168178,"Fruit cocktail, canned in heavy syrup, drained",,fruit cocktail,,,,
+fndds:2709217,"Applesauce, unsweetened",,applesauce,apple sauce,1 cup=244,,
+sr:171696,"Applesauce, sweetened",,sweetened applesauce,,1 cup=255,,
+fndds:2709854,"Green beans, canned",,canned green beans,,1 cup=135,,"drained, heated"
+fndds:2709666,"Carrots, canned",,canned carrots,,,,"drained, heated"
+fndds:2709617,"Spinach, canned",,canned spinach,,,,"drained, heated"
+fndds:2709873,"Beets, canned",,canned beets,,,,"drained, heated"
+foundation:333281,"Tomatoes, canned, diced",,canned tomatoes,"canned tomatoes, diced tomatoes",1 cup=240,,
+sr:169074,"Tomato sauce, canned",,tomato sauce,,1 cup=245,,
+fndds:2709326,Grape juice,,grape juice,,,,100% juice
+fndds:2709329,Pineapple juice,,pineapple juice,,,,100% juice
+fndds:2709176,Grapefruit juice,,grapefruit juice,,,,100% juice
+sr:170440,"Potato, boiled",,boiled potatoes,boiled potato,,,"peeled, no salt"
+sr:170044,"Hash browns, pan-fried",,hash browns,"hash brown, hashbrowns",,,"frozen, pan-fried in canola oil"
+sr:170043,"Hash browns, frozen, uncooked",,frozen hash browns,,,-1,

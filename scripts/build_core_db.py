@@ -439,7 +439,7 @@ def main():
             category TEXT,
             niche INTEGER NOT NULL DEFAULT 0, -- baby food, formula...: ranked down
             boost REAL NOT NULL DEFAULT 0,    -- hand-curated ranking prior
-            keywords TEXT,                    -- nicknames that count as name words in ranking ("coke pepsi")
+            keywords TEXT,                    -- nicknames that count as name words ("coke pepsi"); hand-written phrases after a "|"
             kcal REAL NOT NULL, protein REAL NOT NULL, carbs REAL NOT NULL, fat REAL NOT NULL,
             fiber REAL, sugar REAL, sodium REAL,
             kcal_estimated INTEGER NOT NULL DEFAULT 0,
@@ -497,15 +497,18 @@ def main():
             food_portions = custom + [p for p in food_portions if p[0] not in {c[0] for c in custom}]
         text = f"{f['description']} {name}"
         keywords = [words for pattern, words in synonyms if pattern.search(text)]
-        if override.get("keywords"):
-            keywords.append(override["keywords"])
-        if v and (v.get("keywords") or "").strip():
-            keywords.append(v["keywords"].strip())
+        # Hand-written nicknames (overrides, verified foods) go after a "|", one phrase per comma: a search that
+        # is exactly one of them ranks the food as if it were its name (see foodsearch.score).
+        phrases = [k for k in (override.get("keywords"), (v or {}).get("keywords")) if (k or "").strip()]
+        if phrases:
+            keywords.append("| " + ", ".join(k.strip() for k in phrases))
         nicknames = " ".join(keywords)
         if f["brand"]:
             keywords.append(f["brand"])
         niche = 1 if NICHE_PATTERN.search(f"{f['description']} {f['category']}") or NICHE_PATTERN.search(name) else 0
 
+        if v and not f["brand"]:
+            f["kind"] = "generic"  # an unbranded SR "Fast foods" item picked as the plain food ("Hamburger, fast food")
         if f["source"] == "sr" and f["kind"] == "restaurant" and f["brand"] and norm(f["brand"]) in chain_keys:
             stats["sr_dropped_menustat_chain"] += 1
             continue

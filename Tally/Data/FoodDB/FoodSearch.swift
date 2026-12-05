@@ -152,7 +152,16 @@ enum FoodSearch {
 
         // The name's first segment is exactly the query: "Banana, raw" beats "Banana split".
         let firstSegment = String(name.split(separator: ",", omittingEmptySubsequences: false).first ?? "")
-        if tokens(firstSegment).map(singular) == queryWords.map(singular) { s += 2.0 }
+        let queryKey = queryWords.map(singular)
+        if tokens(firstSegment).map(singular) == queryKey {
+            s += 2.0
+        } else if let keywords = c.keywords, let bar = keywords.lastIndex(of: "|"),
+                  keywords[keywords.index(after: bar)...].split(separator: ",", omittingEmptySubsequences: false)
+                    .contains(where: { tokens(String($0)).map(singular) == queryKey }) {
+            // Or a hand-written nickname (after the "|") is exactly the query ("cheerios" for "Cereal, toasted
+            // oats"): it counts as the name's head and first segment.
+            s += 3.0 * (1 - head) + 2.0
+        }
 
         // The plain form of a food: "Pear, raw" beats "Pear, dried".
         let segments = name.split(separator: ",", omittingEmptySubsequences: false)

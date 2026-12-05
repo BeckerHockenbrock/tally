@@ -123,8 +123,14 @@ def score(row, query_words, prefix_last, bm25_position):
 
     # The name's first segment is exactly the query: "Banana, raw" beats "Banana split".
     segment = [singular(w) for w in tokens(name.split(",")[0])]
-    if segment == [singular(q) for q in query_words]:
+    query_key = [singular(q) for q in query_words]
+    if segment == query_key:
         s += 2.0
+    # Or a hand-written nickname (after the "|") is exactly the query ("cheerios" for "Cereal, toasted oats"):
+    # it counts as the name's head and first segment.
+    elif "|" in (row["keywords"] or "") and any(
+            [singular(w) for w in tokens(p)] == query_key for p in row["keywords"].rsplit("|", 1)[1].split(",")):
+        s += 3.0 * (1 - head) + 2.0
 
     # The plain form of a food: "Pear, raw" beats "Pear, dried"; "Broccoli, cooked" beats "Broccoli, pickled".
     segments = [seg.strip().lower() for seg in name.split(",")]
