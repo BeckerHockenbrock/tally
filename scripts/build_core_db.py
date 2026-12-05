@@ -47,6 +47,10 @@ FALLBACKS = {
 ENERGY_IDS = {1008, 1062, 2047, 2048}
 COLUMN_IDS = {PROTEIN, FAT, CARBS, FIBER, SUGAR, SODIUM, 1085, 1050, 1063} | ENERGY_IDS
 
+# Ranking prior for verified foods (verified_foods.csv), replacing any food_overrides.csv boost. Scaled by how much of
+# the query the name matches (foodsearch.score), so "Egg, whole" leads "egg" but not "eggplant".
+VERIFIED_BOOST = 4.0
+
 SR_DROP_CATEGORIES = {"Quality Control Materials", "Branded Food Products Database"}
 SR_RESTAURANT_CATEGORIES = {"Fast Foods", "Restaurant Foods"}
 NICHE_PATTERN = re.compile(
@@ -272,6 +276,19 @@ def load_verified():
         return [r for r in csv.DictReader(line for line in f if not line.startswith("#"))]
 
 
+def parse_portions(text):
+    """verified_foods.csv portions: "1 large=50|1 cup, chopped=91" → [("1 large", 50.0), ("1 cup, chopped", 91.0)]."""
+    out = []
+    for part in (text or "").split("|"):
+        if part.strip():
+            label, _, grams = part.rpartition("=")
+            try:
+                out.append((label.strip(), float(grams)))
+            except ValueError:
+                sys.exit(f"verified_foods.csv: bad portion {part!r} (expected label=grams)")
+    return out
+
+
 def verify(db, verified_rows, nutrients, auto_reference):
     """Sets food.verified for verified_foods.csv. Returns a list of errors (the build fails on any): a food that
     is missing, has a data issue, has no reference when it needs one, or disagrees with its reference."""
@@ -401,6 +418,7 @@ def main():
 
     synonyms = load_synonyms()
     overrides = load_overrides()
+    verified_by_id = {r["source_id"].strip(): r for r in verified_rows}
 
     os.makedirs(BUILD, exist_ok=True)
     if os.path.exists(OUT):
@@ -470,10 +488,19 @@ def main():
         f["brand"] = f["brand"] or brand
         name = (override.get("display_name") or "").strip() or name
         boost = float(override.get("boost") or 0)
+        food_portions = portions.get(f["fdc_id"], [])
+        v = verified_by_id.get(f["id"])
+        if v:  # verified: its own clean name, extra search words and portions, and ranked up
+            name = (v.get("name") or "").strip() or name
+            boost = VERIFIED_BOOST + float(v.get("boost") or 0)  # name match decides among them, plus any nudge
+            custom = parse_portions(v.get("portions"))
+            food_portions = custom + [p for p in food_portions if p[0] not in {c[0] for c in custom}]
         text = f"{f['description']} {name}"
         keywords = [words for pattern, words in synonyms if pattern.search(text)]
         if override.get("keywords"):
             keywords.append(override["keywords"])
+        if v and (v.get("keywords") or "").strip():
+            keywords.append(v["keywords"].strip())
         nicknames = " ".join(keywords)
         if f["brand"]:
             keywords.append(f["brand"])
@@ -499,8 +526,8 @@ def main():
             brand=f["brand"], category=f["category"], niche=niche, boost=boost, keywords=nicknames or None,
             kcal=round(kcal, 2),
             protein=protein, carbs=carbs, fat=fat, fiber=fiber, sugar=sugar, sodium=pick(n, SODIUM),
-            kcal_estimated=estimated, issues=",".join(issues) or None), " ".join(keywords), portions.get(f["fdc_id"], []))
-        stats["portions"] += len(portions.get(f["fdc_id"], []))
+            kcal_estimated=estimated, issues=",".join(issues) or None), " ".join(keywords), food_portions)
+        stats["portions"] += len(food_portions)
         for nid, amount in n.items():
             if nid in COLUMN_IDS or nid not in defs:
                 continue
@@ -540,6 +567,22 @@ def main():
             print(f"  {e}")
         sys.exit(1)
     stats["verified"] = db.execute("SELECT COUNT(*) FROM food WHERE verified = 1").fetchone()[0]
+    # Another generic food with a verified food's name hides behind it in search (results dedupe by name) and reads as
+    # the same food. Rename it in food_overrides.csv ("Broccoli, cooked with fat").
+    # Same name and the same numbers is a repeat USDA analysis (Phase 3 merges those); only differing numbers warn.
+    clashes = []
+    for name, sid, description, *numbers in db.execute("""
+            SELECT v.display_name, o.source_id, o.description, v.kcal, v.protein, v.carbs, v.fat,
+                   o.kcal, o.protein, o.carbs, o.fat FROM food v
+            JOIN food o ON lower(o.display_name) = lower(v.display_name) AND o.id != v.id
+            WHERE v.verified = 1 AND o.verified = 0 AND o.kind = 'generic' AND v.kind = 'generic'"""):
+        keys = ("kcal", "protein", "carbs", "fat")
+        off = datacheck.disagreements(dict(zip(keys, numbers[:4])), dict(zip(keys, numbers[4:])))
+        if off:
+            clashes.append(f"  {name!r}: {sid} {description} ({', '.join(off)})")
+    if clashes:
+        print("Unverified foods named like a verified one, with other numbers (rename them in food_overrides.csv):")
+        print("\n".join(clashes))
 
     for nid in sorted(used_nutrients):
         name, unit = defs[nid]
