@@ -40,7 +40,7 @@ salmon	^Salmon, (Atlantic, farmed, cooked|baked|grilled)
 tuna	^Tuna, canned
 shrimp	^Shrimp
 ground beef	^Ground beef
-steak	^Steak$
+steak	^Steak($|, cooked)
 bacon	^Bacon, cooked
 turkey	^Turkey
 broccoli	^Broccoli
@@ -113,7 +113,7 @@ peas	^Peas, green|^Green peas
 green beans	^Green beans|^String beans|beans, snap
 pork chop	^Pork chop
 ham	^Ham
-sausage	^Sausage
+sausage	^(Sausage|Pork sausage|Italian sausage|Breakfast sausage)
 pepperoni	^Pepperoni
 whey protein	^(Whey protein|Protein powder, whey)
 banan	^Banana, raw

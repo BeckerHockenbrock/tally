@@ -23,6 +23,7 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import datacheck  # noqa: E402
+import foodsearch  # noqa: E402
 import menustat  # noqa: E402
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -32,7 +33,7 @@ SCRIPT_DATA = os.path.join(ROOT, "scripts", "data")
 OUT = os.path.join(BUILD, "core.sqlite")
 APP_COPY = os.path.join(ROOT, "Tally", "Resources", "core.sqlite")
 
-SCHEMA_VERSION = 3  # 3: issues and verified columns
+SCHEMA_VERSION = 4  # 3: issues and verified columns; 4: duplicate_of
 
 # Canonical FDC nutrient ids for the columns stored directly on `food`.
 KCAL, PROTEIN, FAT, CARBS, FIBER, SUGAR, SODIUM = 1008, 1003, 1004, 1005, 1079, 2000, 1093
@@ -276,6 +277,63 @@ def load_verified():
         return [r for r in csv.DictReader(line for line in f if not line.startswith("#"))]
 
 
+SPOON_RE = re.compile(r"\b(tbsp|tablespoons?|tsp|teaspoons?|pats?|packets?|individual|fl oz)\b", re.I)
+SMALL_PORTION_G = 20
+FLUID_OUNCE_RE = re.compile(r"^1 fl oz\b")
+DRINK_RE = re.compile(r"^1 (cup|can|glass|bottle|juice box)\b")
+SMALL_SIZE_RE = re.compile(r"\b(small|miniature|mini|thin|kids|any size)\b")
+MEDIUM_SIZE_RE = re.compile(r"\b(medium|regular)\b")
+WHOLE_ITEM_G = 300  # a whole cake, loaf, roast or recipe: past this and WHOLE_ITEM_KCAL, a smaller portion goes first
+WHOLE_ITEM_KCAL = 400
+WHOLE_ITEM_RE = re.compile(r"\b(head|bunch|loaf|cake|recipe|package|roast)\b")
+SPOON_ONLY_RE = re.compile(r"^1 (tbsp|tablespoon|tsp|teaspoon)\b")
+
+
+def order_portions(items, kcal):
+    """USDA portions in the order the app offers them. The first is what a search row shows ("1 cup · 104 kcal")
+    and what one-tap "+" logs, so it should be an amount people eat:
+    - a single small piece ("1 grape", "1 berry", "1 leaf", "1 slice, snack-size") goes last: under
+      SMALL_PORTION_G grams nobody logs one, unless it's a spoonful or packet (ketchup, butter);
+    - "1 fl oz" of a drink gives way to its cup, can, glass or bottle;
+    - "1 small", "1 miniature", "1 thin slice", "1 kids meal order", "1 piece, any size" give way to medium or
+      regular;
+    - "1 cup" of something dense (oil, mayonnaise, sugar: 300+ kcal per 100 g) gives way to a spoonful;
+    - a whole cake, loaf, roast, head of lettuce, recipe or package (over WHOLE_ITEM_G grams, and either
+      WHOLE_ITEM_KCAL kcal or named so) gives way to the next portion that isn't, else to the first small one;
+    - a drink that only has "1 fl oz" gets "1 cup (8 fl oz)", eight times USDA's own fluid-ounce weight.
+    ", NFS" is dropped from labels, and "1 oz yields" (a cooking yield, not an amount you eat) is left out."""
+    out, small, seen = [], [], set()
+    for label, grams in items:
+        if "yields" in label.lower():
+            continue
+        label = re.sub(r",? NFS\b", "", label).strip()
+        if not label or label in seen:
+            continue
+        seen.add(label)
+        (small if grams < SMALL_PORTION_G and not SPOON_RE.search(label) else out).append((label, grams))
+    if out:
+        first = out[0][0]
+        rule = (DRINK_RE if FLUID_OUNCE_RE.search(first) else
+                MEDIUM_SIZE_RE if SMALL_SIZE_RE.search(first) else
+                SPOON_ONLY_RE if first.startswith("1 cup") and kcal >= 300 else None)
+        better = next((p for p in out[1:] if rule and rule.search(p[0])), None)
+        if better:
+            out.remove(better)
+            out.insert(0, better)
+        label, grams = out[0]
+        if grams > WHOLE_ITEM_G and (kcal * grams / 100 > WHOLE_ITEM_KCAL or WHOLE_ITEM_RE.search(label)):
+            better = next((p for p in out[1:] if SMALL_PORTION_G <= p[1] <= WHOLE_ITEM_G
+                           and not FLUID_OUNCE_RE.search(p[0])), None)
+            if better:
+                out.remove(better)
+                out.insert(0, better)
+            elif small:  # "1 slice" of a whole pepperoni, "1 tablespoon" of a package of gravy mix
+                out.insert(0, small.pop(0))
+        elif FLUID_OUNCE_RE.search(label) and "1 cup (8 fl oz)" not in seen:
+            out.insert(0, ("1 cup (8 fl oz)", round(grams * 8, 1)))
+    return out + small
+
+
 def parse_portions(text):
     """verified_foods.csv portions: "1 large=50|1 cup, chopped=91" → [("1 large", 50.0), ("1 cup, chopped", 91.0)]."""
     out = []
@@ -332,12 +390,50 @@ def norm(text):
     return " ".join(re.findall(r"[a-z0-9%]+", text.lower().replace("'", "")))
 
 
+FTS_ROWS = {}
+NFS_RE = re.compile(r"\bNFS\b|\bNS as to\b")
+NAME_FILLER = {"nfs", "n", "ns", "as", "to", "or", "and", "with"}
+
+
+def find_duplicates(db):
+    """{id: source_id it repeats}: generic foods left out of search because another generic food has exactly
+    their numbers (kcal, macros, fiber, sugar, sodium) under a name that says at least as much. The row stays,
+    so logged entries and recents still open it.
+    - FNDDS "not further specified" foods, when the other food's name has all of their words. FNDDS fills an NFS
+      food with its most common kind: "Rice, cooked" is "Rice, white, cooked, no added fat", "Grits" is
+      "Grits, ..., fat added". Search shows the name that says what it is.
+    - A verified food's copy that only adds "no added fat" ("Rice, brown, cooked, no added fat").
+    Zero-calorie foods (water, tea, diet soda) share numbers without being the same food: left alone."""
+    def words(name):
+        return {foodsearch.singular(w) for w in foodsearch.tokens(name)} - NAME_FILLER
+
+    groups = collections.defaultdict(list)
+    for row in db.execute("""SELECT id, source_id, display_name, description, verified,
+                                    kcal, protein, carbs, fat, fiber, sugar, sodium
+                             FROM food WHERE kind = 'generic'"""):
+        groups[tuple(round(x or 0, 1) for x in row[5:])].append(row)
+    out = {}
+    for key, group in groups.items():
+        if key[0] < 5:
+            continue
+        for fid, _, name, description, verified, *_ in group:
+            if verified:
+                continue
+            if NFS_RE.search(description):
+                keep = [o for o in group if o[0] != fid and not NFS_RE.search(o[3]) and words(name) <= words(o[2])]
+            else:
+                keep = [o for o in group if o[4] and words(o[2]) <= words(name)
+                        and words(name) - words(o[2]) <= {"no", "added", "fat"}]
+            if keep:
+                out[fid] = min(keep, key=lambda o: (not o[4], len(o[2]), o[0]))[1]
+    return out
+
+
 def insert_food(db, fid, row, keywords, portion_rows):
     row = {"id": fid, **row}
     cols = ", ".join(row)
     db.execute(f"INSERT INTO food ({cols}) VALUES ({', '.join('?' * len(row))})", list(row.values()))
-    db.execute("INSERT INTO food_fts(rowid, display_name, keywords, description) VALUES (?,?,?,?)",
-               (fid, row["display_name"], keywords, row["description"]))
+    FTS_ROWS[fid] = (row["display_name"], keywords, row["description"])  # indexed at the end, minus duplicates
     for seq, (label, grams) in enumerate(portion_rows):
         db.execute("INSERT INTO portion VALUES (?,?,?,?)", (fid, seq, label, round(grams, 2)))
 
@@ -446,7 +542,8 @@ def main():
             serving_only INTEGER NOT NULL DEFAULT 0, -- no known weight: one nominal 100 g serving, no g/oz
             data_year INTEGER,                -- year the nutrition was published (restaurants)
             issues TEXT,                      -- ","-separated scripts/datacheck.py codes; NULL when the numbers check out
-            verified INTEGER NOT NULL DEFAULT 0 -- checked by hand against a second source (verified_foods.csv)
+            verified INTEGER NOT NULL DEFAULT 0, -- checked by hand against a second source (verified_foods.csv)
+            duplicate_of TEXT                 -- source_id of the food it repeats; left out of search, kept for logs
         );
         CREATE TABLE portion(
             food_id INTEGER NOT NULL REFERENCES food(id),
@@ -488,13 +585,12 @@ def main():
         f["brand"] = f["brand"] or brand
         name = (override.get("display_name") or "").strip() or name
         boost = float(override.get("boost") or 0)
-        food_portions = portions.get(f["fdc_id"], [])
+        custom = []
         v = verified_by_id.get(f["id"])
         if v:  # verified: its own clean name, extra search words and portions, and ranked up
             name = (v.get("name") or "").strip() or name
             boost = VERIFIED_BOOST + float(v.get("boost") or 0)  # name match decides among them, plus any nudge
             custom = parse_portions(v.get("portions"))
-            food_portions = custom + [p for p in food_portions if p[0] not in {c[0] for c in custom}]
         text = f"{f['description']} {name}"
         keywords = [words for pattern, words in synonyms if pattern.search(text)]
         # Hand-written nicknames (overrides, verified foods) go after a "|", one phrase per comma: a search that
@@ -521,6 +617,8 @@ def main():
         fid = next_id
         next_id += 1
         fiber, sugar = pick(n, FIBER), pick(n, SUGAR)
+        food_portions = custom + [p for p in order_portions(portions.get(f["fdc_id"], []), kcal)
+                                  if p[0] not in {c[0] for c in custom}]
         issues = datacheck.issues(kcal, protein, carbs, fat, fiber, sugar, alcohol=n.get(ALCOHOL))
         for code in issues:
             stats[f"issue_{code}"] += 1
@@ -586,6 +684,12 @@ def main():
     if clashes:
         print("Unverified foods named like a verified one, with other numbers (rename them in food_overrides.csv):")
         print("\n".join(clashes))
+
+    duplicates = find_duplicates(db)
+    db.executemany("UPDATE food SET duplicate_of = ? WHERE id = ?", [(sid, fid) for fid, sid in duplicates.items()])
+    stats["duplicates_left_out_of_search"] = len(duplicates)
+    db.executemany("INSERT INTO food_fts(rowid, display_name, keywords, description) VALUES (?,?,?,?)",
+                   [(fid, *cols) for fid, cols in FTS_ROWS.items() if fid not in duplicates])
 
     for nid in sorted(used_nutrients):
         name, unit = defs[nid]

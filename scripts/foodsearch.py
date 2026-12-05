@@ -28,6 +28,14 @@ NICHE_WORDS = {"baby", "babyfood", "infant", "formula", "toddler"}
 SUBSTITUTE_WORDS = {"meatless", "imitation", "substitute", "vegetarian", "vegan", "replacement"}
 USAGE_BOOST = 5.0  # points for a food you log all the time (usage 1.0) that fully matches the query
 PERSONAL_LIMIT = 5  # most of your own foods listed first ("Your foods"), ahead of the normal ranking
+# Words that don't make a product a variant: category nouns and default flavors. A named brand's product whose name is
+# only these, the brand and the query ("Cheerios Cereal", "Lay's Regular", "Pringles Crisps Original") is its plain
+# product (see plain_product_first).
+PLAIN_PRODUCT_WORDS = {"cereal", "cookie", "cookies", "cracker", "crackers", "chip", "chips", "crisp",
+                       "crisps", "bar", "bars", "snack", "snacks", "potato", "tortilla", "candy", "original",
+                       "regular", "classic", "plain", "the"}
+PLAIN_PRODUCT_WINDOW = 100  # how far down the ranking a brand's plain product is looked for
+BRAND_LIMIT = 2  # brands and chains not named in a query about a generic food, before the generic foods run out
 
 
 def tokens(text):
@@ -193,6 +201,73 @@ def add_personal(personal, candidates, query_words, prefix_last):
     return out
 
 
+COMPANY_WORDS = {"inc", "llc", "co", "company", "corp", "corporation", "the", "ltd", "foods", "brands"}
+
+
+def same_food_key(row):
+    """Name words in any order, singular, plus the brand without company words: "Chunk Light Tuna in Water" by
+    "Harris Teeter" and "Tuna in Water, Chunk Light" by "Harris-Teeter Inc." share a key."""
+    name = " ".join(sorted(singular(w) for w in tokens(row["display_name"])))
+    brand = "".join(w for w in tokens(row["brand"] or "") if w not in COMPANY_WORDS)
+    return name, brand
+
+
+def same_numbers(a, b):
+    """kcal and macros per 100 g within 5% (or 1 unit) of each other."""
+    return all(abs(a[k] - b[k]) <= max(1.0, 0.05 * max(a[k], b[k])) for k in ("kcal", "protein", "carbs", "fat"))
+
+
+def unnamed_brand(row, query_words):
+    return row["kind"] in BRANDED_KINDS and not row["personal"] and chain_words(row, query_words) is None
+
+
+def limit_brands(ranked, query_words):
+    """Lists at most BRAND_LIMIT products and chain items whose brand isn't typed ahead of the rest; the others
+    follow everything else. Applies unless the best result (past "Your foods") is itself one of them: "white rice"
+    and "olive oil" open with a generic food, so store brands can't crowd it.
+    Naming the brand ("minute rice", "chobani") lifts the limit for that brand, and a query that only products
+    match well ("doritos") ranks as usual."""
+    best = next((r for _, r in ranked if not r["personal"]), None)
+    if best is None or unnamed_brand(best, query_words):
+        return ranked
+    kept, moved = [], []
+    shown = 0
+    for s, r in ranked:
+        if unnamed_brand(r, query_words):
+            if shown == BRAND_LIMIT:
+                moved.append((s, r))
+                continue
+            shown += 1
+        kept.append((s, r))
+    return kept + moved
+
+
+def is_plain_product(row, query_words):
+    """A grocery product named with every query word and otherwise only its brand and PLAIN_PRODUCT_WORDS ("Cheerios
+    Cereal" for "cheerios"). Chain menus have no plain product, and "Chips" by Doritos doesn't say which chips."""
+    if row["kind"] != "branded":
+        return False
+    name_words = tokens(row["display_name"])
+    brand_tokens = set(tokens(row["brand"] or "")) | set(tokens(row["brand_aliases"] or ""))
+    return (all(any(word_match(q, w, False) for w in name_words) for q in query_words)
+            and all(w in PLAIN_PRODUCT_WORDS or w in brand_tokens or any(word_match(q, w, False) for q in query_words)
+                    for w in name_words))
+
+
+def plain_product_first(ranked, query_words):
+    """When the query names a brand ("cheerios", "lays"), its plain product ("Cheerios Cereal", "Lay's Regular")
+    takes the place of the brand's best-scored product or chain item. Only products of a named brand trade places, so a brand
+    never moves above a generic food this way."""
+    named = [i for i, (_, r) in enumerate(ranked[:PLAIN_PRODUCT_WINDOW])
+             if r["kind"] in BRANDED_KINDS and not r["personal"] and chain_words(r, query_words) is not None]
+    plain = next((i for i in named if is_plain_product(ranked[i][1], query_words)), None)
+    if plain is None or plain == named[0]:
+        return ranked
+    ranked = list(ranked)
+    ranked.insert(named[0], ranked.pop(plain))
+    return ranked
+
+
 def query_words(query):
     words = tokens(query)
     return [w for w in words if w not in QUERY_STOP_WORDS] or words
@@ -240,12 +315,21 @@ def search(db, query, limit=25, branded=None, personal=()):
     first = [i for i, _ in mine[:PERSONAL_LIMIT]]
     rest = [i for i in range(len(ranked)) if i not in set(first)]
     ranked = [(ranked[i][0], ranked[i][1] | {"personal": i in first}) for i in first + rest]
-    results, seen = [], set()
+    ranked = limit_brands(ranked, words)
+    ranked = plain_product_first(ranked, words)
+    results, seen, shown = [], set(), {}
     for s, r in ranked:
         key = (r["display_name"].lower(), r["brand"])
         if key in seen:  # USDA has a few exact-duplicate names; show the best-scored one.
             continue
+        # The same product listed twice by the grocery data ("Diced Tomatoes" by "Fresh & Easy" and by "Fresh&Easy",
+        # "Taco Seasoning Mix" by "McCormick & Company, Inc." and "Mccormick & Company, Inc.", same numbers): show
+        # the best-scored one.
+        food_key = same_food_key(r)
+        if any(same_numbers(r, other) for other in shown.get(food_key, ())):
+            continue
         seen.add(key)
+        shown.setdefault(food_key, []).append(r)
         results.append(dict(r) | {"score": round(s, 2)})
         if len(results) == limit:
             break

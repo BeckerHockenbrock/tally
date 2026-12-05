@@ -89,6 +89,38 @@ struct BrandedTests {
         #expect(detail.summary.name == first.name)
     }
 
+    /// A query about a generic food lists at most `brandLimit` products and chain items whose brand isn't typed
+    /// ahead of the generic foods; naming the brand lifts the limit.
+    @Test(.enabled(if: BrandedTests.packBuilt)) func genericQueryListsAtMostTwoBrands() async throws {
+        let db = try Self.database()
+        let oil = await db.search("olive oil")
+        #expect(oil.first?.name == "Olive oil")
+        let lastGeneric = try #require(oil.lastIndex { $0.kind == "generic" })
+        #expect(oil[...lastGeneric].filter { $0.kind != "generic" }.count <= FoodSearch.brandLimit)
+        #expect(oil.count { $0.kind == "branded" } > FoodSearch.brandLimit, "the rest still follow")
+        #expect(await db.search("chobani greek yogurt").first?.brand == "Chobani")
+    }
+
+    /// Naming a brand puts its plain product first ("Cheerios Cereal" before Multi Grain), without lifting a
+    /// brand named like a food ("Pistachio") above the generic food, or a product that doesn't repeat the brand
+    /// ("Chips" by Doritos) above one that does.
+    @Test(.enabled(if: BrandedTests.packBuilt)) func namedBrandShowsItsPlainProductFirst() async throws {
+        let db = try Self.database()
+        #expect(await db.search("cheerios").first?.name == "Cheerios Cereal")
+        #expect(await db.search("lays").first?.name == "Lay's Regular")
+        #expect(await db.search("pistachios").first?.kind == "generic")
+        #expect(await db.search("doritos").first?.name.hasPrefix("Doritos") == true)
+    }
+
+    /// The same product listed twice by the grocery data, under reordered words or a brand spelled two ways
+    /// ("Fresh & Easy", "Fresh&Easy"), with the same numbers, shows once.
+    @Test(.enabled(if: BrandedTests.packBuilt)) func nearDuplicateProductsShowOnce() async throws {
+        let db = try Self.database()
+        let keys = await db.search("olive oil").map { FoodSearch.sameFoodKey($0) }
+        #expect(keys.count { $0 == "oil olive|fresheasy" } == 1)
+        #expect(keys.count { $0 == "oil olive|pompeian" } == 1)
+    }
+
     @Test(.enabled(if: BrandedTests.packBuilt)) func barcodeFindsProductInAnySize() async throws {
         let db = try Self.database()
         // Take a food stored once for several sizes, and look it up by each of its barcodes.
