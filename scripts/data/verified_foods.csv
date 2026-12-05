@@ -1,6 +1,8 @@
 # Foods that get the verified check mark in the app (see PLAN.md, M7). One row per food. They rank first for searches
 # that match their name (build_core_db.py VERIFIED_BOOST), with the name, search words and portions given here.
 # source_id: the Tally food (food.source_id in core.sqlite). It must be the plain, obviously right entry for that food.
+#   "tally:<name>" adds a food USDA has no record of its own for, with the numbers and portions of its reference
+#   (an SR or Foundation record of the same food under another name: jasmine rice is long-grain white rice).
 # name: display name, "Food, state": raw / cooked / dry spelled out. Blank keeps the generated name.
 # reference: a second USDA record its numbers must agree with, per 100 g (kcal within 10% or 10 kcal; protein, carbs
 #   and fat each within 10% or 1 g). Required for FNDDS foods, which USDA calculates from recipes. Leave it blank for
@@ -225,7 +227,7 @@ sr:168667,"Pot roast, cooked",,pot roast,"chuck roast, beef roast",,,"chuck arm,
 foundation:323121,"Hot dog, beef",,hot dog,"frankfurter, wiener, frank",1 hot dog=45,,
 sr:172968,"Hot dog, pork and beef",,pork hot dog,"frankfurter, wiener, frank",1 hot dog=45,,
 sr:171624,"Hot dog, chicken",,chicken hot dog,"frankfurter, wiener",1 hot dog=45,,
-foundation:325658,"Italian sausage, cooked",,italian sausage,pork sausage,,,"mild, pan-fried"
+foundation:325658,"Italian sausage, cooked",,italian sausage,pork sausage,,0.5,"mild, pan-fried"
 sr:173876,"Breakfast sausage, pork",,breakfast sausage,"sausage patty, sausage links",,,fully cooked
 sr:173871,"Turkey sausage, cooked",,turkey sausage,,,,
 foundation:332864,"Chorizo, cooked",,chorizo,,,,"pork, pan-fried"
@@ -473,3 +475,56 @@ fndds:2709176,Grapefruit juice,,grapefruit juice,,1 cup=247,,100% juice
 sr:170440,"Potato, boiled",,boiled potatoes,boiled potato,,,"peeled, no salt"
 sr:170044,"Hash browns, pan-fried",,hash browns,"hash brown, hashbrowns",,,"frozen, pan-fried in canola oil"
 sr:170043,"Hash browns, frozen, uncooked",,frozen hash browns,,,-1,
+tally:rice-jasmine-cooked,"Rice, jasmine, cooked",sr:168878,jasmine rice,thai white rice long grain,1 cup=158,,long-grain white rice (USDA has no jasmine record)
+tally:rice-basmati-cooked,"Rice, basmati, cooked",sr:168878,basmati rice,indian white rice long grain,1 cup=158,,long-grain white rice (USDA has no basmati record)
+tally:rice-jasmine-dry,"Rice, jasmine, dry",sr:168877,dry jasmine rice,uncooked raw jasmine,1/4 cup=46,-1,long-grain white rice
+tally:rice-basmati-dry,"Rice, basmati, dry",sr:168877,dry basmati rice,uncooked raw basmati,1/4 cup=46,-1,long-grain white rice
+foundation:2759003,"Roast beef, deli sliced",,deli roast beef,lunch meat cold cuts luncheon,1 slice=28|2 oz=56.7,,
+foundation:2759004,"Chicken breast, deli sliced",,deli chicken,lunch meat cold cuts luncheon,1 slice=28|2 oz=56.7,,
+foundation:2759002,"Ham, black forest, deli sliced",,black forest ham,deli ham lunch meat cold cuts,1 slice=28|2 oz=56.7,,
+fndds:2706176,Bologna,,bologna,baloney lunch meat cold cuts,1 slice=28,,
+fndds:2706174,Bratwurst,,bratwurst,brat brats,1 link=75,,
+fndds:2705879,Prosciutto,,prosciutto,italian ham,1 slice=9.2|1 oz=28.35,,
+fndds:2706213,Liverwurst,,liverwurst,braunschweiger,1 slice=28,,
+fndds:2706135,"Turkey bacon, cooked",,turkey bacon,,1 slice=8|1 oz=28.35,,
+fndds:2706183,Pastrami,,pastrami,deli lunch meat,1 slice=28|2 oz=56.7,,
+fndds:2706182,Mortadella,,mortadella,,1 slice=15,,
+fndds:2706188,Polish sausage,,polish sausage,polska,1 link=75|2 oz=56.7,-1,
+fndds:2705850,"Corned beef, cooked",sr:170200,corned beef,brisket deli,3 oz=85|1 slice=28,,
+sr:170602,"Corned beef, canned",,canned corned beef,,2 oz=56.7,,
+fndds:2708063,"Doughnut, cake",sr:174990,cake donut,cake doughnut old fashioned,,,
+fndds:2708072,"Doughnut, glazed",sr:172758,glazed donut,glazed doughnut yeast raised,,,
+fndds:2708066,"Doughnut, frosted",sr:174991,frosted donut,iced doughnut chocolate frosted,,,
+fndds:2707910,"Cookie, chocolate chip, homemade",sr:172808,homemade chocolate chip cookie,from scratch,,,
+fndds:2707952,"Cookie, peanut butter",sr:172727,peanut butter cookie,,,,
+fndds:2707854,Angel food cake,sr:172694,angel food cake,,,,
+fndds:2707882,Pound cake,sr:172704,pound cake,,,,
+fndds:2708059,Danish pastry,sr:172753,danish,cinnamon danish,,,
+fndds:2708060,"Danish pastry, fruit",sr:172755,fruit danish,apple cherry,,,
+fndds:2708061,"Danish pastry, cheese",sr:172754,cheese danish,,,,
+fndds:2705860,Beef jerky,sr:167536,beef jerky,jerky,,,
+foundation:324653,"Pickles, dill",,pickles,pickle dill kosher spear,,,
+sr:169095,"Olives, black",,black olives,ripe olives,,,
+foundation:332791,"Olives, green, stuffed",,green olives,manzanilla pimiento,,,
+sr:169279,Sauerkraut,,sauerkraut,,,,
+sr:174272,Tempeh,,tempeh,,,,
+sr:173462,"Egg substitute, liquid",,egg substitute,egg beaters,,,
+sr:170173,"Coconut milk, canned",,canned coconut milk,full fat coconut milk,,,
+sr:174422,"Bison, ground, cooked",,ground bison,buffalo,,,
+sr:172411,"Duck, roasted",,duck,meat only,,,
+sr:175009,"Pancakes, homemade",,homemade pancakes,from scratch pancake,,,
+sr:172667,"Biscuit, plain",,biscuit,buttermilk biscuits,,,
+sr:174998,French toast,,french toast,,,,
+sr:175011,Apple pie,,apple pie,,,,
+sr:172768,"Muffin, blueberry",,blueberry muffin,,,,
+sr:174934,"Chocolate cake, frosted",,chocolate cake,chocolate frosting,,,
+fndds:2710077,Kimchi,,kimchi,,,,
+fndds:2710168,Ghee,,ghee,clarified butter,,,
+fndds:2710752,Red Bull,,red bull,,,,
+fndds:2710763,"Red Bull, sugar free",,sugar free red bull,,,,
+fndds:2710747,Monster Energy,,monster energy,,,,
+fndds:2710758,"Monster Energy, zero sugar",,monster zero,sugar free monster,,,
+fndds:2707810,Cornbread,,cornbread,corn bread,,,
+fndds:2706477,Corned beef hash,,corned beef hash,,,,
+fndds:2706221,Chicken salad,,chicken salad,chicken salad spread,,-1,
+fndds:2710756,Energy drink,,energy drink,energy drinks,,,

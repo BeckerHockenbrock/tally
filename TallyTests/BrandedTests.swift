@@ -121,6 +121,17 @@ struct BrandedTests {
         #expect(keys.count { $0 == "oil olive|pompeian" } == 1)
     }
 
+    /// Sizes of one product are stored once, with the serving most of them print and never a toddler's: plain
+    /// Cheerios opens at a bowl, not "3/4 cup (20g) (age 1-3 years)". A diary entry saved under another size's
+    /// barcode (the product's id before the pack was rebuilt) still opens.
+    @Test(.enabled(if: BrandedTests.packBuilt)) func productSizesShareAnAdultServing() async throws {
+        let db = try Self.database()
+        let cheerios = try #require(await db.search("cheerios").first)
+        #expect(cheerios.defaultPortion.map { !$0.label.contains("age") } == true)
+        let old = try #require(await db.detail(sourceID: "branded:16000275287"))
+        #expect(old.summary.name == "Cheerios Cereal")
+    }
+
     @Test(.enabled(if: BrandedTests.packBuilt)) func barcodeFindsProductInAnySize() async throws {
         let db = try Self.database()
         // Take a food stored once for several sizes, and look it up by each of its barcodes.
