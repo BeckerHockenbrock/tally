@@ -1,108 +1,401 @@
-# Foods that get the verified check mark in the app (see PLAN.md, M7). One row per food.
+# Foods that get the verified check mark in the app (see PLAN.md, M7). One row per food. They rank first for searches
+# that match their name (build_core_db.py VERIFIED_BOOST), with the name, search words and portions given here.
 # source_id: the Tally food (food.source_id in core.sqlite). It must be the plain, obviously right entry for that food.
+# name: display name, "Food, state": raw / cooked / dry spelled out. Blank keeps the generated name.
 # reference: a second USDA record its numbers must agree with, per 100 g (kcal within 10% or 10 kcal; protein, carbs
 #   and fat each within 10% or 1 g). Required for FNDDS foods, which USDA calculates from recipes. Leave it blank for
 #   an FNDDS food built from a single SR food: the build uses that SR food. SR Legacy and Foundation foods are lab
 #   measurements, so a reference is optional for them.
 # query: a search this food is the right answer for. eval_search.py checks that the top result has its numbers.
+# keywords: extra search words (nicknames, other ways to say it). portions: "label=grams|label=grams", listed first.
+# boost: optional ranking nudge among verified foods (e.g. -1 on a raw cut so the cooked one comes first when the search doesn't say).
 # The build fails if a row's food is missing, has a data issue (scripts/datacheck.py) or disagrees with its reference.
-source_id,reference,query,note
-fndds:2707152,foundation:748967,egg,"1 large egg = 50 g"
-fndds:2707154,sr:173424,hard boiled egg,
-fndds:2707156,sr:171287,,"fried without fat"
-fndds:2707170,foundation:747997,egg white,
-fndds:2705956,sr:171477,chicken breast,
-sr:171077,foundation:2646170,chicken breast raw,
-fndds:2706030,sr:172388,chicken thigh,
-fndds:2708403,sr:168878,white rice,"FNDDS 'NS as to fat', but its numbers are plain rice"
-fndds:2708409,sr:169704,brown rice,
-fndds:2708357,sr:169737,pasta,
-fndds:2708381,sr:173905,oatmeal,"made with water"
-fndds:2708489,foundation:2346396,oats,
-fndds:2708400,sr:168917,quinoa,
-fndds:2707684,sr:174899,bagel,
-fndds:2707598,foundation:325871,white bread,
-fndds:2707709,foundation:335240,wheat bread,
-fndds:2707824,sr:175037,tortilla,
-fndds:2707823,sr:175036,corn tortilla,
-fndds:2705385,foundation:746782,whole milk,
-fndds:2705386,foundation:746778,2% milk,
-fndds:2705388,foundation:746776,skim milk,
-fndds:2705409,foundation:1750338,almond milk,
-fndds:2705421,sr:170903,greek yogurt,
-fndds:2705424,foundation:330137,nonfat greek yogurt,
-fndds:2705422,foundation:2259794,,
-fndds:2705747,foundation:328841,cottage cheese,
-fndds:2705709,foundation:328637,cheddar,
-fndds:2705723,foundation:329370,mozzarella,
-foundation:325036,,parmesan,
-fndds:2705760,sr:173418,cream cheese,
-fndds:2705614,sr:171257,sour cream,
-sr:173430,sr:173410,butter,"unsalted; FNDDS butter lists more sugar than carbs"
-fndds:2710186,sr:171413,olive oil,
-fndds:2709223,sr:171705,avocado,
-fndds:2707537,sr:172470,peanut butter,
-fndds:2710204,sr:171009,mayo,
-sr:175168,,salmon,"Atlantic, farmed, cooked"
-sr:175167,,salmon raw,
-sr:173692,,sockeye salmon,
-fndds:2706311,foundation:334194,tuna,"canned in water"
-sr:175180,,shrimp,
-sr:173110,,93/7 ground beef,
-sr:171790,,95/5 ground beef,
-foundation:2514743,,90/10 ground beef,"Foundation 2023 analysis; SR 2018 has 10 g fat"
-sr:174036,foundation:2514744,80/20 ground beef,
-sr:174755,,93/7 ground beef cooked,
-sr:171794,,,"90/10 crumbles, cooked"
-fndds:2705885,foundation:749420,bacon,
-sr:168634,,sirloin steak,
-sr:168240,,pork chop,
-fndds:2706215,sr:172941,deli turkey,
-sr:172475,,tofu,
-fndds:2707363,sr:173735,black beans,
-fndds:2707425,sr:172421,lentils,
-sr:173800,,chickpeas,
-foundation:321358,sr:174289,hummus,
-fndds:2707489,sr:170567,almonds,
-fndds:2707497,sr:170571,cashews,
-fndds:2707531,foundation:2346394,walnuts,
-fndds:2707519,sr:173806,peanuts,"dry roasted"
-fndds:2709224,foundation:790991,banana,
-fndds:2709215,foundation:1105781,apple,
-fndds:2709283,foundation:2263887,strawberries,
-fndds:2709275,sr:171711,blueberries,
-fndds:2709237,foundation:2263890,grapes,
-fndds:2709171,sr:169097,orange,
-fndds:2709186,sr:169098,orange juice,
-fndds:2709270,,watermelon,
-fndds:2709260,,pineapple,
-fndds:2709242,,mango,
-fndds:2709249,,peach,
-fndds:2709254,sr:169118,pear,
-fndds:2709281,,raspberries,
-fndds:2709226,,cantaloupe,
-fndds:2709643,sr:170379,broccoli,
-fndds:2709645,sr:169967,cooked broccoli,
-fndds:2709614,foundation:1750353,spinach,
-fndds:2709615,sr:168463,,"cooked, no added fat"
-fndds:2709660,sr:170393,carrot,
-fndds:2709383,sr:170093,potato,
-sr:168483,,sweet potato,"baked in skin; FNDDS's baked sweet potato has 13% fewer carbs than USDA's lab value"
-fndds:2709852,sr:169141,green beans,
-fndds:2709719,sr:170457,tomato,
-fndds:2709784,,cucumber,
-fndds:2709795,sr:170000,onion,
-fndds:2709793,sr:169251,mushrooms,
-fndds:2709800,,bell pepper,
-fndds:2709801,,red bell pepper,
-fndds:2709777,,cauliflower,
-fndds:2709599,foundation:323505,kale,
-fndds:2709778,foundation:2346405,celery,
-fndds:2709767,,asparagus,
-fndds:2710281,sr:169640,honey,
-fndds:2710258,foundation:746784,sugar,
-fndds:2709733,sr:168556,ketchup,
-fndds:2710616,sr:168746,beer,
-fndds:2710688,sr:173190,wine,
-fndds:2710541,sr:174852,soda,
-fndds:2710375,sr:171890,coffee,
+source_id,name,reference,query,keywords,portions,boost,note
+fndds:2707152,"Egg, whole",foundation:748967,egg,eggs raw boiled,1 large egg=50|1 medium egg=44|1 extra large egg=56|1 jumbo egg=63,,1 large egg = 50 g
+fndds:2707154,"Egg, hard-boiled",sr:173424,hard boiled egg,eggs boiled,1 large egg=50,,
+fndds:2707156,"Egg, fried without fat",sr:171287,,eggs,1 large egg=46,,fried without fat
+fndds:2707170,Egg white,foundation:747997,egg white,egg whites liquid,1 large egg white=33,,
+fndds:2705956,"Chicken breast, cooked",sr:171477,chicken breast,grilled roasted baked skinless boneless,,,
+sr:171077,"Chicken breast, raw",foundation:2646170,chicken breast raw,skinless boneless,,,
+fndds:2706030,"Chicken thigh, cooked",sr:172388,chicken thigh,grilled roasted baked skinless boneless,,,
+fndds:2708403,"Rice, white, cooked",sr:168878,white rice,long grain,,,"FNDDS 'NS as to fat', but its numbers are plain rice"
+fndds:2708409,"Rice, brown, cooked",sr:169704,brown rice,,,,
+fndds:2708357,"Pasta, cooked",sr:169737,pasta,spaghetti penne noodles,,,
+fndds:2708381,"Oatmeal, made with water",sr:173905,oatmeal,porridge,"1 cup, cooked=240|1/2 cup dry oats, cooked=240",,made with water
+fndds:2708489,"Oats, dry",foundation:2346396,oats,rolled old fashioned quick,1/2 cup=40,,
+fndds:2708400,"Quinoa, cooked",sr:168917,quinoa,,,,
+fndds:2707684,"Bagel, plain",sr:174899,bagel,,,,
+fndds:2707598,"Bread, white",foundation:325871,white bread,,,,
+fndds:2707709,"Bread, whole wheat",foundation:335240,wheat bread,wheat,,,
+fndds:2707824,"Tortilla, flour",sr:175037,flour tortilla,,,,
+fndds:2707823,"Tortilla, corn",sr:175036,corn tortilla,,,,
+fndds:2705385,"Milk, whole",foundation:746782,whole milk,,,,
+fndds:2705386,"Milk, 2%",foundation:746778,2% milk,reduced fat,,,
+fndds:2705388,"Milk, skim",foundation:746776,skim milk,nonfat fat free,,,
+fndds:2705409,"Almond milk, unsweetened",foundation:1750338,almond milk,,,,
+fndds:2705421,"Greek yogurt, plain",sr:170903,greek yogurt,,,,
+fndds:2705424,"Greek yogurt, plain, nonfat",foundation:330137,nonfat greek yogurt,fat free,,,
+fndds:2705422,"Greek yogurt, plain, whole milk",foundation:2259794,,full fat,,,
+fndds:2705747,"Cottage cheese, 2%",foundation:328841,cottage cheese,low fat,1/2 cup=105,,
+fndds:2705709,Cheddar cheese,foundation:328637,cheddar,,,,
+fndds:2705723,"Mozzarella cheese, part skim",foundation:329370,mozzarella,,,,
+foundation:325036,"Parmesan cheese, grated",,parmesan,,1 tablespoon=7.6|1/4 cup=30,,
+fndds:2705760,Cream cheese,sr:173418,cream cheese,,,,
+fndds:2705614,Sour cream,sr:171257,sour cream,,,,
+sr:173430,Butter,sr:173410,butter,salted unsalted,,,unsalted; FNDDS butter lists more sugar than carbs
+fndds:2710186,Olive oil,sr:171413,olive oil,extra virgin,,,
+fndds:2709223,Avocado,sr:171705,avocado,,,,
+fndds:2707537,"Peanut butter, smooth",sr:172470,peanut butter,creamy,2 tablespoons=32,,
+fndds:2710204,Mayonnaise,sr:171009,mayo,,,,
+sr:175168,"Salmon, Atlantic, farmed, cooked",,salmon,baked grilled,,,"Atlantic, farmed, cooked"
+sr:175167,"Salmon, Atlantic, farmed, raw",,salmon raw,,4 oz=113,-1,
+sr:173692,"Sockeye salmon, cooked",,sockeye salmon,wild,,,
+fndds:2706311,"Tuna, canned in water, drained",foundation:334194,tuna,light,,,canned in water
+sr:175180,"Shrimp, cooked",,shrimp,boiled steamed,1 large shrimp=6|1 jumbo shrimp=13,,
+sr:173110,"Ground beef, 93/7, raw",,93/7 ground beef,lean hamburger mince,,,
+sr:171790,"Ground beef, 95/5, raw",,95/5 ground beef,lean hamburger mince,,,
+foundation:2514743,"Ground beef, 90/10, raw",,90/10 ground beef,lean hamburger mince,4 oz=113,,Foundation 2023 analysis; SR 2018 has 10 g fat
+sr:174036,"Ground beef, 80/20, raw",foundation:2514744,80/20 ground beef,hamburger mince,,,
+sr:174755,"Ground beef, 93/7, cooked",,93/7 ground beef cooked,lean hamburger mince crumbles browned,,,
+sr:171794,"Ground beef, 90/10, cooked",,,lean hamburger mince crumbles browned,,,"90/10 crumbles, cooked"
+fndds:2705885,"Bacon, cooked",foundation:749420,bacon,,,,
+sr:168634,"Sirloin steak, lean, cooked",,sirloin steak,top sirloin beef grilled,,,
+sr:168240,"Pork chop, lean, cooked",,pork chop,loin,,,
+fndds:2706215,"Turkey breast, deli sliced",sr:172941,deli turkey,deli lunch meat cold cuts,,,
+sr:172475,"Tofu, firm",,tofu,,,,
+fndds:2707363,"Black beans, cooked",sr:173735,black beans,canned,1/2 cup=90,,
+fndds:2707425,"Lentils, cooked",sr:172421,lentils,,1/2 cup=90,,
+sr:173800,"Chickpeas, canned, drained",,chickpeas,garbanzo,1/2 cup=82,,
+foundation:321358,Hummus,sr:174289,hummus,,,,
+fndds:2707489,Almonds,sr:170567,almonds,,1 oz=28.35,,
+fndds:2707497,Cashews,sr:170571,cashews,,,,
+fndds:2707531,Walnuts,foundation:2346394,walnuts,,1 oz=28.35,,
+fndds:2707519,"Peanuts, dry roasted",sr:173806,peanuts,,1 oz=28.35,,dry roasted
+fndds:2709224,,foundation:790991,banana,,,,
+fndds:2709215,,foundation:1105781,apple,,,,
+fndds:2709283,,foundation:2263887,strawberries,,,,
+fndds:2709275,,sr:171711,blueberries,,,,
+fndds:2709237,,foundation:2263890,grapes,,,,
+fndds:2709171,,sr:169097,orange,,,,
+fndds:2709186,,sr:169098,orange juice,,,,
+fndds:2709270,,,watermelon,,,,
+fndds:2709260,,,pineapple,,,,
+fndds:2709242,,,mango,,,,
+fndds:2709249,,,peach,,,,
+fndds:2709254,,sr:169118,pear,,,,
+fndds:2709281,,,raspberries,,,,
+fndds:2709226,,,cantaloupe,,,,
+fndds:2709643,,sr:170379,broccoli,,,,
+fndds:2709645,"Broccoli, cooked",sr:169967,cooked broccoli,steamed boiled,,,
+fndds:2709614,,foundation:1750353,spinach,,,,
+fndds:2709615,"Spinach, cooked",sr:168463,,,,,"cooked, no added fat"
+fndds:2709660,,sr:170393,carrot,,,,
+fndds:2709383,"Potato, baked",sr:170093,potato,russet,,,
+sr:168483,"Sweet potato, baked",,sweet potato,yam,,,baked in skin; FNDDS's baked sweet potato has 13% fewer carbs than USDA's lab value
+fndds:2709852,"Green beans, cooked",sr:169141,green beans,,,,
+fndds:2709719,"Tomato, raw",sr:170457,tomato,,,,
+fndds:2709784,,,cucumber,,,,
+fndds:2709795,"Onion, raw",sr:170000,onion,,,,
+fndds:2709793,,sr:169251,mushrooms,,,,
+fndds:2709800,"Bell pepper, green, raw",,bell pepper,,,,
+fndds:2709801,"Bell pepper, red, raw",,red bell pepper,,,,
+fndds:2709777,,,cauliflower,,,,
+fndds:2709599,,foundation:323505,kale,,,,
+fndds:2709778,,foundation:2346405,celery,,,,
+fndds:2709767,,,asparagus,,,,
+fndds:2710281,,sr:169640,honey,,,,
+fndds:2710258,"Sugar, white",foundation:746784,sugar,granulated,,,
+fndds:2709733,,sr:168556,ketchup,,,,
+fndds:2710616,"Beer, regular",sr:168746,beer,,,,
+fndds:2710688,"Wine, red",sr:173190,wine,,,,
+fndds:2710541,,sr:174852,soda,,,,
+fndds:2710375,,sr:171890,coffee,,,,
+fndds:2709221,"Apricot, raw",,,,,,
+fndds:2709273,"Blackberries, raw",,blackberries,,,,
+fndds:2709231,"Cherries, raw",,cherries,,,,
+fndds:2709164,"Clementine, raw",,clementine,cutie mandarin,,,
+fndds:2709279,"Cranberries, raw",,,,,,
+fndds:2709165,"Grapefruit, raw",,grapefruit,,,,
+fndds:2709238,"Guava, raw",,,,,,
+fndds:2709241,"Honeydew melon, raw",,honeydew,,,,
+fndds:2709239,"Kiwi, raw",,kiwi,kiwifruit,,,
+fndds:2709168,"Lemon, raw",,,,,,
+fndds:2709170,"Lime, raw",,,,,,
+fndds:2709246,"Papaya, raw",,,,,,
+fndds:2709248,"Passion fruit, raw",,,,,,
+fndds:2709255,"Asian pear, raw",,,,,,
+fndds:2709259,"Persimmon, raw",,,,,,
+fndds:2709560,"Plantain, raw",,,,,,
+fndds:2709265,"Plum, raw",,plum,,,,
+fndds:2709267,"Pomegranate, raw",,,,,,
+fndds:2709175,"Tangerine, raw",,tangerine,mandarin,,,
+fndds:2709235,"Fig, raw",,,,,,
+foundation:327357,"Nectarine, raw",,nectarine,,,,
+fndds:2709212,Raisins,,raisins,,,,
+fndds:2709202,"Cranberries, dried",,dried cranberries,craisins,,,
+fndds:2709196,"Apple, dried",,,,,,
+fndds:2709197,"Apricots, dried",,,,,,
+fndds:2709205,"Mango, dried",,dried mango,,,,
+fndds:2709199,"Cherries, dried",,,,,,
+fndds:2707500,"Coconut, fresh",,,,,,
+fndds:2707572,"Coconut water, unsweetened",,coconut water,,,,
+fndds:2710182,Coconut oil,,coconut oil,,,,
+fndds:2709768,"Bean sprouts, raw",,,,,,
+fndds:2709770,"Beets, raw",,,,,,
+fndds:2709772,"Brussels sprouts, raw",,,,,,
+fndds:2709773,"Cabbage, green, raw",,cabbage,,,,
+fndds:2709775,"Cabbage, red, raw",,,,,,
+fndds:2709574,"Swiss chard, raw",,swiss chard raw,chard,,,
+fndds:2709782,"Cilantro, raw",,cilantro,coriander,,,
+fndds:2709783,"Corn, raw",,raw corn,sweet corn on the cob,,,
+fndds:2709785,"Eggplant, raw",,,,,,
+fndds:2709769,"Green beans, raw",,,,,,
+fndds:2709797,"Peas, green, raw",,,,,,
+fndds:2709787,"Jicama, raw",,,,,,
+fndds:2709791,"Arugula, raw",,arugula,rocket,,,
+fndds:2709794,"Green onions, raw",,green onion,scallions spring onions,,,
+fndds:2709796,"Parsley, raw",,,,,,
+fndds:2709806,"Snow peas, raw",,snow peas,sugar snap,,,
+fndds:2709807,"Yellow squash, raw",,yellow squash,summer squash,,,
+fndds:2709808,"Zucchini, raw",,zucchini,courgette summer squash,,,
+fndds:2709693,"Winter squash, raw",,winter squash raw,butternut acorn,,,
+fndds:2709809,"Turnip, raw",,,,,,
+fndds:2709780,"Basil, raw",,,,,,
+fndds:2709577,"Collards, cooked",sr:170407,,,,,
+fndds:2709600,"Kale, cooked",sr:169238,,,,,
+fndds:2709607,"Mustard greens, cooked",sr:169257,,,,,
+fndds:2709634,"Turnip greens, cooked",sr:170466,,,,,
+fndds:2709881,"Brussels sprouts, cooked",sr:169973,brussels sprouts,roasted steamed,,,
+fndds:2709959,"Peas, green, cooked",sr:170017,peas,,,,
+fndds:2709646,"Broccoli, frozen, cooked",sr:169969,,,,,
+fndds:2709616,"Spinach, frozen, cooked",sr:169288,,,,,
+fndds:2709665,"Carrots, frozen, cooked",sr:169984,,,,,
+fndds:2709685,"Peas and carrots, frozen, cooked",sr:170018,,,,,
+fndds:2709835,"Asparagus, cooked",sr:169209,cooked asparagus,roasted steamed,,,
+fndds:2709898,"Cauliflower, frozen, cooked",sr:170397,,,,,
+fndds:2709945,"Okra, cooked",sr:169263,,,,,
+fndds:2709960,"Peas, green, frozen, cooked",sr:170017,,,,,
+fndds:2709912,"Corn, canned, drained",,,,,,
+sr:170394,"Carrots, cooked",,cooked carrots,steamed boiled,,,
+sr:170397,"Cauliflower, cooked",,cooked cauliflower,steamed boiled,,,
+sr:169999,"Corn, cooked",,cooked corn,sweet corn on the cob,,,
+sr:169252,"Mushrooms, cooked",,cooked mushrooms,,,,
+sr:169292,"Zucchini, cooked",,cooked zucchini,courgette summer squash,,,
+sr:169976,"Cabbage, cooked",,,,,,
+sr:170001,"Onions, cooked",,cooked onions,,,,
+sr:169229,"Eggplant, cooked",,,,,,
+sr:169296,"Butternut squash, baked",,butternut squash,winter squash roasted,,,
+sr:173630,"Chicken wing, roasted",,chicken wing,"wings, chicken wings","1 wing (meat and skin, no bone)=34",,meat and skin
+sr:172390,"Chicken wing, raw",,raw chicken wing,wings,,-1,
+sr:173612,"Chicken drumstick, roasted",,chicken drumstick,"drumsticks, chicken legs","1 drumstick (meat and skin, no bone)=52",,meat and skin
+sr:172376,"Chicken drumstick, skinless, roasted",,skinless chicken drumstick,drumsticks,"1 drumstick (meat only, no bone)=44",,
+sr:172373,"Chicken drumstick, raw",,raw chicken drumstick,drumsticks,,-1,meat and skin
+sr:171116,"Ground chicken, raw",,ground chicken,minced chicken,,,
+sr:171117,"Ground chicken, cooked",,cooked ground chicken,minced chicken,,,
+sr:172850,"Ground turkey, 93/7, raw",,ground turkey,"minced turkey, 93% lean",,,
+sr:172851,"Ground turkey, 93/7, cooked",,cooked ground turkey,"minced turkey, 93% lean",,,pan-browned crumbles
+sr:174493,"Ground turkey, 85/15, raw",,ground turkey 85/15,"minced turkey, 85% lean",,,
+sr:174494,"Ground turkey, 85/15, cooked",,cooked ground turkey 85/15,"minced turkey, 85% lean",,,pan-browned crumbles
+sr:172847,"Ground turkey, 99/1, raw",,ground turkey 99,"fat free ground turkey, extra lean",,-0.5,
+sr:174516,"Turkey breast, roasted",,roasted turkey breast,"turkey, white meat",,,meat only
+sr:174515,"Turkey breast, raw",,raw turkey breast,,,,meat only
+sr:168250,"Pork tenderloin, cooked",,pork tenderloin,pork fillet,,,"roasted, lean only"
+sr:168249,"Pork tenderloin, raw",,raw pork tenderloin,pork fillet,,-1,lean only
+sr:167841,"Pork loin chop, boneless, cooked",,boneless pork chop,pork chops,,,"top loin, broiled, lean and fat"
+sr:167842,"Pork loin roast, cooked",,pork loin,pork roast,,,"top loin, roasted, lean and fat"
+sr:167852,"Pork shoulder, roasted",,pork shoulder,"pork butt, boston butt, pulled pork",,,"blade roast, lean only"
+sr:167903,"Ground pork, cooked",,cooked ground pork,minced pork,,,
+sr:167902,"Ground pork, raw",,ground pork,minced pork,,,
+sr:173864,"Ham, sliced",,ham,"deli ham, lunch meat",,,"regular, about 11% fat"
+foundation:332397,"Ham, sliced, extra lean",,extra lean ham,"deli ham, 96% fat free, lunch meat",,,
+sr:174370,"Ground lamb, raw",,ground lamb,minced lamb,,,
+sr:172544,"Ground lamb, cooked",,cooked ground lamb,minced lamb,,,broiled
+sr:174373,"Lamb leg, roasted",,leg of lamb,lamb,,,"lean and fat, 1/8"" trim"
+sr:172156,"Ribeye steak, raw",,raw ribeye,"rib eye, steak",,-1,"boneless, lean and fat"
+sr:173392,"Ribeye steak, cooked",,ribeye,"rib eye, steak",,,"boneless, grilled, lean and fat"
+sr:169563,"Flank steak, raw",,raw flank steak,steak,,-1,lean and fat
+sr:168733,"Flank steak, cooked",,flank steak,steak,,,"broiled, lean and fat"
+sr:169542,"Filet mignon, raw",,raw filet mignon,"beef tenderloin, steak",,-1,lean and fat
+sr:169543,"Filet mignon, cooked",,filet mignon,"beef tenderloin, steak, fillet",,,"broiled, lean and fat"
+sr:171775,"New York strip steak, raw",,raw new york strip,"strip steak, top loin, steak",,-1,lean and fat
+sr:174714,"New York strip steak, cooked",,new york strip,"strip steak, ny strip, top loin, steak",,,"grilled, lean and fat"
+sr:168664,"Brisket, raw",,raw brisket,beef brisket,,-1,lean and fat
+sr:168665,"Brisket, cooked",,brisket,beef brisket,,,"braised, lean and fat"
+sr:168667,"Pot roast, cooked",,pot roast,"chuck roast, beef roast",,,"chuck arm, braised, lean and fat"
+foundation:323121,"Hot dog, beef",,hot dog,"frankfurter, wiener, frank",1 hot dog=45,,
+sr:172968,"Hot dog, pork and beef",,pork hot dog,"frankfurter, wiener, frank",1 hot dog=45,,
+sr:171624,"Hot dog, chicken",,chicken hot dog,"frankfurter, wiener",1 hot dog=45,,
+foundation:325658,"Italian sausage, cooked",,italian sausage,pork sausage,,,"mild, pan-fried"
+sr:173876,"Breakfast sausage, pork",,breakfast sausage,"sausage patty, sausage links",,,fully cooked
+sr:173871,"Turkey sausage, cooked",,turkey sausage,,,,
+foundation:332864,"Chorizo, cooked",,chorizo,,,,"pork, pan-fried"
+sr:174584,"Smoked sausage, pork",,smoked sausage,kielbasa,,,
+foundation:2759006,Pepperoni,,pepperoni,,,,sliced
+foundation:2759005,"Salami, hard",,salami,,,,sliced
+sr:171956,"Cod, cooked",,cod,"codfish, atlantic cod",,,baked or broiled (dry heat)
+sr:171955,"Cod, raw",,raw cod,codfish,,-1,
+sr:175177,"Tilapia, cooked",,tilapia,,,,baked or broiled
+sr:175176,"Tilapia, raw",,raw tilapia,,,-1,
+sr:174201,"Halibut, cooked",,halibut,,,,baked or broiled
+sr:174200,"Halibut, raw",,raw halibut,,,-1,
+sr:173718,"Trout, rainbow, cooked",,trout,rainbow trout,,,"farmed, baked or broiled"
+sr:173717,"Trout, rainbow, raw",,raw trout,rainbow trout,,-1,farmed
+sr:174198,"Haddock, cooked",,haddock,,,,baked or broiled
+sr:174197,"Flounder, cooked",,flounder,"sole, flatfish",,,baked or broiled
+sr:173681,"Pollock, cooked",,pollock,alaska pollock,,,baked or broiled
+sr:175166,"Catfish, cooked",,catfish,,,,"farmed, baked or broiled"
+sr:171992,"Mahi mahi, cooked",,mahi mahi,"mahimahi, dorado",,,baked or broiled
+sr:173704,"Swordfish, cooked",,swordfish,,,,baked or broiled
+sr:173694,"Sea bass, cooked",,sea bass,,,,baked or broiled
+sr:173699,"Snapper, cooked",,snapper,red snapper,,,baked or broiled
+sr:175120,"Mackerel, Atlantic, cooked",,mackerel,,,,baked or broiled
+sr:172006,"Tuna steak, yellowfin, cooked",,tuna steak,"ahi tuna, yellowfin",,,baked or broiled
+sr:175156,"Tuna, skipjack, raw",,raw tuna,"sashimi, poke",,,
+sr:175158,"Tuna, white albacore, canned in water, drained",,albacore tuna,"canned tuna, chunk white",,,
+sr:173708,"Tuna, canned in oil, drained",,tuna in oil,"canned tuna, light tuna",,,
+fndds:2706293,"Sardines, canned in oil, drained",sr:175139,sardines,,,,with bone
+sr:175175,"Salmon, pink, canned, drained",,canned salmon,,,-1,
+sr:167742,"Scallops, cooked",,scallops,"sea scallops, bay scallops",,,steamed
+sr:174220,"Scallops, raw",,raw scallops,,,-1,
+sr:174202,"King crab, cooked",,king crab,"crab legs, alaska king crab",,,steamed
+sr:172008,"Snow crab, cooked",,snow crab,"crab legs, queen crab",,,steamed
+fndds:2706345,"Crab meat, canned",,crab meat,lump crab,,,
+sr:174209,"Lobster, cooked",,lobster,lobster tail,,,steamed
+sr:171975,"Clams, cooked",,clams,,,,steamed
+sr:174217,"Mussels, cooked",,mussels,,,,steamed
+fndds:2706351,"Oysters, raw",,oysters,,,,eastern
+sr:174223,"Squid, raw",,squid,calamari,,,
+sr:174249,"Octopus, cooked",,octopus,,,,steamed
+fndds:2705387,"Milk, 1%",,1% milk,low fat milk,,,
+fndds:2705470,"Chocolate milk, 1%",,chocolate milk,low fat chocolate milk,,-3,
+fndds:2705468,"Chocolate milk, 2%",,2% chocolate milk,,,-3,
+fndds:2705597,Heavy cream,,heavy cream,"heavy whipping cream, whipping cream",1 tbsp=15,,
+fndds:2705594,Half and half,,half and half,"half & half, creamer",1 tbsp=15,,
+foundation:2259793,"Yogurt, plain, whole milk",,plain yogurt,regular yogurt,,,
+sr:170886,"Yogurt, plain, low fat",,low fat plain yogurt,,,-1,
+foundation:2647437,"Yogurt, plain, nonfat",,nonfat plain yogurt,fat free yogurt,,-1,
+sr:170888,"Yogurt, vanilla, low fat",,vanilla yogurt,,,,
+foundation:329370,String cheese,,string cheese,"cheese stick, mozzarella stick",1 stick=28,,"mozzarella, low moisture, part skim"
+fndds:2705735,Swiss cheese,,swiss cheese,swiss,,,
+foundation:2259796,Feta cheese,,feta,"feta cheese, crumbled",,,whole milk
+foundation:323444,"Ricotta cheese, whole milk",,ricotta,,,,
+sr:171248,"Ricotta cheese, part skim",,part skim ricotta,,,,
+foundation:2647440,Provolone,,provolone,,,,sliced
+sr:170853,American cheese,,american cheese,"cheese slice, singles, kraft singles",1 slice=21,,pasteurized process
+foundation:2647438,Monterey Jack cheese,,monterey jack,"pepper jack, jack cheese",,,
+fndds:2705712,Colby cheese,,colby,colby jack,,,
+sr:173435,"Goat cheese, soft",,goat cheese,chevre,,,
+fndds:2705717,Gouda cheese,,gouda,edam,,,
+fndds:2705708,Brie cheese,,brie,,,,
+fndds:2705705,Blue cheese,,blue cheese,"roquefort, gorgonzola",,,
+fndds:2705630,"Ice cream, vanilla",,vanilla ice cream,,,,
+fndds:2705632,"Ice cream, chocolate",,chocolate ice cream,,,,
+fndds:2705451,Frozen yogurt,,frozen yogurt,froyo,,,
+fndds:2705405,"Soy milk, unsweetened",,soy milk,,,,
+foundation:2257046,"Oat milk, unsweetened",,oat milk,,,,"plain, refrigerated"
+fndds:2705615,"Sour cream, light",,light sour cream,reduced fat sour cream,,,
+foundation:2346384,"Cottage cheese, 4%",,4% cottage cheese,"full fat cottage cheese, creamed",,,
+sr:170860,"Whipped cream, aerosol",,whipped cream,"reddi wip, spray whipped cream",,,pressurized
+sr:168877,"Rice, white, dry",,dry white rice,"uncooked rice, raw rice, long grain",,-1,"long grain, enriched"
+sr:169703,"Rice, brown, dry",,dry brown rice,"uncooked brown rice, long grain",,-1,long grain
+sr:169736,"Pasta, dry",,dry pasta,"uncooked pasta, spaghetti, penne, macaroni",,-1,enriched
+sr:168910,"Pasta, whole wheat, cooked",,whole wheat pasta,whole grain pasta,,,
+sr:169738,"Pasta, whole wheat, dry",,dry whole wheat pasta,uncooked,,-1,
+sr:168874,"Quinoa, dry",,dry quinoa,uncooked quinoa,,-1,
+sr:169700,"Couscous, cooked",,couscous,,,,
+sr:169699,"Couscous, dry",,dry couscous,uncooked,,-1,
+sr:170285,"Barley, pearled, cooked",,barley,,,,
+sr:170284,"Barley, pearled, dry",,dry barley,uncooked,,-1,
+sr:170287,"Bulgur, cooked",,bulgur,bulgur wheat,,,
+sr:170688,"Bulgur, dry",,dry bulgur,uncooked,,-1,
+foundation:2710828,"Farro, pearled, dry",,farro,,,,
+sr:168897,"Wild rice, cooked",,wild rice,,,,
+foundation:789890,"Flour, all-purpose",,flour,"white flour, wheat flour, ap flour",1 cup=125,,
+foundation:790085,"Flour, whole wheat",,whole wheat flour,wholemeal flour,1 cup=120,-1,
+foundation:790146,"Flour, bread",,bread flour,,1 cup=127,-1,
+foundation:2261420,"Flour, almond",,almond flour,almond meal,1 cup=112,-1,
+foundation:2515382,"Flour, coconut",,coconut flour,,,-1,
+fndds:2707610,"Bread, French or sourdough",,sourdough,"french bread, baguette, vienna bread",,,
+fndds:2707755,"Bread, rye",,rye bread,,,,
+fndds:2707760,"Bread, pumpernickel",,pumpernickel,,,,
+fndds:2707777,"Bread, multigrain",,multigrain bread,"seven grain, 12 grain",,,
+fndds:2707614,"Bread, Italian",,italian bread,ciabatta,,,
+fndds:2707616,"Pita, white",,pita,pita bread,,,
+fndds:2707730,"Pita, whole wheat",,whole wheat pita,pita bread,,,
+fndds:2707613,Naan,,naan,"naan bread, nan",,,
+sr:175063,English muffin,,english muffin,english muffins,1 muffin=57,,plain
+fndds:2707657,Hamburger bun,,hamburger bun,burger bun,1 bun=44,,
+fndds:2707656,Hot dog bun,,hot dog bun,,1 bun=44,,
+fndds:2707654,Dinner roll,,dinner roll,"soft roll, white roll",,,
+fndds:2707678,Croissant,,croissant,,,,
+fndds:2707825,"Tortilla, whole wheat",,whole wheat tortilla,wheat tortilla,,,
+sr:171655,"Grits, cooked",,grits,corn grits,,,"white, made with water"
+sr:171659,"Cream of wheat, cooked",,cream of wheat,farina,,,made with water
+fndds:2708313,"Waffle, frozen",,waffle,"eggo, frozen waffle",,,plain
+fndds:2708167,"Crackers, saltine",,saltine crackers,"saltines, soda crackers",,,
+fndds:2708162,Rice cake,,rice cake,rice cakes,,,
+sr:167959,"Popcorn, air-popped",,air popped popcorn,popcorn,,,
+sr:167549,"Popcorn, microwave",,microwave popcorn,,,,regular flavor
+sr:170650,"Pretzels, hard",,pretzels,pretzel,,,salted
+sr:173740,"Kidney beans, cooked",,kidney beans,red kidney beans,,,boiled from dry
+sr:174285,"Kidney beans, canned, drained",,canned kidney beans,,,,-1
+sr:175200,"Pinto beans, cooked",,pinto beans,,,,boiled from dry
+sr:174286,"Pinto beans, canned, drained",,canned pinto beans,,,-1,
+sr:173746,"Navy beans, cooked",,navy beans,haricot beans,,,boiled from dry
+sr:175203,"White beans, cooked",,white beans,"cannellini, great northern beans",,,boiled from dry
+fndds:2707396,Refried beans,,refried beans,frijoles refritos,,,
+sr:168411,"Edamame, cooked",,edamame,soybeans in pod,,,"frozen, prepared"
+sr:172429,"Split peas, cooked",,split peas,,,,boiled
+sr:173757,"Chickpeas, cooked",,cooked chickpeas,garbanzo beans,,-1,boiled from dry
+sr:169426,"Pistachios, dry roasted",,pistachios,pistachio nuts,,,salted
+foundation:2346395,Pecans,,pecans,pecan halves,,,raw
+sr:170178,Macadamia nuts,,macadamia nuts,macadamias,,,raw
+fndds:2707502,Hazelnuts,,hazelnuts,filberts,,,
+fndds:2707492,Brazil nuts,,brazil nuts,,,,
+fndds:2707526,Pine nuts,,pine nuts,pignoli,,,
+sr:168603,Almond butter,,almond butter,,1 tbsp=16,,
+sr:168604,Tahini,,tahini,"sesame paste, sesame butter",1 tbsp=15,,
+foundation:2710819,Chia seeds,,chia seeds,chia,1 tbsp=12,,
+foundation:2262075,"Flaxseed, ground",,flaxseed,"flax seeds, linseed, ground flax, flaxseed meal",1 tbsp=7,,
+sr:170562,"Sunflower seeds, shelled",,sunflower seeds,sunflower kernels,,,
+sr:170556,"Pumpkin seeds, shelled",,pumpkin seeds,pepitas,,,
+fndds:2707586,Sesame seeds,,sesame seeds,,1 tbsp=9,,
+fndds:2710188,Canola oil,,canola oil,,1 tbsp=14,,
+fndds:2710180,Vegetable oil,sr:172370,vegetable oil,"soybean oil, cooking oil",1 tbsp=14,,
+sr:173573,Avocado oil,,avocado oil,,1 tbsp=14,,
+fndds:2710190,Sesame oil,,sesame oil,,1 tbsp=14,,
+fndds:2710187,Peanut oil,,peanut oil,,1 tbsp=14,,
+sr:169661,Maple syrup,,maple syrup,pure maple syrup,1 tbsp=20,,
+fndds:2710273,Pancake syrup,,pancake syrup,"table syrup, aunt jemima, mrs butterworth",1 tbsp=20,,
+fndds:2710260,"Sugar, brown",,brown sugar,,1 tsp packed=4.6,,
+fndds:2710301,Jam,,jam,"preserves, strawberry jam",1 tbsp=20,,
+fndds:2710300,Jelly,,jelly,grape jelly,1 tbsp=21,,
+fndds:2710085,"Mustard, yellow",,mustard,yellow mustard,1 tsp=5,,
+fndds:2707442,Soy sauce,,soy sauce,shoyu,1 tbsp=16,,
+fndds:2709750,BBQ sauce,,bbq sauce,"barbecue sauce, barbeque sauce",1 tbsp=17,,
+fndds:2709738,"Salsa, red",,salsa,"pico, salsa roja",,,
+fndds:2710212,Ranch dressing,,ranch,ranch dressing,1 tbsp=15,,
+fndds:2710203,Italian dressing,,italian dressing,vinaigrette,1 tbsp=15,,
+sr:172241,Balsamic vinegar,,balsamic vinegar,balsamic,1 tbsp=16,,
+fndds:2707445,Teriyaki sauce,,teriyaki sauce,,1 tbsp=18,,
+fndds:2709422,"Chips, potato, plain",,potato chips,"potato chips, crisps",1 oz=28,,salted
+fndds:2708202,"Tortilla chips, plain",,tortilla chips,corn chips,1 oz=28,,salted
+sr:170271,"Dark chocolate, 45-59% cacao",,dark chocolate,,1 oz=28,,
+sr:170272,"Dark chocolate, 60-69% cacao",,dark chocolate 60%,,1 oz=28,-0.5,
+sr:170273,"Dark chocolate, 70-85% cacao",,dark chocolate 70%,,1 oz=28,-0.5,
+fndds:2710488,"Tea, black, brewed",,tea,"hot tea, black tea",,,unsweetened
+fndds:2710490,"Tea, green, brewed",,green tea,,,,unsweetened
+fndds:2710517,"Iced tea, unsweetened",,unsweetened iced tea,,,,brewed
+fndds:2710542,"Soda, diet cola",,diet coke,"diet soda, diet pepsi, coke zero, pepsi zero",1 can (12 fl oz)=355,,
+fndds:2710555,Ginger ale,,ginger ale,,1 can (12 fl oz)=366,,
+fndds:2710557,Root beer,,root beer,,1 can (12 fl oz)=370,,
+fndds:2710617,"Beer, light",,light beer,"bud light, coors light, miller lite",1 can (12 fl oz)=354,,
+fndds:2710689,"Wine, white",,white wine,"chardonnay, pinot grigio, sauvignon blanc",1 glass (5 fl oz)=147,,
+fndds:2710690,"Wine, rosé",,rose wine,rosé,1 glass (5 fl oz)=147,,
+fndds:2710704,Vodka,,vodka,80 proof,1 shot (1.5 fl oz)=42,,
+fndds:2710700,Whiskey,,whiskey,"bourbon, scotch, whisky, 80 proof",1 shot (1.5 fl oz)=42,,
+fndds:2710703,Rum,,rum,80 proof,1 shot (1.5 fl oz)=42,,
+fndds:2710702,Gin,,gin,80 proof,1 shot (1.5 fl oz)=42,,
+fndds:2710705,Tequila,,tequila,80 proof,1 shot (1.5 fl oz)=42,,
+fndds:2710771,Sports drink,,sports drink,"gatorade, powerade",1 bottle (20 fl oz)=600,,
+fndds:2709321,Apple juice,,apple juice,,,,100% juice

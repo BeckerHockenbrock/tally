@@ -6,16 +6,16 @@ scrambled eggs	scrambled
 egg white	^Egg,? white
 banana	^Banana, raw
 apple	^Apple, raw
-chicken breast	^Chicken breast, roasted
+chicken breast	^Chicken breast, (cooked|roasted)
 chicken	^Chicken( breast|$)
 chick	^Chicken
-chicken thigh	^Chicken thigh, roasted
+chicken thigh	^Chicken thigh, (cooked|roasted)
 rice	^Rice, (white|brown), cooked$
 white rice	^Rice, white, cooked$
 brown rice	^Rice, brown, cooked$
 pasta	^Pasta, cooked$
 spaghetti	^Spaghetti|^Pasta, cooked
-oatmeal	^Oatmeal$
+oatmeal	^Oatmeal(, made with water)?$
 oats	^Oat
 bagel	^Bagel
 bread	^Bread, (white|whole wheat)$
@@ -28,7 +28,7 @@ milk	^Milk, (whole|reduced fat \(2%\)|fat free)
 whole milk	^Milk, whole
 skim milk	^Milk, (nonfat|fat free|skim)
 almond milk	almond
-greek yogurt	^Yogurt, Greek
+greek yogurt	^(Yogurt, Greek|Greek yogurt)
 yogurt	^Yogurt
 cottage cheese	^Cottage cheese
 cheddar	cheddar
@@ -36,7 +36,7 @@ cheese	^Cheese
 butter	^Butter$
 olive oil	^Olive oil
 avocado	^Avocado
-salmon	^Salmon, (baked|raw|grilled)
+salmon	^Salmon, (Atlantic, farmed, cooked|baked|grilled)
 tuna	^Tuna, canned
 shrimp	^Shrimp
 ground beef	^Ground beef
@@ -69,7 +69,7 @@ coffee	^Coffee
 latte	^Latte
 soda	^Soda
 coke	^Soda, (diet )?cola
-beer	^Beer$
+beer	^Beer(, regular)?$
 wine	^Wine, (red|white)
 almonds	^Almonds
 cashews	^Cashew
@@ -90,7 +90,7 @@ ice cream	^Ice cream
 chocolate	^Chocolate( candy)?$|^Chocolate, 
 cookie	^Cookie
 popcorn	^Popcorn
-chips	^Potato chips
+chips	^(Potato chips|Chips, potato)
 caesar salad	caesar
 apple juice	^Apple juice
 water	^Water$
@@ -120,10 +120,10 @@ banan	^Banana, raw
 protein powder	^(Whey )?protein powder
 diet coke	^Soda, diet cola|^Diet Coke
 turkey sandwich	^Turkey sandwich
-grilled chicken	^Chicken breast, roasted or grilled
+grilled chicken	^Chicken breast, (cooked|roasted or grilled)
 hard boiled egg	^Egg, hard-boiled
-2% milk	^Milk, reduced fat \(2%\)
-deli turkey	^Turkey, deli
+2% milk	^Milk, (reduced fat \(2%\)|2%)
+deli turkey	^Turkey( breast)?, deli
 string cheese	string|mozzarella
 cream cheese	^Cream cheese|^Cheese, cream
 sour cream	^Sour cream
