@@ -41,6 +41,16 @@ struct CalorieGoalTests {
         #expect(CalorieGoal.goal(fixed: 2200, burned: Burned(active: nil, resting: 300), mode: .maintenance(adjust: -1000)) == 0)
     }
 
+    @Test func describesTheAdjustment() {
+        #expect(CalorieGoal.describe(adjust: 0) == "Maintenance")
+        #expect(CalorieGoal.describe(adjust: -500) == "500 kcal under maintenance")
+        #expect(CalorieGoal.describe(adjust: 1000) == "1,000 kcal over maintenance")
+        #expect(CalorieGoal.weeklyChange(adjust: 0) == nil)
+        // 500 a day for a week is about 3,500 kcal: roughly 0.45 kg (1 lb).
+        let kg = CalorieGoal.weeklyChange(adjust: -500)!.converted(to: .kilograms).value
+        #expect(abs(kg - 0.4545) < 0.001)
+    }
+
     @Test func togglesPickTheMode() {
         #expect(CalorieGoal.mode(maintenance: true, addExercise: true) == .maintenance(adjust: 0))
         #expect(CalorieGoal.mode(maintenance: true, addExercise: false, adjust: -500) == .maintenance(adjust: -500))

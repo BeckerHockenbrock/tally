@@ -6,17 +6,20 @@ struct HealthSettingsView: View {
     @AppStorage(AppleHealth.Keys.addExercise) private var addExercise = false
     @AppStorage(AppleHealth.Keys.maintenance) private var maintenance = false
     @AppStorage(AppleHealth.Keys.maintenanceAdjust) private var adjust = 0.0
-    @AppStorage(Goals.kcalKey) private var kcalGoal = Goals.defaults[Goals.kcalKey]!
+    private var goals = GoalSettings()
+    /// Today's calories burned, for the "Today's goal" preview.
+    @State private var today: Burned?
     @State private var confirmingRemove = false
 
     var body: some View {
         @Bindable var health = health
         Form {
             Section {
-                Label("Apple Health", systemImage: "heart.fill")
-                    .font(.title3.bold())
-                    .foregroundStyle(.pink)
-                Text("Send the food you log to Health, and see the calories you burn on Today.")
+                HStack(alignment: .top, spacing: 12) {
+                    Image(systemName: "heart.fill").font(.title2).foregroundStyle(.pink)
+                    Text("Send the food you log to Health, and use the calories you burn for your goal.")
+                }
+                .padding(.vertical, 4)
             }
 
             if !health.isAvailable {
@@ -35,6 +38,37 @@ struct HealthSettingsView: View {
                 }
             } else {
                 Section {
+                    Toggle(isOn: $maintenance) {
+                        Text("Use calories burned as maintenance")
+                        Text("Your goal follows what you burn each day")
+                    }
+                    .accessibilityIdentifier("health.maintenance")
+                    if maintenance {
+                        Stepper(value: $adjust, in: CalorieGoal.adjustRange, step: CalorieGoal.adjustStep) {
+                            Text("Daily goal")
+                            Text(adjustDetail).monospacedDigit()
+                        }
+                        .accessibilityValue(adjustDetail)
+                        .accessibilityIdentifier("health.adjust")
+                        todayRow
+                    } else {
+                        Toggle(isOn: $addExercise) {
+                            Text("Add exercise to calorie goal")
+                            Text("Active calories earn more food")
+                        }
+                        .accessibilityIdentifier("health.addExercise")
+                    }
+                } header: {
+                    Text("Calorie goal")
+                } footer: {
+                    if maintenance {
+                        Text("Maintenance is your resting plus active calories. Today counts a typical full day of resting calories, so the goal grows as you move. Resting calories come from an Apple Watch; on days without them, Tally uses your \(goals.kcalGoal.kcalText) kcal goal.")
+                    } else {
+                        Text("Today shows the active calories Health recorded, from your Apple Watch, iPhone or workout apps.")
+                    }
+                }
+
+                Section {
                     Toggle("Send food to Health", isOn: $health.sendsFood)
                         .accessibilityIdentifier("health.sendFood")
                     if health.sendsFood {
@@ -51,33 +85,7 @@ struct HealthSettingsView: View {
                 } header: {
                     Text("Food")
                 } footer: {
-                    Text("Calories, protein, carbs and fat, plus fiber, sugar and sodium when a food has them. Adding, editing or deleting food in the last \(HealthFood.windowDays) days updates Health too.")
-                }
-
-                Section {
-                    Toggle("Use calories burned as maintenance", isOn: $maintenance)
-                        .accessibilityIdentifier("health.maintenance")
-                    if maintenance {
-                        Stepper(value: $adjust, in: CalorieGoal.adjustRange, step: CalorieGoal.adjustStep) {
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text("Daily goal")
-                                Text(adjustText).font(.subheadline).foregroundStyle(.secondary).monospacedDigit()
-                            }
-                        }
-                        .accessibilityValue(adjustText)
-                        .accessibilityIdentifier("health.adjust")
-                    } else {
-                        Toggle("Add exercise to calorie goal", isOn: $addExercise)
-                            .accessibilityIdentifier("health.addExercise")
-                    }
-                } header: {
-                    Text("Calories burned")
-                } footer: {
-                    if maintenance {
-                        Text("Each day's calorie goal is what Health says you burned: resting calories plus active calories, moved by Daily goal: under maintenance to lose weight, over it to gain. Today counts a full day of resting calories (your average over the last week) plus the active calories so far, so the goal grows as you move. This needs resting energy in Health, which an Apple Watch records. On days without it, Tally uses your goal of \(Int(kcalGoal)) kcal.")
-                    } else {
-                        Text("Today shows the active calories Health recorded for the day (from your Apple Watch, iPhone or workout apps). Add exercise raises the day's goal by that amount, so exercise earns more food. Your goal already covers the calories you burn at rest.")
-                    }
+                    Text("Calories, protein, carbs and fat, plus fiber, sugar and sodium when a food has them. Changes to the last \(HealthFood.windowDays) days update Health too.")
                 }
 
                 Section {
@@ -88,6 +96,10 @@ struct HealthSettingsView: View {
                     Text("Disconnect stops sending and reading. To change what Tally may access, open the Health app → your profile → Apps → Tally.")
                 }
             }
+        }
+        .task(id: goals.burnedKey) {
+            let day = Calendar.current.startOfDay(for: .now)
+            today = await goals.burned(on: [day])[day]
         }
         .onChange(of: maintenance) { _, on in
             // People who connected before maintenance existed haven't been asked about resting energy.
@@ -106,8 +118,33 @@ struct HealthSettingsView: View {
         }
     }
 
-    private var adjustText: String {
-        let n = Int(abs(adjust).rounded()).formatted()
-        return adjust == 0 ? "Maintenance" : adjust < 0 ? "\(n) kcal under maintenance" : "\(n) kcal over maintenance"
+    /// "500 kcal under maintenance · about 1 lb a week"
+    private var adjustDetail: String {
+        let text = CalorieGoal.describe(adjust: adjust)
+        guard let change = CalorieGoal.weeklyChange(adjust: adjust) else { return text }
+        // One unit with a decimal ("0.8 lb"), not personWeight's "0 lb, 12.8 oz".
+        let unit: UnitMass = Locale.current.measurementSystem == .metric ? .kilograms : .pounds
+        let amount = change.converted(to: unit).formatted(.measurement(
+            width: .abbreviated, usage: .asProvided, numberFormatStyle: .number.precision(.fractionLength(0...1))))
+        return "\(text) · about \(amount) a week"
+    }
+
+    /// Today's goal from what Health has so far, so the setting's effect is visible right away.
+    private var todayRow: some View {
+        let goal = goals.goal(today)
+        let hasResting = (today?.resting ?? 0) > 0
+        return LabeledContent {
+            Text("\(goal.kcalText) kcal").monospacedDigit()
+        } label: {
+            Text("Today's goal")
+            if hasResting, let total = today?.total {
+                Text(adjust == 0 ? "\(total.kcalText) burned"
+                     : "\(total.kcalText) burned \(adjust < 0 ? "−" : "+") \(abs(adjust).kcalText)")
+                    .monospacedDigit()
+            } else {
+                Text("No resting calories yet, so your usual goal")
+            }
+        }
+        .accessibilityIdentifier("health.todayGoal")
     }
 }

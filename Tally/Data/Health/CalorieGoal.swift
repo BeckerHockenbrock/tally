@@ -27,6 +27,18 @@ enum CalorieGoal {
     static let adjustRange: ClosedRange<Double> = -1000...1000
     static let adjustStep: Double = 50
 
+    /// "Maintenance", "500 kcal under maintenance" or "250 kcal over maintenance".
+    static func describe(adjust: Double) -> String {
+        let n = Int(abs(adjust).rounded()).formatted()
+        return adjust == 0 ? "Maintenance" : adjust < 0 ? "\(n) kcal under maintenance" : "\(n) kcal over maintenance"
+    }
+
+    /// Roughly how much weight a daily adjustment moves in a week (about 7,700 kcal per kg), or nil at
+    /// maintenance. A rule of thumb, so it's shown as "about".
+    static func weeklyChange(adjust: Double) -> Measurement<UnitMass>? {
+        adjust == 0 ? nil : Measurement(value: abs(adjust) * 7 / 7700, unit: .kilograms)
+    }
+
     static func mode(maintenance: Bool, addExercise: Bool, adjust: Double = 0) -> Mode {
         maintenance ? .maintenance(adjust: adjust) : addExercise ? .plusExercise : .fixed
     }
@@ -87,4 +99,9 @@ enum CalorieGoal {
         }
         return out
     }
+}
+
+extension Double {
+    /// Whole kcal with grouping, e.g. "2,180".
+    var kcalText: String { Int(rounded()).formatted() }
 }
