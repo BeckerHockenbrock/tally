@@ -52,7 +52,7 @@ french fries	^French fries
 fries	^French fries
 pizza	^Pizza, cheese
 cheese pizza	^Pizza, cheese
-hamburger	^Hamburger$
+hamburger	^Hamburger($|, fast food)
 burger	^Hamburger|^Cheeseburger
 hot dog	hot dog|frankfurter
 burrito	^Burrito
@@ -115,7 +115,7 @@ pork chop	^Pork chop
 ham	^Ham
 sausage	^Sausage
 pepperoni	^Pepperoni
-whey protein	^Whey protein
+whey protein	^(Whey protein|Protein powder, whey)
 banan	^Banana, raw
 protein powder	^(Whey )?protein powder
 diet coke	^Soda, diet cola|^Diet Coke

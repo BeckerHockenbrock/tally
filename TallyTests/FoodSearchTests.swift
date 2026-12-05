@@ -89,6 +89,15 @@ struct FoodSearchTests {
         #expect(detail.dataYear == 2018)
     }
 
+    /// A hand-written nickname (verified_foods.csv, food_overrides.csv) that is the whole query ranks the food as
+    /// if it were its name; a synonyms.tsv word ("muffin" for English muffin) doesn't.
+    @Test func handWrittenNicknameCountsAsName() async throws {
+        let db = try FoodDatabase()
+        #expect(await db.search("canned tomatoes").first?.name == "Tomatoes, canned, diced")
+        #expect(await db.search("burger").first?.name == "Hamburger, fast food, plain")
+        #expect(await db.search("muffin").first?.name.hasPrefix("Muffin") == true)
+    }
+
     @Test func chainNicknameCountsAsChain() async throws {
         let db = try #require(FoodDatabase.shared)
         let top = try #require(await db.search("cfa sandwich").first)
