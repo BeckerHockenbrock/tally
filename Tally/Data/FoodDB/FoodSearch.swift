@@ -17,6 +17,15 @@ enum FoodSearch {
     static let usageBoost = 5.0
     /// Most of your own foods listed first ("Your foods"), ahead of the normal ranking.
     static let personalLimit = 5
+    /// Words that don't make a product a variant: category nouns and default flavors. A named brand's product whose
+    /// name is only these, the brand and the query ("Cheerios Cereal", "Lay's Regular", "Pringles Crisps Original")
+    /// is its plain product (see `plainProductFirst`).
+    static let plainProductWords: Set<String> = [
+        "cereal", "cookie", "cookies", "cracker", "crackers", "chip", "chips", "crisp", "crisps", "bar",
+        "bars", "snack", "snacks", "potato", "tortilla", "candy", "original", "regular", "classic", "plain", "the",
+    ]
+    /// Brands and chains not named in a query about a generic food, before the generic foods run out.
+    static let brandLimit = 2
 
     /// A food you've logged or scanned (`UserFood`), and how much you use it (`FoodUsage.score`).
     struct Personal: Sendable {
@@ -230,10 +239,90 @@ enum FoodSearch {
         return out
     }
 
-    /// Ranks candidates (already in bm25 order) and drops exact-duplicate names. Up to `personalLimit` of your
-    /// own foods whose names match every query word come first, marked `personal`: whole-word matches before
-    /// partial ones (a logged "Egg" before a logged "Eggplant parmesan" while typing "egg"), then most used
-    /// (favorites count as 1.0), then score.
+    /// How far down the ranking a brand's plain product is looked for.
+    static let plainProductWindow = 100
+
+    /// A grocery product named with every query word and otherwise only its brand and `plainProductWords`
+    /// ("Cheerios Cereal" for "cheerios"). Chain menus have no plain product, and "Chips" by Doritos doesn't say
+    /// which chips.
+    static func isPlainProduct(_ c: Candidate, queryWords: [String]) -> Bool {
+        guard c.summary.kind == "branded" else { return false }
+        let nameWords = tokens(c.summary.name)
+        let brandTokens = Set(tokens(c.summary.brand ?? "") + tokens(c.brandAliases ?? ""))
+        return queryWords.allSatisfy { q in nameWords.contains { wordMatch(q, $0, isPrefix: false) > 0 } }
+            && nameWords.allSatisfy { w in
+                plainProductWords.contains(w) || brandTokens.contains(w)
+                    || queryWords.contains { wordMatch($0, w, isPrefix: false) > 0 }
+            }
+    }
+
+    /// When the query names a brand ("cheerios", "lays"), its plain product ("Cheerios Cereal", "Lay's Regular")
+    /// takes the place of the brand's best-scored product or chain item. Only products of a named brand trade places, so a brand
+    /// never moves above a generic food this way. Returns the new order as indices into `ranked`.
+    static func plainProductFirst(_ ranked: [(candidate: Candidate, first: Bool)], queryWords: [String]) -> [Int] {
+        var order = Array(ranked.indices)
+        let named = order.prefix(plainProductWindow).filter {
+            brandedKinds.contains(ranked[$0].candidate.summary.kind) && !ranked[$0].first
+                && chainWords(ranked[$0].candidate, queryWords: queryWords) != nil
+        }
+        guard let top = named.first,
+              let plain = named.first(where: { isPlainProduct(ranked[$0].candidate, queryWords: queryWords) }),
+              plain != top else { return order }
+        order.remove(at: plain)
+        order.insert(plain, at: top)
+        return order
+    }
+
+    static let companyWords: Set<String> = ["inc", "llc", "co", "company", "corp", "corporation", "the", "ltd", "foods",
+                                            "brands"]
+
+    /// Name words in any order, singular, plus the brand without company words: "Chunk Light Tuna in Water" by
+    /// "Harris Teeter" and "Tuna in Water, Chunk Light" by "Harris-Teeter Inc." share a key.
+    static func sameFoodKey(_ f: FoodSummary) -> String {
+        tokens(f.name).map(singular).sorted().joined(separator: " ") + "|"
+            + tokens(f.brand ?? "").filter { !companyWords.contains($0) }.joined()
+    }
+
+    /// kcal and macros per 100 g within 5% (or 1 unit) of each other.
+    static func sameNumbers(_ a: FoodSummary, _ b: FoodSummary) -> Bool {
+        zip([a.kcal, a.protein, a.carbs, a.fat], [b.kcal, b.protein, b.carbs, b.fat])
+            .allSatisfy { abs($0 - $1) <= max(1.0, 0.05 * max($0, $1)) }
+    }
+
+    /// A product or chain item whose brand isn't typed, and that isn't one of "Your foods" listed first.
+    static func unnamedBrand(_ c: Candidate, first: Bool, queryWords: [String]) -> Bool {
+        brandedKinds.contains(c.summary.kind) && !first && chainWords(c, queryWords: queryWords) == nil
+    }
+
+    /// Lists at most `brandLimit` products and chain items whose brand isn't typed ahead of the rest; the others
+    /// follow everything else. Applies unless the best result (past "Your foods") is itself one of them: "white
+    /// rice" and "olive oil" open with a generic food, so store brands can't crowd it. Naming the brand ("minute rice", "chobani") lifts the limit for that brand, and a query that only
+    /// products match well ("doritos") ranks as usual.
+    static func limitBrands(_ ranked: [(candidate: Candidate, first: Bool)], queryWords: [String]) -> [Int] {
+        let indices = Array(ranked.indices)
+        guard let best = ranked.first(where: { !$0.first }),
+              !unnamedBrand(best.candidate, first: false, queryWords: queryWords) else { return indices }
+        var kept: [Int] = [], moved: [Int] = []
+        var shown = 0
+        for item in indices {
+            if unnamedBrand(ranked[item].candidate, first: ranked[item].first, queryWords: queryWords) {
+                if shown == brandLimit {
+                    moved.append(item)
+                    continue
+                }
+                shown += 1
+            }
+            kept.append(item)
+        }
+        return kept + moved
+    }
+
+    /// Ranks candidates (already in bm25 order), limits brands nobody typed (`limitBrands`), puts a named brand's
+    /// plain product first (`plainProductFirst`), and drops duplicates: exact names, and the same product listed
+    /// twice with the same numbers (`sameFoodKey`, `sameNumbers`). Up to `personalLimit` of your own foods whose
+    /// names match every query word come first, marked `personal`: whole-word matches before partial ones (a
+    /// logged "Egg" before a logged "Eggplant parmesan" while typing "egg"), then most used (favorites count as
+    /// 1.0), then score.
     static func rank(_ candidates: [Candidate], queryWords: [String], prefixLast: Bool, limit: Int) -> [FoodSummary] {
         let total = Double(max(1, candidates.count - 1))
         var scored = candidates.enumerated().map { i, c in
@@ -258,13 +347,22 @@ enum FoodSearch {
         }
         .prefix(personalLimit).map(\.index)
         for i in mine { scored[i].first = true }
-        let ordered = mine.map { scored[$0] } + scored.filter { !$0.first }
+        var ordered = mine.map { scored[$0] } + scored.filter { !$0.first }
+        ordered = limitBrands(ordered.map { ($0.candidate, $0.first) }, queryWords: queryWords).map { ordered[$0] }
+        ordered = plainProductFirst(ordered.map { ($0.candidate, $0.first) }, queryWords: queryWords).map { ordered[$0] }
 
         var results: [FoodSummary] = []
         var seen = Set<String>()
+        var shown: [String: [FoodSummary]] = [:]
         for item in ordered {
             let key = item.candidate.summary.name.lowercased() + "|" + (item.candidate.summary.brand ?? "")
-            guard seen.insert(key).inserted else { continue }
+            guard !seen.contains(key) else { continue }  // USDA has a few exact-duplicate names
+            // The same product listed twice by the grocery data ("Diced Tomatoes" by "Fresh & Easy" and by
+            // "Fresh&Easy", same numbers): show the best-scored one.
+            let foodKey = sameFoodKey(item.candidate.summary)
+            guard !(shown[foodKey] ?? []).contains(where: { sameNumbers($0, item.candidate.summary) }) else { continue }
+            seen.insert(key)
+            shown[foodKey, default: []].append(item.candidate.summary)
             var summary = item.candidate.summary
             summary.score = item.score
             summary.personal = item.first

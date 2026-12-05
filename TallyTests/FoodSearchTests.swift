@@ -98,6 +98,26 @@ struct FoodSearchTests {
         #expect(await db.search("muffin").first?.name.hasPrefix("Muffin") == true)
     }
 
+    /// An FNDDS "not further specified" food with exactly another food's numbers is left out of search ("Rice,
+    /// cooked" is "Rice, white, cooked, no added fat"), but still opens for entries that logged it.
+    @Test func duplicateFoodsAreLeftOutOfSearchButStillOpen() async throws {
+        let db = try FoodDatabase()
+        #expect(await !db.search("rice cooked").contains { $0.sourceID == "fndds:2708402" })
+        #expect(await db.detail(sourceID: "fndds:2708402") != nil)
+    }
+
+    /// Rows show an amount people eat: a cup of berries, a tablespoon of oil, a regular slice of bread, a slice of
+    /// coffee cake (not the whole cake), a cup of lettuce (not the head).
+    @Test func rowsShowARealPortion() async throws {
+        let db = try FoodDatabase()
+        #expect(await db.search("blueberries").first?.defaultPortion?.label == "1 cup")
+        #expect(await db.search("olive oil").first?.defaultPortion?.label == "1 tablespoon")
+        #expect(await db.search("white bread").first?.defaultPortion?.label == "1 medium or regular slice")
+        #expect(await db.search("orange juice").first?.defaultPortion?.label == "1 cup")
+        #expect(await db.search("coffee cake").first?.defaultPortion?.label == "1 slice")
+        #expect(await db.search("lettuce").first?.defaultPortion?.label == "1 cup")
+    }
+
     @Test func chainNicknameCountsAsChain() async throws {
         let db = try #require(FoodDatabase.shared)
         let top = try #require(await db.search("cfa sandwich").first)
