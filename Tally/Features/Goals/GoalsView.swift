@@ -8,18 +8,32 @@ struct GoalsView: View {
     @AppStorage(Goals.fatKey) private var fat = Goals.defaults[Goals.fatKey]!
     @AppStorage(Goals.macroModeKey) private var mode = Goals.MacroMode.grams
     @AppStorage(AppleHealth.Keys.maintenance) private var maintenance = false
+    @AppStorage(AppleHealth.Keys.maintenanceAdjust) private var adjust = 0.0
     @Environment(AppleHealth.self) private var health
 
     var body: some View {
         NavigationStack {
             Form {
                 Section {
-                    field("Calories", value: $kcal, unit: "kcal")
+                    if fromHealth {
+                        NavigationLink {
+                            HealthSettingsView()
+                        } label: {
+                            LabeledContent("Goal") {
+                                Text(adjust == 0 ? "Maintenance" : "Maintenance \(adjust < 0 ? "−" : "+") \(abs(adjust).kcalText)")
+                                    .monospacedDigit()
+                            }
+                        }
+                        .accessibilityIdentifier("goals.fromHealth")
+                        field("Fallback", value: $kcal, unit: "kcal")
+                    } else {
+                        field("Calories", value: $kcal, unit: "kcal")
+                    }
                 } header: {
                     Text("Daily calories")
                 } footer: {
-                    if health.isConnected, maintenance {
-                        Text("Apple Health sets each day's goal from the calories you burn. This number is used on days Health has no resting calories.")
+                    if fromHealth {
+                        Text("Apple Health sets each day's goal from the calories you burn. The fallback is used on days without resting calories.")
                     }
                 }
                 Section {
@@ -48,10 +62,14 @@ struct GoalsView: View {
                     NavigationLink {
                         HealthSettingsView()
                     } label: {
-                        Label {
-                            Text("Apple Health")
-                        } icon: {
-                            Image(systemName: "heart.fill").foregroundStyle(.pink)
+                        LabeledContent {
+                            Text(health.isConnected ? "On" : "Off")
+                        } label: {
+                            Label {
+                                Text("Apple Health")
+                            } icon: {
+                                Image(systemName: "heart.fill").foregroundStyle(.pink)
+                            }
                         }
                     }
                     .accessibilityIdentifier("goals.health")
@@ -68,6 +86,8 @@ struct GoalsView: View {
             }
         }
     }
+
+    private var fromHealth: Bool { health.isConnected && maintenance }
 
     @ViewBuilder private var footer: some View {
         let fromMacros = Goals.kcal(protein: protein, carbs: carbs, fat: fat)
