@@ -1,0 +1,108 @@
+# Foods that get the verified check mark in the app (see PLAN.md, M7). One row per food.
+# source_id: the Tally food (food.source_id in core.sqlite). It must be the plain, obviously right entry for that food.
+# reference: a second USDA record its numbers must agree with, per 100 g (kcal within 10% or 10 kcal; protein, carbs
+#   and fat each within 10% or 1 g). Required for FNDDS foods, which USDA calculates from recipes. Leave it blank for
+#   an FNDDS food built from a single SR food: the build uses that SR food. SR Legacy and Foundation foods are lab
+#   measurements, so a reference is optional for them.
+# query: a search this food is the right answer for. eval_search.py checks that the top result has its numbers.
+# The build fails if a row's food is missing, has a data issue (scripts/datacheck.py) or disagrees with its reference.
+source_id,reference,query,note
+fndds:2707152,foundation:748967,egg,"1 large egg = 50 g"
+fndds:2707154,sr:173424,hard boiled egg,
+fndds:2707156,sr:171287,,"fried without fat"
+fndds:2707170,foundation:747997,egg white,
+fndds:2705956,sr:171477,chicken breast,
+sr:171077,foundation:2646170,chicken breast raw,
+fndds:2706030,sr:172388,chicken thigh,
+fndds:2708403,sr:168878,white rice,"FNDDS 'NS as to fat', but its numbers are plain rice"
+fndds:2708409,sr:169704,brown rice,
+fndds:2708357,sr:169737,pasta,
+fndds:2708381,sr:173905,oatmeal,"made with water"
+fndds:2708489,foundation:2346396,oats,
+fndds:2708400,sr:168917,quinoa,
+fndds:2707684,sr:174899,bagel,
+fndds:2707598,foundation:325871,white bread,
+fndds:2707709,foundation:335240,wheat bread,
+fndds:2707824,sr:175037,tortilla,
+fndds:2707823,sr:175036,corn tortilla,
+fndds:2705385,foundation:746782,whole milk,
+fndds:2705386,foundation:746778,2% milk,
+fndds:2705388,foundation:746776,skim milk,
+fndds:2705409,foundation:1750338,almond milk,
+fndds:2705421,sr:170903,greek yogurt,
+fndds:2705424,foundation:330137,nonfat greek yogurt,
+fndds:2705422,foundation:2259794,,
+fndds:2705747,foundation:328841,cottage cheese,
+fndds:2705709,foundation:328637,cheddar,
+fndds:2705723,foundation:329370,mozzarella,
+foundation:325036,,parmesan,
+fndds:2705760,sr:173418,cream cheese,
+fndds:2705614,sr:171257,sour cream,
+sr:173430,sr:173410,butter,"unsalted; FNDDS butter lists more sugar than carbs"
+fndds:2710186,sr:171413,olive oil,
+fndds:2709223,sr:171705,avocado,
+fndds:2707537,sr:172470,peanut butter,
+fndds:2710204,sr:171009,mayo,
+sr:175168,,salmon,"Atlantic, farmed, cooked"
+sr:175167,,salmon raw,
+sr:173692,,sockeye salmon,
+fndds:2706311,foundation:334194,tuna,"canned in water"
+sr:175180,,shrimp,
+sr:173110,,93/7 ground beef,
+sr:171790,,95/5 ground beef,
+foundation:2514743,,90/10 ground beef,"Foundation 2023 analysis; SR 2018 has 10 g fat"
+sr:174036,foundation:2514744,80/20 ground beef,
+sr:174755,,93/7 ground beef cooked,
+sr:171794,,,"90/10 crumbles, cooked"
+fndds:2705885,foundation:749420,bacon,
+sr:168634,,sirloin steak,
+sr:168240,,pork chop,
+fndds:2706215,sr:172941,deli turkey,
+sr:172475,,tofu,
+fndds:2707363,sr:173735,black beans,
+fndds:2707425,sr:172421,lentils,
+sr:173800,,chickpeas,
+foundation:321358,sr:174289,hummus,
+fndds:2707489,sr:170567,almonds,
+fndds:2707497,sr:170571,cashews,
+fndds:2707531,foundation:2346394,walnuts,
+fndds:2707519,sr:173806,peanuts,"dry roasted"
+fndds:2709224,foundation:790991,banana,
+fndds:2709215,foundation:1105781,apple,
+fndds:2709283,foundation:2263887,strawberries,
+fndds:2709275,sr:171711,blueberries,
+fndds:2709237,foundation:2263890,grapes,
+fndds:2709171,sr:169097,orange,
+fndds:2709186,sr:169098,orange juice,
+fndds:2709270,,watermelon,
+fndds:2709260,,pineapple,
+fndds:2709242,,mango,
+fndds:2709249,,peach,
+fndds:2709254,sr:169118,pear,
+fndds:2709281,,raspberries,
+fndds:2709226,,cantaloupe,
+fndds:2709643,sr:170379,broccoli,
+fndds:2709645,sr:169967,cooked broccoli,
+fndds:2709614,foundation:1750353,spinach,
+fndds:2709615,sr:168463,,"cooked, no added fat"
+fndds:2709660,sr:170393,carrot,
+fndds:2709383,sr:170093,potato,
+sr:168483,,sweet potato,"baked in skin; FNDDS's baked sweet potato has 13% fewer carbs than USDA's lab value"
+fndds:2709852,sr:169141,green beans,
+fndds:2709719,sr:170457,tomato,
+fndds:2709784,,cucumber,
+fndds:2709795,sr:170000,onion,
+fndds:2709793,sr:169251,mushrooms,
+fndds:2709800,,bell pepper,
+fndds:2709801,,red bell pepper,
+fndds:2709777,,cauliflower,
+fndds:2709599,foundation:323505,kale,
+fndds:2709778,foundation:2346405,celery,
+fndds:2709767,,asparagus,
+fndds:2710281,sr:169640,honey,
+fndds:2710258,foundation:746784,sugar,
+fndds:2709733,sr:168556,ketchup,
+fndds:2710616,sr:168746,beer,
+fndds:2710688,sr:173190,wine,
+fndds:2710541,sr:174852,soda,
+fndds:2710375,sr:171890,coffee,

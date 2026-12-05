@@ -199,7 +199,7 @@ def load(synonyms=()):
     foods, seen = [], set()
 
     def add(item_id, chain, name, description, category, label, grams, serving_only, per_serving, flags,
-            year=DATA_YEAR):
+            year=DATA_YEAR, verified=0):
         display, aliases = chain_info(chain)
         key = (display, name.lower())
         if key in seen:
@@ -219,6 +219,12 @@ def load(synonyms=()):
                 boost += float(o.get("boost") or 0)
                 if (o.get("keywords") or "").strip():
                     keywords.append(o["keywords"].strip())
+        # A stated weight lighter than the item's own protein + carbs + fat, or than its calories allow (9 kcal/g),
+        # is wrong ("18" for an 18 fl oz drink read as grams): log it per serving instead.
+        weight_dropped = 0
+        macro_grams = sum(per_serving[k] or 0 for k in ("protein", "carbs", "fat"))
+        if not serving_only and (macro_grams > grams * 1.02 or per_serving["kcal"] > grams * 9.02):
+            serving_only, grams, weight_dropped = True, 100.0, 1
         factor = 100.0 / grams
         foods.append(dict(
             id=item_id, source=item_id.split(":")[0], kind="restaurant", name=name,
@@ -226,6 +232,7 @@ def load(synonyms=()):
             boost=boost, nicknames=" ".join(keywords), keywords=" ".join(keywords + [display] + aliases),
             data_year=year,
             serving_only=1 if serving_only else 0, portions=[(label, round(grams, 2))],
+            verified=verified, weight_dropped=weight_dropped,
             **{k: (v * factor if v is not None else None) for k, v in per_serving.items()},
         ))
 
@@ -251,9 +258,11 @@ def load(synonyms=()):
         seen.discard((chain_info(chain)[0], name.lower()))
         foods[:] = [x for x in foods if not (x["brand"] == chain_info(chain)[0] and x["name"].lower() == name.lower())]
         year = int(num(o.get("year")) or DATA_YEAR)
+        # Current numbers copied from the chain's own nutrition guide, with the guide named: verified.
+        verified = 1 if year >= 2025 and (o.get("source") or "").strip() else 0
         # Stable id from chain + name, so diary entries keep pointing at the same food as rows are added.
         add(f"chain:{slug(chain_info(chain)[0])}/{slug(name)}", chain, name, name, "", (o.get("serving_label") or "1 serving").strip(),
-            grams or 100.0, grams is None, values, {}, year)
+            grams or 100.0, grams is None, values, {}, year, verified)
     return foods
 
 
