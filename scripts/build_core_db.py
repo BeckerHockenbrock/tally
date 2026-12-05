@@ -33,6 +33,7 @@ SCRIPT_DATA = os.path.join(ROOT, "scripts", "data")
 OUT = os.path.join(BUILD, "core.sqlite")
 APP_COPY = os.path.join(ROOT, "Tally", "Resources", "core.sqlite")
 
+ALIAS_PREFIX = "tally:"  # verified_foods.csv rows named by Tally, with a USDA record's numbers (see main)
 SCHEMA_VERSION = 4  # 3: issues and verified columns; 4: duplicate_of
 
 # Canonical FDC nutrient ids for the columns stored directly on `food`.
@@ -489,6 +490,21 @@ def main():
 
     # Verified foods: an FNDDS food built from one SR food is checked against that SR food.
     verified_rows = load_verified()
+    # A "tally:" food is a common name USDA has no record of its own for, taking its numbers and portions from the
+    # USDA record named as its reference: jasmine and basmati rice are long-grain white rice.
+    usda = {}
+    for prefix, directory in (("sr", sr_dir), ("foundation", fdn_dir)):
+        for r in rows(directory, "food.csv"):
+            usda[f"{prefix}:{r['fdc_id']}"] = r["description"]
+    for r in verified_rows:
+        sid, ref = r["source_id"].strip(), r["reference"].strip()
+        if not sid.startswith(ALIAS_PREFIX):
+            continue
+        if ref not in usda:
+            sys.exit(f"verified_foods.csv: {sid} needs an SR or Foundation reference (got {ref!r})")
+        source, fdc_id = ref.split(":", 1)
+        foods.append(dict(id=sid, source=source, fdc_id=fdc_id, kind="generic",
+                          description=f"{r['name'].strip()} (USDA: {usda[ref]})", category="", brand=None))
     sr_by_ndb = {v: k for k, v in ndb.items()}
     auto_reference = {}
     for fdc_id, items in inputs.items():

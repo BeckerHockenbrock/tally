@@ -83,10 +83,11 @@ struct FoodSearchTests {
         let bigMac = try #require(results.first { $0.brand == "McDonald's" && $0.name == "Big Mac" })
         #expect(bigMac.servingOnly)
         let detail = try #require(await db.detail(sourceID: bigMac.sourceID))
-        #expect(!detail.portions.contains(.gram), "no weight in MenuStat, so no g/oz")
+        #expect(!detail.portions.contains(.gram), "no weight on McDonald's page, so no g/oz")
         #expect(detail.portions.count == 1)
-        #expect(abs(detail.nutrition(grams: detail.portions[0].grams).kcal - 540) < 1)
-        #expect(detail.dataYear == 2018)
+        #expect(abs(detail.nutrition(grams: detail.portions[0].grams).kcal - 580) < 1)
+        #expect(detail.dataYear == 2026)
+        #expect(bigMac.verified, "copied from McDonald's own current page")
     }
 
     /// A hand-written nickname (verified_foods.csv, food_overrides.csv) that is the whole query ranks the food as
@@ -116,6 +117,19 @@ struct FoodSearchTests {
         #expect(await db.search("orange juice").first?.defaultPortion?.label == "1 cup")
         #expect(await db.search("coffee cake").first?.defaultPortion?.label == "1 slice")
         #expect(await db.search("lettuce").first?.defaultPortion?.label == "1 cup")
+    }
+
+    /// A search whose task was cancelled (a newer keystroke replaced it) stops instead of running to the end, so
+    /// it doesn't hold up the newest one.
+    @Test func cancelledSearchStops() async throws {
+        let db = try FoodDatabase()
+        let search = Task { () async -> Int in
+            while !Task.isCancelled { await Task.yield() }
+            return await db.search("chicken").count
+        }
+        search.cancel()
+        #expect(await search.value == 0)
+        #expect(await !db.search("chicken").isEmpty, "the next search runs normally")
     }
 
     @Test func chainNicknameCountsAsChain() async throws {

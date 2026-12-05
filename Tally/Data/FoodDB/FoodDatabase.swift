@@ -70,9 +70,12 @@ actor FoodDatabase {
 
     /// `personal`: your logged and scanned foods with their usage; they rank up and join even when FTS
     /// doesn't find them.
+    /// Empty once the calling task is cancelled (a newer keystroke's search replaced it).
     func search(_ query: String, limit: Int = 40, personal: [FoodSearch.Personal] = []) -> [FoodSummary] {
         let words = FoodSearch.queryWords(query)
-        guard !words.isEmpty else { return [] }
+        guard !words.isEmpty, !Task.isCancelled else { return [] }
+        stopQueriesWhenCancelled(true)
+        defer { stopQueriesWhenCancelled(false) }
         let prefixLast = !query.hasSuffix(" ")
         var candidates = fetchCandidates(FoodSearch.ftsQuery(words, prefixLast: prefixLast),
                                          branded: FoodSearch.brandedFTSQuery(words, prefixLast: prefixLast))
@@ -80,8 +83,23 @@ actor FoodDatabase {
             candidates = fetchCandidates(FoodSearch.ftsQuery(words, prefixLast: prefixLast, op: " OR "),
                                          branded: FoodSearch.brandedFTSQuery(words, prefixLast: prefixLast, op: " OR "))
         }
+        guard !Task.isCancelled else { return [] }
         candidates = FoodSearch.addPersonal(personal, to: candidates, queryWords: words, prefixLast: prefixLast)
         return FoodSearch.rank(candidates, queryWords: words, prefixLast: prefixLast, limit: limit)
+    }
+
+    /// While on, a query stops once its task is cancelled. Each keystroke cancels the last one's search, and
+    /// without this they'd all run to the end, one after another on this actor, before the newest could start:
+    /// right after launch, while the files are still being read from disk, the list lagged a keystroke behind.
+    /// Only searches use it, so a cancelled detail or barcode lookup is never mistaken for "not found".
+    private func stopQueriesWhenCancelled(_ on: Bool) {
+        for handle in [db, branded].compactMap({ $0 }) {
+            if on {
+                sqlite3_progress_handler(handle, 1000, { _ in Task.isCancelled ? 1 : 0 }, nil)
+            } else {
+                sqlite3_progress_handler(handle, 0, nil, nil)
+            }
+        }
     }
 
     private static let summaryColumns = """
@@ -131,7 +149,11 @@ actor FoodDatabase {
 
     func detail(sourceID: String) -> FoodDetail? {
         guard let handle = sourceID.hasPrefix("branded:") ? branded : db else { return nil }
-        return detail(on: handle, where: "f.source_id = ?", sourceID)
+        if let found = detail(on: handle, where: "f.source_id = ?", sourceID) { return found }
+        // A pack rebuild can file a product under another of its sizes' barcodes: find it by that barcode.
+        guard handle == branded else { return nil }
+        return detail(on: handle, where: "f.id = (SELECT food_id FROM barcode WHERE upc = ?)",
+                      String(sourceID.dropFirst("branded:".count)))
     }
 
     /// A grocery product by barcode (UPC-A, EAN-13, EAN-8, UPC-E), from the branded pack.

@@ -23,6 +23,8 @@ struct AddFoodView: View {
     @State private var banner: Banner?
     /// Bumped when you create a food, so the search runs again and finds it.
     @State private var searchRevision = 0
+    /// Open Food Facts results for `online.query`, fetched when you tap "Search online".
+    @State private var online = Online()
     /// Your logged, scanned and starred foods, for "Your foods" in search and the tabs.
     @Query private var savedFoods: [UserFood]
     @Query(filter: #Predicate<UserFood> { $0.favorite }, sort: \UserFood.name) private var favorites: [UserFood]
@@ -362,6 +364,63 @@ struct AddFoodView: View {
         if !mine.isEmpty || !meals.isEmpty { listHeader("All foods") }
         resultCards(results.filter { !$0.personal })
         if !createFirst && !results.isEmpty { createFromSearchRow }
+        if !searching { onlineSection }
+    }
+
+    struct Online {
+        enum Status: Equatable { case idle, loading, done, failed(String) }
+        var query = ""
+        var status = Status.idle
+        var foods: [FoodDetail] = []
+        var failed: Bool { if case .failed = status { true } else { false } }
+    }
+
+    /// "Search online" below the results, then what Open Food Facts has that the results don't.
+    @ViewBuilder private var onlineSection: some View {
+        let q = query.trimmingCharacters(in: .whitespaces)
+        let mine = online.query == q
+        if mine, case .failed(let message) = online.status { onlineNote(message) }
+        if !mine || online.status == .idle || online.failed {
+            Button {
+                Task { await searchOnline(q) }
+            } label: {
+                Label("Search online for “\(q)”", systemImage: "globe")
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(Color.accentColor)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.vertical, 8)
+            }
+            .listRowSeparator(.hidden)
+            .listRowBackground(Color.clear)
+            .accessibilityIdentifier("searchOnline")
+        } else {
+            listHeader("Online")
+            switch online.status {
+            case .loading:
+                ProgressView("Searching Open Food Facts…")
+                    .frame(maxWidth: .infinity)
+                    .listRowSeparator(.hidden)
+                    .listRowBackground(Color.clear)
+            case .done where online.foods.isEmpty:
+                onlineNote("Nothing else on Open Food Facts matches “\(q)”.")
+            default:
+                ForEach(online.foods, id: \.summary.sourceID) { food in
+                    FoodCard(name: food.summary.name, subtitle: subtitle(for: food.summary),
+                             logged: justLoggedIDs.contains(food.summary.sourceID),
+                             onOpen: { select(remembering: food) }, onLog: { quickLog(remembering: food) })
+                        .accessibilityIdentifier("online.\(food.summary.sourceID)")
+                }
+                onlineNote("From Open Food Facts, entered by shoppers. Check the label when it matters.")
+            }
+        }
+    }
+
+    private func onlineNote(_ text: String) -> some View {
+        Text(text)
+            .font(.footnote)
+            .foregroundStyle(.secondary)
+            .listRowSeparator(.hidden)
+            .listRowBackground(Color.clear)
     }
 
     /// Your saved meals named like the search (not while building a meal).
@@ -451,6 +510,50 @@ struct AddFoodView: View {
     }
 
     private var favoriteIDs: Set<String> { Set(favorites.map(\.sourceID)) }
+
+    /// Online results open and log like any food once there's a copy in your foods (as with scans), so they come
+    /// back in search, History and Food Detail without the network.
+    private func select(remembering food: FoodDetail) {
+        remember(food)
+        select(food.summary.sourceID)
+    }
+
+    private func quickLog(remembering food: FoodDetail) {
+        remember(food)
+        quickLog(food.summary.sourceID)
+    }
+
+    private func remember(_ food: FoodDetail) {
+        let id = food.summary.sourceID
+        let barcode = id.hasPrefix("off:") ? Barcode.normalized(String(id.dropFirst(4))) : nil
+        FoodLibrary.remember(food, barcode: barcode, context: context)
+    }
+
+    /// Open Food Facts for the search, minus products already in the results. A product the grocery pack has
+    /// (same barcode) is shown as the pack's copy, whose servings were cleaned up.
+    private func searchOnline(_ q: String) async {
+        online = Online(query: q, status: .loading)
+        let status: Online.Status
+        var foods: [FoodDetail] = []
+        do {
+            let shown = Set(results.map(\.sourceID))
+            var seen = Set<String>()
+            for food in try await OpenFoodFacts.search(q) {
+                let code = String(food.summary.sourceID.dropFirst(4))
+                let best = await FoodDatabase.shared?.product(barcode: code) ?? food
+                if !shown.contains(best.summary.sourceID), seen.insert(best.summary.sourceID).inserted {
+                    foods.append(best)
+                }
+            }
+            status = .done
+        } catch OpenFoodFacts.LookupError.offline {
+            status = .failed("You're offline. Try again when you're connected.")
+        } catch {
+            status = .failed("Couldn't reach Open Food Facts. Try again in a moment.")
+        }
+        guard online.query == q else { return }  // the search changed while this ran
+        online = Online(query: q, status: status, foods: foods)
+    }
 
     /// Opens a food, pre-filled with the amount you logged last time.
     private func select(_ sourceID: String) {
