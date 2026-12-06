@@ -772,7 +772,7 @@ private struct BrandedPackCard: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Label(pack.updateAvailable ? "Grocery brands: update available" : "Add grocery brands",
+            Label(pack.isUpdate ? "Grocery brands: update available" : "Add grocery brands",
                   systemImage: "cart")
                 .font(.headline)
             Text("About \(foodsText) US products for search and offline barcode scans. A one-time \(pack.sizeDescription) download; Wi-Fi recommended.")
@@ -788,9 +788,9 @@ private struct BrandedPackCard: View {
                 ProgressView { Text("Checking the download…").font(.caption) }
             case .failed(let message):
                 Text(message).font(.caption).foregroundStyle(.orange)
-                Button("Download") { pack.download() }.buttonStyle(.bordered)
+                Button(pack.isUpdate ? "Update" : "Download") { pack.download() }.buttonStyle(.bordered)
             case .notInstalled, .installed:
-                Button(pack.updateAvailable ? "Update" : "Download") { pack.download() }
+                Button(pack.isUpdate ? "Update" : "Download") { pack.download() }
                     .buttonStyle(.bordered)
                     .accessibilityIdentifier("downloadBrandedPack")
             }
