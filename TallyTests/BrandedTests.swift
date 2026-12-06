@@ -110,6 +110,25 @@ struct BrandedTests {
         #expect(await db.search("lays").first?.name == "Lay's Regular")
         #expect(await db.search("pistachios").first?.kind == "generic")
         #expect(await db.search("doritos").first?.name.hasPrefix("Doritos") == true)
+        // A brand's own products that don't repeat its name beat another company's that do (Kellogg's "Pringles
+        // Crisps Sriracha").
+        let pringles = try #require(await db.search("pringles").first)
+        #expect(pringles.name == "Crisps Original")
+        #expect(pringles.brand == "Pringles")
+    }
+
+    /// Naming a chain that also sells groceries opens with its menu ("taco bell taco" → Crunchy Taco, not the
+    /// seasoning mix); groceries the menu doesn't match, or named just what was typed, keep their place.
+    @Test(.enabled(if: BrandedTests.packBuilt)) func namedChainShowsItsMenuBeforeItsGroceries() async throws {
+        let db = try Self.database()
+        let taco = try #require(await db.search("taco bell taco").first)
+        #expect(taco.kind == "restaurant")
+        #expect(taco.name.hasSuffix("Taco"))
+        let sauce = try #require(await db.search("chick fil a sauce").first)
+        #expect(sauce.kind == "restaurant")
+        #expect(sauce.name == "Chick-fil-A Sauce")
+        #expect(await db.search("taco bell taco seasoning").first?.name == "Taco Seasoning Mix")
+        #expect(await db.search("arbys sauce").first?.name == "Arby's Sauce")
     }
 
     /// The same product listed twice by the grocery data, under reordered words or a brand spelled two ways
