@@ -51,7 +51,9 @@ private struct WeekRow: View {
     @Query private var entries: [LogEntry]
     let start: Date
     @Binding var day: Date
-    @AppStorage(Goals.kcalKey) private var kcalGoal = Goals.defaults[Goals.kcalKey]!
+    private var goals = GoalSettings()
+    /// Calories burned per day from Apple Health, for days whose goal follows them.
+    @State private var burned: [Date: Burned] = [:]
 
     init(start: Date, day: Binding<Date>) {
         self.start = start
@@ -75,7 +77,7 @@ private struct WeekRow: View {
                             .font(.caption2.weight(.semibold))
                             .foregroundStyle(isToday ? Color.accentColor : .secondary)
                         ZStack {
-                            DayRing(kcal: d.total.kcal, goal: kcalGoal, lineWidth: 3)
+                            DayRing(kcal: d.total.kcal, goal: goal(d.date), lineWidth: 3)
                             Text(d.date.formatted(.dateTime.day()))
                                 .font(.subheadline.weight(selected ? .bold : .regular))
                                 .monospacedDigit()
@@ -96,6 +98,14 @@ private struct WeekRow: View {
         }
         .padding(.horizontal, 8)
         .padding(.vertical, 6)
+        .task(id: BurnedKey(start: start, health: goals.burnedKey)) {
+            let days = (0..<7).compactMap { Calendar.current.date(byAdding: .day, value: $0, to: start) }
+            burned = await goals.burned(on: days)
+        }
+    }
+
+    private func goal(_ date: Date) -> Double {
+        goals.goal(burned[Calendar.current.startOfDay(for: date)])
     }
 
     private static func accessibilityLabel(_ d: DiaryStats.Day) -> String {
@@ -127,4 +137,10 @@ struct DayRing: View {
     static func color(kcal: Double, goal: Double) -> Color {
         kcal > goal * 1.05 ? .orange : .accentColor
     }
+}
+
+/// A `.task` id for reading calories burned over a range starting at `start`.
+struct BurnedKey: Equatable {
+    let start: Date
+    let health: GoalSettings.BurnedKey
 }

@@ -10,9 +10,20 @@ actor FoodDatabase {
     nonisolated(unsafe) private let db: OpaquePointer
     nonisolated(unsafe) private var branded: OpaquePointer?
 
+    /// Source ids of verified foods (core.sqlite `verified`, see scripts/data/verified_foods.csv): checked by hand
+    /// against a second source. They show a check mark wherever they're listed.
+    nonisolated let verifiedSourceIDs: Set<String>
+
+    /// Whether a food shows the verified check mark. Grocery products, custom foods and foods logged from an older
+    /// database that no longer verifies them don't.
+    nonisolated static func isVerified(_ sourceID: String) -> Bool {
+        shared?.verifiedSourceIDs.contains(sourceID) ?? false
+    }
+
     init(url: URL? = Bundle.main.url(forResource: "core", withExtension: "sqlite"), brandedURL: URL? = nil) throws {
         guard let url else { throw FoodDatabaseError.missing }
         db = try Self.open(url)
+        verifiedSourceIDs = Self.verifiedIDs(db)
         if let brandedURL, FileManager.default.fileExists(atPath: brandedURL.path) {
             branded = try? Self.open(brandedURL)
         }
@@ -35,6 +46,19 @@ actor FoodDatabase {
 
     var hasBrandedPack: Bool { branded != nil }
 
+    /// Empty for a database built before the `verified` column existed (the query fails to prepare).
+    private static func verifiedIDs(_ handle: OpaquePointer) -> Set<String> {
+        var stmt: OpaquePointer?
+        guard sqlite3_prepare_v2(handle, "SELECT source_id FROM food WHERE verified = 1", -1, &stmt, nil) == SQLITE_OK,
+              let stmt else { return [] }
+        defer { sqlite3_finalize(stmt) }
+        var ids = Set<String>()
+        while sqlite3_step(stmt) == SQLITE_ROW {
+            if let text = sqlite3_column_text(stmt, 0) { ids.insert(String(cString: text)) }
+        }
+        return ids
+    }
+
     /// Starts using a freshly downloaded (or removed, with nil) branded pack.
     func setBrandedPack(_ url: URL?) throws {
         let new = try url.map(Self.open)
@@ -46,9 +70,12 @@ actor FoodDatabase {
 
     /// `personal`: your logged and scanned foods with their usage; they rank up and join even when FTS
     /// doesn't find them.
+    /// Empty once the calling task is cancelled (a newer keystroke's search replaced it).
     func search(_ query: String, limit: Int = 40, personal: [FoodSearch.Personal] = []) -> [FoodSummary] {
         let words = FoodSearch.queryWords(query)
-        guard !words.isEmpty else { return [] }
+        guard !words.isEmpty, !Task.isCancelled else { return [] }
+        stopQueriesWhenCancelled(true)
+        defer { stopQueriesWhenCancelled(false) }
         let prefixLast = !query.hasSuffix(" ")
         var candidates = fetchCandidates(FoodSearch.ftsQuery(words, prefixLast: prefixLast),
                                          branded: FoodSearch.brandedFTSQuery(words, prefixLast: prefixLast))
@@ -56,8 +83,23 @@ actor FoodDatabase {
             candidates = fetchCandidates(FoodSearch.ftsQuery(words, prefixLast: prefixLast, op: " OR "),
                                          branded: FoodSearch.brandedFTSQuery(words, prefixLast: prefixLast, op: " OR "))
         }
+        guard !Task.isCancelled else { return [] }
         candidates = FoodSearch.addPersonal(personal, to: candidates, queryWords: words, prefixLast: prefixLast)
         return FoodSearch.rank(candidates, queryWords: words, prefixLast: prefixLast, limit: limit)
+    }
+
+    /// While on, a query stops once its task is cancelled. Each keystroke cancels the last one's search, and
+    /// without this they'd all run to the end, one after another on this actor, before the newest could start:
+    /// right after launch, while the files are still being read from disk, the list lagged a keystroke behind.
+    /// Only searches use it, so a cancelled detail or barcode lookup is never mistaken for "not found".
+    private func stopQueriesWhenCancelled(_ on: Bool) {
+        for handle in [db, branded].compactMap({ $0 }) {
+            if on {
+                sqlite3_progress_handler(handle, 1000, { _ in Task.isCancelled ? 1 : 0 }, nil)
+            } else {
+                sqlite3_progress_handler(handle, 0, nil, nil)
+            }
+        }
     }
 
     private static let summaryColumns = """
@@ -107,7 +149,11 @@ actor FoodDatabase {
 
     func detail(sourceID: String) -> FoodDetail? {
         guard let handle = sourceID.hasPrefix("branded:") ? branded : db else { return nil }
-        return detail(on: handle, where: "f.source_id = ?", sourceID)
+        if let found = detail(on: handle, where: "f.source_id = ?", sourceID) { return found }
+        // A pack rebuild can file a product under another of its sizes' barcodes: find it by that barcode.
+        guard handle == branded else { return nil }
+        return detail(on: handle, where: "f.id = (SELECT food_id FROM barcode WHERE upc = ?)",
+                      String(sourceID.dropFirst("branded:".count)))
     }
 
     /// A grocery product by barcode (UPC-A, EAN-13, EAN-8, UPC-E), from the branded pack.

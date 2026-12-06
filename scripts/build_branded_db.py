@@ -8,8 +8,11 @@ newest FDC record wins); sizes of the same product share one food, and the `barc
 app searches both with the same code. Ids start at BRANDED_ID_BASE so they never collide with core ids.
 source_id is "branded:<upc>", stable across USDA releases (fdc_ids are not).
 
-Output: data/build/branded.sqlite and Tally/Resources/branded_pack.json (size and SHA-256, which the
+Output: data/build/branded.sqlite and data/build/branded_pack.json (release name, size and SHA-256, which the
 app checks after downloading the pack). Only Python's standard library is used.
+
+Publishing (scripts/publish_branded.sh) uploads the pack as a GitHub Release asset and only then copies the manifest
+into Tally/Resources, so the app never points at a pack that isn't online yet.
 
 Usage: python3 -I scripts/build_branded_db.py [--limit N]   (N products, for a quick test build)
 """
@@ -28,10 +31,13 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 RAW = os.path.join(ROOT, "data", "raw")
 BUILD = os.path.join(ROOT, "data", "build")
 OUT = os.path.join(BUILD, "branded.sqlite")
-MANIFEST = os.path.join(ROOT, "Tally", "Resources", "branded_pack.json")
+MANIFEST = os.path.join(BUILD, "branded_pack.json")
 ZIP_PREFIX = "FoodData_Central_branded_food_csv_"
 
 SCHEMA_VERSION = 2
+# Bumped when the pack is rebuilt from the same USDA release with a better build: the app treats a new release
+# name as an update, and it names the GitHub release tag ("branded-2026-10-29.2").
+PACK_REVISION = 3
 BRANDED_ID_BASE = 10_000_000
 KCAL, PROTEIN, FAT, CARBS, FIBER, SUGAR, SODIUM = 1008, 1003, 1004, 1005, 1079, 2000, 1093
 NUTRIENT_COLUMNS = {KCAL: 0, PROTEIN: 1, FAT: 2, CARBS: 3, FIBER: 4, SUGAR: 5, SODIUM: 6}
@@ -147,10 +153,27 @@ def brand_of(r):
     return nice_case(brand)
 
 
+def plain_serving(label):
+    """A serving worth borrowing from another record of the same barcode: it names an amount ("3/4 cup (27g)"),
+    not the "1 serving" fallback, and isn't for a child's age."""
+    return bool(label) and label != "1 serving" and not AGE_RE.search(label)
+
+
+WITH_MILK_RE = re.compile(r"\s*(\+|\bwith\b|\bw/).*\bmilk\b.*$", re.I)
+
+
 def serving_label(r, grams):
     """("1 cup", 240 g) → "1 cup"; a ml serving says so: "1 cup (240 ml)". None if there's no usable serving."""
     text = (r.get("household_serving_fulltext") or "").strip().lower()
     text = re.sub(r"\s+", " ", text)
+    # USDA joins a qualifier on after a bar: "11 chips | about", "15 crackers | null", "1 muffin | approx.".
+    text = text.split("|", 1)[0].strip(" ,(")
+    if WITH_MILK_RE.search(text):
+        # "3/4 cup with 1/2 cup skim milk": the label's nutrients are for the cereal alone, but some products give
+        # the weight with the milk (150 g). A dry cereal serving is well under 100 g; otherwise there's no serving.
+        if grams >= 100:
+            return None
+        text = WITH_MILK_RE.sub("", text)
     words = [UNIT_WORDS.get(w, w) for w in text.split(" ")] if text else []
     text = " ".join(words)
     if not re.match(r"^(\d|½|¼|¾|one\b)", text) or len(text) > 40:
@@ -161,15 +184,58 @@ def serving_label(r, grams):
     return text
 
 
+COMPANY_WORDS = {"inc", "llc", "co", "company", "corp", "corporation", "ltd", "foods", "food", "brands", "sales",
+                 "the", "usa", "us", "na", "international", "products", "group", "holdings"}
+SIZE_PHRASE_RE = re.compile(r"\b(family|value|party|share|sharing|king|club|mega|jumbo|snack|fun|bulk|bonus|big)"
+                            r"[\s-]+(size|sized|pack|bag)\b", re.I)
+
+
+def words(text):
+    return [w[:-1] if len(w) > 3 and w.endswith("s") and not w.endswith("ss") else w
+            for w in re.findall(r"[a-z0-9%]+", (text or "").lower().replace("'", ""))]
+
+
+def same_product_key(brand, name):
+    """Brand without company words, plus the name's words in any order without a size phrase: "Cheerios Cereal,
+    Family Size" by "General Mills" and "Cheerios Cereal" by "General Mills Sales Inc." share a key."""
+    brand_key = " ".join(w for w in words(brand) if w not in COMPANY_WORDS)
+    return brand_key, " ".join(sorted(set(words(SIZE_PHRASE_RE.sub(" ", name)))))
+
+
+def same_numbers(a, b):
+    """kcal and macros per 100 g as close as label rounding allows between sizes of one product: 5% (or 1 unit),
+    or more for small servings, since a label rounds to the whole gram and the nearest 10 kcal per serving
+    (3 g of protein in a 20 g serving is anywhere from 12.5 to 17.5 g per 100 g)."""
+    grams = min([m["grams"] for m in (a, b) if m["grams"]] or [100.0])
+    slack = {"kcal": 500 / grams, "protein": 50 / grams, "carbs": 50 / grams, "fat": 50 / grams}
+    return all(abs(a[k] - b[k]) <= max(1.0, 0.05 * max(a[k], b[k]), slack[k]) for k in slack)
+
+
+AGE_RE = re.compile(r"\bages?\b|\byears?\b|\byrs?\b|toddler|\bkids?\b|child", re.I)
+
+
+def representative(group):
+    """The record that stands for a product sold in several sizes: one whose serving isn't for a child's age
+    ("3/4 cup (20g) (age 1-3 years)"), the serving most of its sizes print (a single-serve pouch shouldn't set
+    the serving for the box), then the newest record."""
+    servings = collections.Counter((m["label"], m["grams"]) for m in group
+                                   if m["grams"] and not AGE_RE.search(m["label"]))
+    common = servings.most_common(1)[0][0] if servings else None
+    return max(group, key=lambda m: (bool(m["grams"]) and not AGE_RE.search(m["label"] or ""),
+                                     (m["label"], m["grams"]) == common, m["fdc_id"]))
+
+
 def main():
     limit = int(sys.argv[sys.argv.index("--limit") + 1]) if "--limit" in sys.argv else None
     path = find_zip()
-    release = re.search(r"(\d{4}-\d{2}-\d{2})", os.path.basename(path)).group(1)
+    usda_release = re.search(r"(\d{4}-\d{2}-\d{2})", os.path.basename(path)).group(1)
+    release = usda_release + (f".{PACK_REVISION}" if PACK_REVISION > 1 else "")
     z = zipfile.ZipFile(path)
     stats = collections.Counter()
 
     # 1. Product rows: one per UPC, newest fdc_id wins.
     products = {}
+    plain = {}  # upc → (fdc_id, label, grams): the newest record of that barcode with a plain serving
     for r in csv_rows(z, "branded_food.csv"):
         stats["branded_rows"] += 1
         if (r.get("discontinued_date") or "").strip():
@@ -184,19 +250,34 @@ def main():
             stats["skip_no_upc"] += 1
             continue
         fdc_id = int(r["fdc_id"])
-        if upc in products and products[upc]["fdc_id"] > fdc_id:
-            stats["dup_upc"] += 1
-            continue
-        stats["dup_upc"] += upc in products
         grams = num(r.get("serving_size"))
         unit = (r.get("serving_size_unit") or "").strip().lower()
         if unit not in {"g", "grm", "ml", "mlt"} or not grams or grams > 5000:
             grams = None
+        label = serving_label(r, grams) if grams else None
+        if plain_serving(label) and fdc_id > plain.get(upc, (0,))[0]:
+            plain[upc] = (fdc_id, label, grams)
+        if upc in products and products[upc]["fdc_id"] > fdc_id:
+            stats["dup_upc"] += 1
+            continue
+        stats["dup_upc"] += upc in products
         products[upc] = dict(
             fdc_id=fdc_id, upc=upc, brand=brand_of(r), owner=nice_case(r.get("brand_owner") or ""),
             subbrand=nice_case(r.get("subbrand_name") or ""), category=(r.get("branded_food_category") or "").strip(),
-            grams=grams, label=serving_label(r, grams) if grams else None,
+            grams=grams if label else None, label=label,
+            with_milk=bool(grams) and not label and bool(WITH_MILK_RE.search(r.get("household_serving_fulltext") or "")),
         )
+    # The newest record sometimes loses a serving an older record of the same barcode printed: weighed with the
+    # milk ("3/4 cup with 1/2 cup skim milk", 150 g; older records: "3/4 cup (27g)"), missing, or a name instead
+    # of an amount ("Frosted Cheerios", 36 g; older: "1 cup (36g)"). Borrow the older one: whenever the newest
+    # has none, and for a "1 serving" fallback only when the grams agree.
+    for upc, p in products.items():
+        older = plain.get(upc)
+        if not older or plain_serving(p["label"]):
+            continue
+        if p["label"] is None or abs(older[2] - p["grams"]) < 0.5:
+            p["label"], p["grams"] = older[1], older[2]
+            stats["serving_from_older_record"] += 1
     by_fdc = {p["fdc_id"]: p for p in products.values()}
     if limit:
         by_fdc = dict(sorted(by_fdc.items())[-limit:])
@@ -281,8 +362,8 @@ def main():
             prefix='1 2 3'
         );
     """)
-    next_id = BRANDED_ID_BASE + 1
-    seen_names = {}
+    # Rows worth keeping, then sizes of the same product grouped (see same_product_key).
+    groups = {}
     for fdc_id, p in sorted(by_fdc.items()):
         v = values.get(fdc_id)
         description = (p.get("description") or "").strip()
@@ -300,38 +381,51 @@ def main():
         if protein + fat + carbs > 105 or kcal > 950 or (kcal == 0 and protein + fat + carbs > 5):
             stats["skip_implausible"] += 1
             continue
-        brand = p["brand"]
-        name = clean_name(description, brand)
+        name = clean_name(description, p["brand"])
         if not name:
             stats["skip_no_name"] += 1
             continue
-        # Same product in several sizes: keep one per brand + name + calories.
-        key = (brand or "", name.lower(), round(kcal))
-        if key in seen_names:
-            db.execute("INSERT INTO barcode VALUES (?,?)", (p["upc"], seen_names[key]))
-            stats["same_product_other_size"] += 1
-            continue
-        aliases = [a for a in {p["owner"], p["subbrand"]} if a and brand and a.lower() != brand.lower()]
-        fid = next_id
-        next_id += 1
-        seen_names[key] = fid
-        db.execute("INSERT INTO barcode VALUES (?,?)", (p["upc"], fid))
-        db.execute(
-            "INSERT INTO food(id, source_id, source, kind, display_name, description, brand, brand_aliases, category,"
-            " kcal, protein, carbs, fat, fiber, sugar, sodium, kcal_estimated, serving_only, data_year)"
-            " VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
-            (fid, f"branded:{p['upc']}", "branded", "branded", name, description, brand,
-             "|".join(sorted(aliases)) or None, p["category"] or None,
-             round(kcal, 2), round(protein, 3), round(carbs, 3), round(fat, 3),
-             fiber if fiber is None else round(fiber, 3), sugar if sugar is None else round(sugar, 3),
-             sodium if sodium is None else round(sodium, 2), estimated, 0, None))
-        if p["grams"]:
-            db.execute("INSERT INTO portion VALUES (?,?,?,?)", (fid, 0, p["label"], round(p["grams"], 2)))
-            stats["with_serving"] += 1
-        fts_keywords = " ".join(x for x in [brand, *aliases] if x)
-        db.execute("INSERT INTO food_fts(rowid, display_name, keywords, description) VALUES (?,?,?,?)",
-                   (fid, name, fts_keywords, p["category"]))
-        stats["foods"] += 1
+        row = p | dict(name=name, description=description, kcal=kcal, protein=protein, carbs=carbs, fat=fat,
+                       fiber=fiber, sugar=sugar, sodium=sodium, estimated=estimated)
+        if p["with_milk"] and p["grams"] and kcal < 250:
+            # A dry serving borrowed for a record weighed with the milk only fits if the numbers per 100 g are the
+            # cereal's alone (about 350-420 kcal), not cereal and milk together.
+            row["grams"] = row["label"] = None
+            stats["milk_serving_dropped"] += 1
+        bucket = groups.setdefault(same_product_key(p["brand"], name), [])
+        for group in bucket:
+            if same_numbers(group[0], row):
+                group.append(row)
+                break
+        else:
+            bucket.append([row])
+
+    next_id = BRANDED_ID_BASE + 1
+    for bucket in groups.values():
+        for group in bucket:
+            p = representative(group)
+            stats["same_product_other_size"] += len(group) - 1
+            brand = p["brand"]
+            aliases = [a for a in {p["owner"], p["subbrand"]} if a and brand and a.lower() != brand.lower()]
+            fid = next_id
+            next_id += 1
+            db.executemany("INSERT INTO barcode VALUES (?,?)", [(m["upc"], fid) for m in group])
+            db.execute(
+                "INSERT INTO food(id, source_id, source, kind, display_name, description, brand, brand_aliases,"
+                " category, kcal, protein, carbs, fat, fiber, sugar, sodium, kcal_estimated, serving_only, data_year)"
+                " VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                (fid, f"branded:{p['upc']}", "branded", "branded", p["name"], p["description"], brand,
+                 "|".join(sorted(aliases)) or None, p["category"] or None,
+                 round(p["kcal"], 2), round(p["protein"], 3), round(p["carbs"], 3), round(p["fat"], 3),
+                 *(x if x is None else round(x, 3) for x in (p["fiber"], p["sugar"])),
+                 p["sodium"] if p["sodium"] is None else round(p["sodium"], 2), p["estimated"], 0, None))
+            if p["grams"]:
+                db.execute("INSERT INTO portion VALUES (?,?,?,?)", (fid, 0, p["label"], round(p["grams"], 2)))
+                stats["with_serving"] += 1
+            fts_keywords = " ".join(x for x in [brand, *aliases] if x)
+            db.execute("INSERT INTO food_fts(rowid, display_name, keywords, description) VALUES (?,?,?,?)",
+                       (fid, p["name"], fts_keywords, p["category"]))
+            stats["foods"] += 1
 
     db.executemany("INSERT INTO meta VALUES (?,?)", [
         ("schema_version", str(SCHEMA_VERSION)),

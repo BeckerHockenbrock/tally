@@ -28,6 +28,15 @@ NICHE_WORDS = {"baby", "babyfood", "infant", "formula", "toddler"}
 SUBSTITUTE_WORDS = {"meatless", "imitation", "substitute", "vegetarian", "vegan", "replacement"}
 USAGE_BOOST = 5.0  # points for a food you log all the time (usage 1.0) that fully matches the query
 PERSONAL_LIMIT = 5  # most of your own foods listed first ("Your foods"), ahead of the normal ranking
+# Words that don't make a product a variant: category nouns and default flavors. A named brand's product whose name is
+# only these, the brand and the query ("Cheerios Cereal", "Lay's Regular", "Pringles Crisps Original") is its plain
+# product (see plain_product_first).
+PLAIN_PRODUCT_WORDS = {"cereal", "cookie", "cookies", "cracker", "crackers", "chip", "chips", "crisp",
+                       "crisps", "bar", "bars", "snack", "snacks", "potato", "tortilla", "candy", "original",
+                       "regular", "classic", "plain", "the"}
+DEFAULT_FLAVOR_WORDS = {"original", "regular", "classic", "plain"}  # name a plain product that doesn't repeat its brand
+PLAIN_PRODUCT_WINDOW = 100  # how far down the ranking a brand's plain product is looked for
+BRAND_LIMIT = 2  # brands and chains not named in a query about a generic food, before the generic foods run out
 
 
 def tokens(text):
@@ -87,29 +96,50 @@ def chain_words(row, query_words):
     return found or None
 
 
+def brand_rest(row, query_words, prefix_last):
+    """For a product or chain item whose brand is named: (brand words, the other query words, whether the last of
+    those is being typed). Once named, the brand's words are left out of the name matching, one query word per brand
+    word: "chipotle chicken" scores "Chicken" as a match for "chicken", and "taco bell taco" is about "taco". The
+    other words are [] for a query that is only the brand ("pringles"). (None, query_words, prefix_last) otherwise."""
+    if row["kind"] not in BRANDED_KINDS:
+        return None, query_words, prefix_last
+    brand_words = chain_words(row, query_words)
+    if not brand_words:
+        return None, query_words, prefix_last
+    rest = list(query_words)
+    for w in brand_words:
+        rest.remove(w)
+    return brand_words, rest, prefix_last and bool(rest) and rest[-1] == query_words[-1]
+
+
+def matches_rest(row, query_words, prefix_last):
+    """Whether every query word that isn't the row's named brand matches a word of its name or nicknames (always, for a
+    query that is only the brand)."""
+    _, rest, prefix_last = brand_rest(row, query_words, prefix_last)
+    words = tokens(row["display_name"]) + tokens(row["keywords"] or "")
+    n = len(rest)
+    return all(any(word_match(q, w, prefix_last and i == n - 1) for w in words) for i, q in enumerate(rest))
+
+
 def score(row, query_words, prefix_last, bm25_position):
     name = row["display_name"]
     name_words = tokens(name)
     if not name_words:
         return -100.0
     restaurant_bonus = 0.0
+    brand_words, rest, rest_prefix = brand_rest(row, query_words, prefix_last)
+    if rest:
+        query_words, prefix_last = rest, rest_prefix
     if row["kind"] in BRANDED_KINDS:
-        # Chains and brands only rank up when named ("burger king", not "burger"). Once named, their words
-        # are left out of the name matching: "chipotle chicken" scores "Chicken" as a match for "chicken".
-        brand_words = chain_words(row, query_words)
-        if brand_words:
-            restaurant_bonus = 3.0
-            last = query_words[-1]
-            rest = [q for q in query_words if q not in brand_words]
-            if rest:
-                prefix_last = prefix_last and rest[-1] == last
-                query_words = rest
-        else:
-            restaurant_bonus = -3.0
+        # Chains and brands only rank up when named ("burger king", not "burger").
+        restaurant_bonus = 3.0 if brand_words else -3.0
     n = len(query_words)
     is_prefix = [prefix_last and i == n - 1 for i in range(n)]
-    # Nicknames ("coke" for "Soda, cola") count as name words for matching.
-    match_words = name_words + tokens(row["keywords"] or "")
+    # Nicknames ("coke" for "Soda, cola") count as name words for matching, and so does a grocery brand when it is the
+    # whole query: "pringles" matches Pringles' "Crisps Original" as well as Kellogg's "Pringles Crisps Sriracha".
+    # (Chain menus keep favoring names with the chain's words: "pizza hut" opens with pizza, not breadsticks.)
+    brand_match = tokens(row["brand"] or "") if brand_words and not rest and row["kind"] == "branded" else []
+    match_words = name_words + tokens(row["keywords"] or "") + brand_match
     matched = sum(max(word_match(q, w, is_prefix[i]) for w in match_words) for i, q in enumerate(query_words))
     fraction = matched / n
     s = 3.0 * fraction
@@ -123,8 +153,14 @@ def score(row, query_words, prefix_last, bm25_position):
 
     # The name's first segment is exactly the query: "Banana, raw" beats "Banana split".
     segment = [singular(w) for w in tokens(name.split(",")[0])]
-    if segment == [singular(q) for q in query_words]:
+    query_key = [singular(q) for q in query_words]
+    if segment == query_key:
         s += 2.0
+    # Or a hand-written nickname (after the "|") is exactly the query ("cheerios" for "Cereal, toasted oats"):
+    # it counts as the name's head and first segment.
+    elif "|" in (row["keywords"] or "") and any(
+            [singular(w) for w in tokens(p)] == query_key for p in row["keywords"].rsplit("|", 1)[1].split(",")):
+        s += 3.0 * (1 - head) + 2.0
 
     # The plain form of a food: "Pear, raw" beats "Pear, dried"; "Broccoli, cooked" beats "Broccoli, pickled".
     segments = [seg.strip().lower() for seg in name.split(",")]
@@ -187,6 +223,113 @@ def add_personal(personal, candidates, query_words, prefix_last):
     return out
 
 
+COMPANY_WORDS = {"inc", "llc", "co", "company", "corp", "corporation", "the", "ltd", "foods", "brands"}
+
+
+def same_food_key(row):
+    """Name words in any order, singular, plus the brand without company words: "Chunk Light Tuna in Water" by
+    "Harris Teeter" and "Tuna in Water, Chunk Light" by "Harris-Teeter Inc." share a key."""
+    name = " ".join(sorted(singular(w) for w in tokens(row["display_name"])))
+    brand = "".join(w for w in tokens(row["brand"] or "") if w not in COMPANY_WORDS)
+    return name, brand
+
+
+def same_numbers(a, b):
+    """kcal and macros per 100 g within 5% (or 1 unit) of each other."""
+    return all(abs(a[k] - b[k]) <= max(1.0, 0.05 * max(a[k], b[k])) for k in ("kcal", "protein", "carbs", "fat"))
+
+
+def unnamed_brand(row, query_words):
+    return row["kind"] in BRANDED_KINDS and not row["personal"] and chain_words(row, query_words) is None
+
+
+def limit_brands(ranked, query_words):
+    """Lists at most BRAND_LIMIT products and chain items whose brand isn't typed ahead of the rest; the others
+    follow everything else. Applies unless the best result (past "Your foods") is itself one of them: "white rice"
+    and "olive oil" open with a generic food, so store brands can't crowd it.
+    Naming the brand ("minute rice", "chobani") lifts the limit for that brand, and a query that only products
+    match well ("doritos") ranks as usual."""
+    best = next((r for _, r in ranked if not r["personal"]), None)
+    if best is None or unnamed_brand(best, query_words):
+        return ranked
+    kept, moved = [], []
+    shown = 0
+    for s, r in ranked:
+        if unnamed_brand(r, query_words):
+            if shown == BRAND_LIMIT:
+                moved.append((s, r))
+                continue
+            shown += 1
+        kept.append((s, r))
+    return kept + moved
+
+
+def is_plain_product(row, query_words):
+    """A grocery product named with every query word and otherwise only its brand and PLAIN_PRODUCT_WORDS ("Cheerios
+    Cereal" for "cheerios"). A product that doesn't repeat its brand counts when it names a default flavor ("Crisps
+    Original" by Pringles), but "Chips" by Doritos doesn't say which chips. Chain menus have no plain product."""
+    if row["kind"] != "branded":
+        return False
+    name_words = tokens(row["display_name"])
+    brand_tokens = set(tokens(row["brand"] or "")) | set(tokens(row["brand_aliases"] or ""))
+    in_name = all(any(word_match(q, w, False) for w in name_words) for q in query_words)
+    if not in_name and not (DEFAULT_FLAVOR_WORDS.intersection(name_words)
+                            and all(any(word_match(q, w, False) for w in name_words + list(brand_tokens))
+                                    for q in query_words)):
+        return False
+    return all(w in PLAIN_PRODUCT_WORDS or w in brand_tokens or any(word_match(q, w, False) for q in query_words)
+               for w in name_words)
+
+
+def chain_first(ranked, query_words, prefix_last):
+    """When the query names a chain that also sells groceries ("taco bell taco", "chick fil a sauce"), its menu items
+    that match every other query word take the places of that brand's rows, ahead of its grocery products (seasoning
+    mix, bottled sauce). Groceries the menu doesn't match keep their place ("taco bell taco seasoning"), and so does a
+    product named just what was typed that the menu lacks ("Arby's Sauce": the 2018 menu has no sauce packets)."""
+    chains = {frozenset(w) for _, r in ranked if r["kind"] == "restaurant" and not r["personal"]
+              for w in [chain_words(r, query_words)] if w}
+    if not chains:
+        return ranked
+    # The chain's grocery brands include ones named after a product of it ("Wendy's Frosty" for "wendys frosty").
+    group = [i for i, (_, r) in enumerate(ranked) if r["kind"] in BRANDED_KINDS and not r["personal"]
+             for w in [chain_words(r, query_words)] if w and any(c <= w for c in chains)]
+    menu_names = {name_key(ranked[i][1]["display_name"]) for i in group if ranked[i][1]["kind"] == "restaurant"}
+    query_key = name_key(" ".join(query_words))
+
+    def first(r):
+        if r["kind"] == "restaurant":
+            return matches_rest(r, query_words, prefix_last)
+        return name_key(r["display_name"]) == query_key and query_key not in menu_names
+
+    lead = [i for i in group if first(ranked[i][1])]
+    if not any(ranked[i][1]["kind"] == "restaurant" for i in lead) or lead == group[:len(lead)]:
+        return ranked
+    order = lead + [i for i in group if i not in set(lead)]
+    out = list(ranked)
+    for slot, i in zip(group, order):
+        out[slot] = ranked[i]
+    return out
+
+
+def name_key(text):
+    """A name's words, singular, in any order."""
+    return " ".join(sorted(singular(w) for w in tokens(text)))
+
+
+def plain_product_first(ranked, query_words):
+    """When the query names a brand ("cheerios", "lays"), its plain product ("Cheerios Cereal", "Lay's Regular")
+    takes the place of the brand's best-scored product. Only grocery products of a named brand trade places, so a
+    brand never moves above a generic food or its own chain menu this way."""
+    named = [i for i, (_, r) in enumerate(ranked[:PLAIN_PRODUCT_WINDOW])
+             if r["kind"] == "branded" and not r["personal"] and chain_words(r, query_words) is not None]
+    plain = next((i for i in named if is_plain_product(ranked[i][1], query_words)), None)
+    if plain is None or plain == named[0]:
+        return ranked
+    ranked = list(ranked)
+    ranked.insert(named[0], ranked.pop(plain))
+    return ranked
+
+
 def query_words(query):
     words = tokens(query)
     return [w for w in words if w not in QUERY_STOP_WORDS] or words
@@ -234,12 +377,22 @@ def search(db, query, limit=25, branded=None, personal=()):
     first = [i for i, _ in mine[:PERSONAL_LIMIT]]
     rest = [i for i in range(len(ranked)) if i not in set(first)]
     ranked = [(ranked[i][0], ranked[i][1] | {"personal": i in first}) for i in first + rest]
-    results, seen = [], set()
+    ranked = limit_brands(ranked, words)
+    ranked = chain_first(ranked, words, prefix_last)
+    ranked = plain_product_first(ranked, words)
+    results, seen, shown = [], set(), {}
     for s, r in ranked:
         key = (r["display_name"].lower(), r["brand"])
         if key in seen:  # USDA has a few exact-duplicate names; show the best-scored one.
             continue
+        # The same product listed twice by the grocery data ("Diced Tomatoes" by "Fresh & Easy" and by "Fresh&Easy",
+        # "Taco Seasoning Mix" by "McCormick & Company, Inc." and "Mccormick & Company, Inc.", same numbers): show
+        # the best-scored one.
+        food_key = same_food_key(r)
+        if any(same_numbers(r, other) for other in shown.get(food_key, ())):
+            continue
         seen.add(key)
+        shown.setdefault(food_key, []).append(r)
         results.append(dict(r) | {"score": round(s, 2)})
         if len(results) == limit:
             break

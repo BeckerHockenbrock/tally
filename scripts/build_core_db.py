@@ -22,6 +22,8 @@ import sqlite3
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import datacheck  # noqa: E402
+import foodsearch  # noqa: E402
 import menustat  # noqa: E402
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -31,10 +33,12 @@ SCRIPT_DATA = os.path.join(ROOT, "scripts", "data")
 OUT = os.path.join(BUILD, "core.sqlite")
 APP_COPY = os.path.join(ROOT, "Tally", "Resources", "core.sqlite")
 
-SCHEMA_VERSION = 2
+ALIAS_PREFIX = "tally:"  # verified_foods.csv rows named by Tally, with a USDA record's numbers (see main)
+SCHEMA_VERSION = 4  # 3: issues and verified columns; 4: duplicate_of
 
 # Canonical FDC nutrient ids for the columns stored directly on `food`.
 KCAL, PROTEIN, FAT, CARBS, FIBER, SUGAR, SODIUM = 1008, 1003, 1004, 1005, 1079, 2000, 1093
+ALCOHOL = 1018
 FALLBACKS = {
     KCAL: [1008, 2048, 2047],
     FAT: [1004, 1085],
@@ -44,6 +48,10 @@ FALLBACKS = {
 # Energy rows that are just alternatives to the main kcal value; never stored as micros.
 ENERGY_IDS = {1008, 1062, 2047, 2048}
 COLUMN_IDS = {PROTEIN, FAT, CARBS, FIBER, SUGAR, SODIUM, 1085, 1050, 1063} | ENERGY_IDS
+
+# Ranking prior for verified foods (verified_foods.csv), replacing any food_overrides.csv boost. Scaled by how much of
+# the query the name matches (foodsearch.score), so "Egg, whole" leads "egg" but not "eggplant".
+VERIFIED_BOOST = 4.0
 
 SR_DROP_CATEGORIES = {"Quality Control Materials", "Branded Food Products Database"}
 SR_RESTAURANT_CATEGORIES = {"Fast Foods", "Restaurant Foods"}
@@ -245,6 +253,137 @@ def load_overrides():
     return out
 
 
+def pick(n, nid):
+    """A nutrient from one food's {nutrient_id: amount}, trying FALLBACKS ids in order."""
+    for candidate in FALLBACKS.get(nid, [nid]):
+        if candidate in n:
+            return n[candidate]
+    return None
+
+
+def macros_of(n):
+    """kcal/protein/carbs/fat per 100 g from a food's nutrients, or None without protein, carbs and fat."""
+    protein, fat, carbs = pick(n, PROTEIN), pick(n, FAT), pick(n, CARBS)
+    if protein is None or fat is None or carbs is None:
+        return None
+    kcal = pick(n, KCAL)
+    if kcal is None:
+        kcal = protein * 4 + carbs * 4 + fat * 9
+    return dict(kcal=kcal, protein=protein, carbs=carbs, fat=fat)
+
+
+def load_verified():
+    """scripts/data/verified_foods.csv rows (see the header of that file)."""
+    with open(os.path.join(SCRIPT_DATA, "verified_foods.csv"), newline="", encoding="utf-8") as f:
+        return [r for r in csv.DictReader(line for line in f if not line.startswith("#"))]
+
+
+SPOON_RE = re.compile(r"\b(tbsp|tablespoons?|tsp|teaspoons?|pats?|packets?|individual|fl oz)\b", re.I)
+SMALL_PORTION_G = 20
+FLUID_OUNCE_RE = re.compile(r"^1 fl oz\b")
+DRINK_RE = re.compile(r"^1 (cup|can|glass|bottle|juice box)\b")
+SMALL_SIZE_RE = re.compile(r"\b(small|miniature|mini|thin|kids|any size)\b")
+MEDIUM_SIZE_RE = re.compile(r"\b(medium|regular)\b")
+WHOLE_ITEM_G = 300  # a whole cake, loaf, roast or recipe: past this and WHOLE_ITEM_KCAL, a smaller portion goes first
+WHOLE_ITEM_KCAL = 400
+WHOLE_ITEM_RE = re.compile(r"\b(head|bunch|loaf|cake|recipe|package|roast)\b")
+SPOON_ONLY_RE = re.compile(r"^1 (tbsp|tablespoon|tsp|teaspoon)\b")
+
+
+def order_portions(items, kcal):
+    """USDA portions in the order the app offers them. The first is what a search row shows ("1 cup · 104 kcal")
+    and what one-tap "+" logs, so it should be an amount people eat:
+    - a single small piece ("1 grape", "1 berry", "1 leaf", "1 slice, snack-size") goes last: under
+      SMALL_PORTION_G grams nobody logs one, unless it's a spoonful or packet (ketchup, butter);
+    - "1 fl oz" of a drink gives way to its cup, can, glass or bottle;
+    - "1 small", "1 miniature", "1 thin slice", "1 kids meal order", "1 piece, any size" give way to medium or
+      regular;
+    - "1 cup" of something dense (oil, mayonnaise, sugar: 300+ kcal per 100 g) gives way to a spoonful;
+    - a whole cake, loaf, roast, head of lettuce, recipe or package (over WHOLE_ITEM_G grams, and either
+      WHOLE_ITEM_KCAL kcal or named so) gives way to the next portion that isn't, else to the first small one;
+    - a drink that only has "1 fl oz" gets "1 cup (8 fl oz)", eight times USDA's own fluid-ounce weight.
+    ", NFS" is dropped from labels, and "1 oz yields" (a cooking yield, not an amount you eat) is left out."""
+    out, small, seen = [], [], set()
+    for label, grams in items:
+        if "yields" in label.lower():
+            continue
+        label = re.sub(r",? NFS\b", "", label).strip()
+        if not label or label in seen:
+            continue
+        seen.add(label)
+        (small if grams < SMALL_PORTION_G and not SPOON_RE.search(label) else out).append((label, grams))
+    if out:
+        first = out[0][0]
+        rule = (DRINK_RE if FLUID_OUNCE_RE.search(first) else
+                MEDIUM_SIZE_RE if SMALL_SIZE_RE.search(first) else
+                SPOON_ONLY_RE if first.startswith("1 cup") and kcal >= 300 else None)
+        better = next((p for p in out[1:] if rule and rule.search(p[0])), None)
+        if better:
+            out.remove(better)
+            out.insert(0, better)
+        label, grams = out[0]
+        if grams > WHOLE_ITEM_G and (kcal * grams / 100 > WHOLE_ITEM_KCAL or WHOLE_ITEM_RE.search(label)):
+            better = next((p for p in out[1:] if SMALL_PORTION_G <= p[1] <= WHOLE_ITEM_G
+                           and not FLUID_OUNCE_RE.search(p[0])), None)
+            if better:
+                out.remove(better)
+                out.insert(0, better)
+            elif small:  # "1 slice" of a whole pepperoni, "1 tablespoon" of a package of gravy mix
+                out.insert(0, small.pop(0))
+        elif FLUID_OUNCE_RE.search(label) and "1 cup (8 fl oz)" not in seen:
+            out.insert(0, ("1 cup (8 fl oz)", round(grams * 8, 1)))
+    return out + small
+
+
+def parse_portions(text):
+    """verified_foods.csv portions: "1 large=50|1 cup, chopped=91" → [("1 large", 50.0), ("1 cup, chopped", 91.0)]."""
+    out = []
+    for part in (text or "").split("|"):
+        if part.strip():
+            label, _, grams = part.rpartition("=")
+            try:
+                out.append((label.strip(), float(grams)))
+            except ValueError:
+                sys.exit(f"verified_foods.csv: bad portion {part!r} (expected label=grams)")
+    return out
+
+
+def verify(db, verified_rows, nutrients, auto_reference):
+    """Sets food.verified for verified_foods.csv. Returns a list of errors (the build fails on any): a food that
+    is missing, has a data issue, has no reference when it needs one, or disagrees with its reference."""
+    errors, seen = [], set()
+    for r in verified_rows:
+        sid = r["source_id"].strip()
+        if sid in seen:
+            errors.append(f"{sid}: listed twice")
+            continue
+        seen.add(sid)
+        row = db.execute("SELECT id, display_name, kcal, protein, carbs, fat, issues FROM food WHERE source_id = ?",
+                         (sid,)).fetchone()
+        if row is None:
+            errors.append(f"{sid}: not in core.sqlite")
+            continue
+        fid, name, kcal, protein, carbs, fat, issues = row
+        if issues:
+            errors.append(f"{sid} {name}: data issues ({issues})")
+            continue
+        ref = r["reference"].strip() or auto_reference.get(sid)
+        if not ref and sid.startswith("fndds:"):
+            errors.append(f"{sid} {name}: FNDDS foods need a reference (not built from a single SR food)")
+            continue
+        if ref:
+            ref_macros = macros_of(nutrients.get(ref.split(":", 1)[1], {}))
+            if ref_macros is None:
+                errors.append(f"{sid} {name}: reference {ref} not found")
+                continue
+            off = datacheck.disagreements(dict(kcal=kcal, protein=protein, carbs=carbs, fat=fat), ref_macros)
+            if off:
+                errors.append(f"{sid} {name}: disagrees with {ref} ({', '.join(off)})")
+                continue
+        db.execute("UPDATE food SET verified = 1 WHERE id = ?", (fid,))
+    return errors
+
+
 # ---------------------------------------------------------------- build
 
 
@@ -252,12 +391,50 @@ def norm(text):
     return " ".join(re.findall(r"[a-z0-9%]+", text.lower().replace("'", "")))
 
 
+FTS_ROWS = {}
+NFS_RE = re.compile(r"\bNFS\b|\bNS as to\b")
+NAME_FILLER = {"nfs", "n", "ns", "as", "to", "or", "and", "with"}
+
+
+def find_duplicates(db):
+    """{id: source_id it repeats}: generic foods left out of search because another generic food has exactly
+    their numbers (kcal, macros, fiber, sugar, sodium) under a name that says at least as much. The row stays,
+    so logged entries and recents still open it.
+    - FNDDS "not further specified" foods, when the other food's name has all of their words. FNDDS fills an NFS
+      food with its most common kind: "Rice, cooked" is "Rice, white, cooked, no added fat", "Grits" is
+      "Grits, ..., fat added". Search shows the name that says what it is.
+    - A verified food's copy that only adds "no added fat" ("Rice, brown, cooked, no added fat").
+    Zero-calorie foods (water, tea, diet soda) share numbers without being the same food: left alone."""
+    def words(name):
+        return {foodsearch.singular(w) for w in foodsearch.tokens(name)} - NAME_FILLER
+
+    groups = collections.defaultdict(list)
+    for row in db.execute("""SELECT id, source_id, display_name, description, verified,
+                                    kcal, protein, carbs, fat, fiber, sugar, sodium
+                             FROM food WHERE kind = 'generic'"""):
+        groups[tuple(round(x or 0, 1) for x in row[5:])].append(row)
+    out = {}
+    for key, group in groups.items():
+        if key[0] < 5:
+            continue
+        for fid, _, name, description, verified, *_ in group:
+            if verified:
+                continue
+            if NFS_RE.search(description):
+                keep = [o for o in group if o[0] != fid and not NFS_RE.search(o[3]) and words(name) <= words(o[2])]
+            else:
+                keep = [o for o in group if o[4] and words(o[2]) <= words(name)
+                        and words(name) - words(o[2]) <= {"no", "added", "fat"}]
+            if keep:
+                out[fid] = min(keep, key=lambda o: (not o[4], len(o[2]), o[0]))[1]
+    return out
+
+
 def insert_food(db, fid, row, keywords, portion_rows):
     row = {"id": fid, **row}
     cols = ", ".join(row)
     db.execute(f"INSERT INTO food ({cols}) VALUES ({', '.join('?' * len(row))})", list(row.values()))
-    db.execute("INSERT INTO food_fts(rowid, display_name, keywords, description) VALUES (?,?,?,?)",
-               (fid, row["display_name"], keywords, row["description"]))
+    FTS_ROWS[fid] = (row["display_name"], keywords, row["description"])  # indexed at the end, minus duplicates
     for seq, (label, grams) in enumerate(portion_rows):
         db.execute("INSERT INTO portion VALUES (?,?,?,?)", (fid, seq, label, round(grams, 2)))
 
@@ -311,9 +488,37 @@ def main():
         foods.append(dict(id=f"foundation:{r['fdc_id']}", source="foundation", fdc_id=r["fdc_id"], kind="generic",
                           description=r["description"], category=fdn_cats.get(r["food_category_id"], ""), brand=None))
 
+    # Verified foods: an FNDDS food built from one SR food is checked against that SR food.
+    verified_rows = load_verified()
+    # A "tally:" food is a common name USDA has no record of its own for, taking its numbers and portions from the
+    # USDA record named as its reference: jasmine and basmati rice are long-grain white rice.
+    usda = {}
+    for prefix, directory in (("sr", sr_dir), ("foundation", fdn_dir)):
+        for r in rows(directory, "food.csv"):
+            usda[f"{prefix}:{r['fdc_id']}"] = r["description"]
+    for r in verified_rows:
+        sid, ref = r["source_id"].strip(), r["reference"].strip()
+        if not sid.startswith(ALIAS_PREFIX):
+            continue
+        if ref not in usda:
+            sys.exit(f"verified_foods.csv: {sid} needs an SR or Foundation reference (got {ref!r})")
+        source, fdc_id = ref.split(":", 1)
+        foods.append(dict(id=sid, source=source, fdc_id=fdc_id, kind="generic",
+                          description=f"{r['name'].strip()} (USDA: {usda[ref]})", category="", brand=None))
+    sr_by_ndb = {v: k for k, v in ndb.items()}
+    auto_reference = {}
+    for fdc_id, items in inputs.items():
+        if len(items) == 1 and items[0]["sr_code"] in sr_by_ndb:
+            auto_reference[f"fndds:{fdc_id}"] = f"sr:{sr_by_ndb[items[0]['sr_code']]}"
+
     by_source = collections.defaultdict(set)
     for f in foods:
         by_source[f["source"]].add(f["fdc_id"])
+    for r in verified_rows:  # references may be foods the build drops (SR copies of FNDDS foods)
+        ref = r["reference"].strip() or auto_reference.get(r["source_id"].strip(), "")
+        if ref:
+            source, fdc_id = ref.split(":", 1)
+            by_source[source].add(fdc_id)
     nutrients = {}
     nutrients.update(load_nutrients(fndds_dir, by_source["fndds"], nbr_to_id))
     nutrients.update(load_nutrients(sr_dir, by_source["sr"]))
@@ -325,6 +530,7 @@ def main():
 
     synonyms = load_synonyms()
     overrides = load_overrides()
+    verified_by_id = {r["source_id"].strip(): r for r in verified_rows}
 
     os.makedirs(BUILD, exist_ok=True)
     if os.path.exists(OUT):
@@ -345,12 +551,15 @@ def main():
             category TEXT,
             niche INTEGER NOT NULL DEFAULT 0, -- baby food, formula...: ranked down
             boost REAL NOT NULL DEFAULT 0,    -- hand-curated ranking prior
-            keywords TEXT,                    -- nicknames that count as name words in ranking ("coke pepsi")
+            keywords TEXT,                    -- nicknames that count as name words ("coke pepsi"); hand-written phrases after a "|"
             kcal REAL NOT NULL, protein REAL NOT NULL, carbs REAL NOT NULL, fat REAL NOT NULL,
             fiber REAL, sugar REAL, sodium REAL,
             kcal_estimated INTEGER NOT NULL DEFAULT 0,
             serving_only INTEGER NOT NULL DEFAULT 0, -- no known weight: one nominal 100 g serving, no g/oz
-            data_year INTEGER                 -- year the nutrition was published (restaurants)
+            data_year INTEGER,                -- year the nutrition was published (restaurants)
+            issues TEXT,                      -- ","-separated scripts/datacheck.py codes; NULL when the numbers check out
+            verified INTEGER NOT NULL DEFAULT 0, -- checked by hand against a second source (verified_foods.csv)
+            duplicate_of TEXT                 -- source_id of the food it repeats; left out of search, kept for logs
         );
         CREATE TABLE portion(
             food_id INTEGER NOT NULL REFERENCES food(id),
@@ -380,35 +589,38 @@ def main():
     next_id = 1
     for f in foods:
         n = nutrients.get(f["fdc_id"], {})
-
-        def pick(nid):
-            for candidate in FALLBACKS.get(nid, [nid]):
-                if candidate in n:
-                    return n[candidate]
-            return None
-
-        protein, fat, carbs = pick(PROTEIN), pick(FAT), pick(CARBS)
-        if protein is None or fat is None or carbs is None:
+        m = macros_of(n)
+        if m is None:
             stats["skipped_no_macros"] += 1
             continue
-        kcal, estimated = pick(KCAL), 0
-        if kcal is None:
-            kcal, estimated = protein * 4 + carbs * 4 + fat * 9, 1
+        kcal, protein, carbs, fat = m["kcal"], m["protein"], m["carbs"], m["fat"]
+        estimated = 0 if pick(n, KCAL) is not None else 1
 
         override = overrides.get(f["id"], {})
         name, brand = clean_name(f["description"])
         f["brand"] = f["brand"] or brand
         name = (override.get("display_name") or "").strip() or name
         boost = float(override.get("boost") or 0)
+        custom = []
+        v = verified_by_id.get(f["id"])
+        if v:  # verified: its own clean name, extra search words and portions, and ranked up
+            name = (v.get("name") or "").strip() or name
+            boost = VERIFIED_BOOST + float(v.get("boost") or 0)  # name match decides among them, plus any nudge
+            custom = parse_portions(v.get("portions"))
         text = f"{f['description']} {name}"
         keywords = [words for pattern, words in synonyms if pattern.search(text)]
-        if override.get("keywords"):
-            keywords.append(override["keywords"])
+        # Hand-written nicknames (overrides, verified foods) go after a "|", one phrase per comma: a search that
+        # is exactly one of them ranks the food as if it were its name (see foodsearch.score).
+        phrases = [k for k in (override.get("keywords"), (v or {}).get("keywords")) if (k or "").strip()]
+        if phrases:
+            keywords.append("| " + ", ".join(k.strip() for k in phrases))
         nicknames = " ".join(keywords)
         if f["brand"]:
             keywords.append(f["brand"])
         niche = 1 if NICHE_PATTERN.search(f"{f['description']} {f['category']}") or NICHE_PATTERN.search(name) else 0
 
+        if v and not f["brand"]:
+            f["kind"] = "generic"  # an unbranded SR "Fast foods" item picked as the plain food ("Hamburger, fast food")
         if f["source"] == "sr" and f["kind"] == "restaurant" and f["brand"] and norm(f["brand"]) in chain_keys:
             stats["sr_dropped_menustat_chain"] += 1
             continue
@@ -420,13 +632,19 @@ def main():
 
         fid = next_id
         next_id += 1
+        fiber, sugar = pick(n, FIBER), pick(n, SUGAR)
+        food_portions = custom + [p for p in order_portions(portions.get(f["fdc_id"], []), kcal)
+                                  if p[0] not in {c[0] for c in custom}]
+        issues = datacheck.issues(kcal, protein, carbs, fat, fiber, sugar, alcohol=n.get(ALCOHOL))
+        for code in issues:
+            stats[f"issue_{code}"] += 1
         insert_food(db, fid, dict(
             source_id=f["id"], source=f["source"], kind=f["kind"], display_name=name, description=f["description"],
             brand=f["brand"], category=f["category"], niche=niche, boost=boost, keywords=nicknames or None,
             kcal=round(kcal, 2),
-            protein=protein, carbs=carbs, fat=fat, fiber=pick(FIBER), sugar=pick(SUGAR), sodium=pick(SODIUM),
-            kcal_estimated=estimated), " ".join(keywords), portions.get(f["fdc_id"], []))
-        stats["portions"] += len(portions.get(f["fdc_id"], []))
+            protein=protein, carbs=carbs, fat=fat, fiber=fiber, sugar=sugar, sodium=pick(n, SODIUM),
+            kcal_estimated=estimated, issues=",".join(issues) or None), " ".join(keywords), food_portions)
+        stats["portions"] += len(food_portions)
         for nid, amount in n.items():
             if nid in COLUMN_IDS or nid not in defs:
                 continue
@@ -439,6 +657,10 @@ def main():
     for r in menustat.load(synonyms):
         fid = next_id
         next_id += 1
+        issues = datacheck.issues(r["kcal"], r["protein"], r["carbs"], r["fat"], r["fiber"], r["sugar"],
+                                  per_100g=not r["serving_only"])
+        for code in issues:
+            stats[f"issue_{code}"] += 1
         insert_food(db, fid, dict(
             source_id=r["id"], source=r["source"], kind=r["kind"], display_name=r["name"],
             description=r["description"], brand=r["brand"], brand_aliases=r["brand_aliases"],
@@ -446,11 +668,44 @@ def main():
             kcal=round(r["kcal"], 2),
             protein=round(r["protein"], 3), carbs=round(r["carbs"], 3), fat=round(r["fat"], 3),
             fiber=r["fiber"] and round(r["fiber"], 3), sugar=r["sugar"] and round(r["sugar"], 3),
-            sodium=r["sodium"] and round(r["sodium"], 2), serving_only=r["serving_only"], data_year=r["data_year"]),
+            sodium=r["sodium"] and round(r["sodium"], 2), serving_only=r["serving_only"], data_year=r["data_year"],
+            issues=",".join(issues) or None, verified=0 if issues else r["verified"]),
             r["keywords"], r["portions"])
         stats["foods_menustat"] += 1
         stats["kind_restaurant"] += 1
         stats["menustat_serving_only"] += r["serving_only"]
+        stats["menustat_weight_dropped"] += r["weight_dropped"]
+
+    errors = verify(db, verified_rows, nutrients, auto_reference)
+    if errors:
+        db.close()
+        print("Verified foods failed their checks (scripts/data/verified_foods.csv):")
+        for e in errors:
+            print(f"  {e}")
+        sys.exit(1)
+    stats["verified"] = db.execute("SELECT COUNT(*) FROM food WHERE verified = 1").fetchone()[0]
+    # Another generic food with a verified food's name hides behind it in search (results dedupe by name) and reads as
+    # the same food. Rename it in food_overrides.csv ("Broccoli, cooked with fat").
+    # Same name and the same numbers is a repeat USDA analysis (Phase 3 merges those); only differing numbers warn.
+    clashes = []
+    for name, sid, description, *numbers in db.execute("""
+            SELECT v.display_name, o.source_id, o.description, v.kcal, v.protein, v.carbs, v.fat,
+                   o.kcal, o.protein, o.carbs, o.fat FROM food v
+            JOIN food o ON lower(o.display_name) = lower(v.display_name) AND o.id != v.id
+            WHERE v.verified = 1 AND o.verified = 0 AND o.kind = 'generic' AND v.kind = 'generic'"""):
+        keys = ("kcal", "protein", "carbs", "fat")
+        off = datacheck.disagreements(dict(zip(keys, numbers[:4])), dict(zip(keys, numbers[4:])))
+        if off:
+            clashes.append(f"  {name!r}: {sid} {description} ({', '.join(off)})")
+    if clashes:
+        print("Unverified foods named like a verified one, with other numbers (rename them in food_overrides.csv):")
+        print("\n".join(clashes))
+
+    duplicates = find_duplicates(db)
+    db.executemany("UPDATE food SET duplicate_of = ? WHERE id = ?", [(sid, fid) for fid, sid in duplicates.items()])
+    stats["duplicates_left_out_of_search"] = len(duplicates)
+    db.executemany("INSERT INTO food_fts(rowid, display_name, keywords, description) VALUES (?,?,?,?)",
+                   [(fid, *cols) for fid, cols in FTS_ROWS.items() if fid not in duplicates])
 
     for nid in sorted(used_nutrients):
         name, unit = defs[nid]

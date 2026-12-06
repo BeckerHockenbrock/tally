@@ -67,7 +67,10 @@ struct FoodDetailView: View {
         return Form {
             Section {
                 VStack(alignment: .leading, spacing: 4) {
-                    Text(food.summary.name).font(.title3.weight(.semibold))
+                    HStack(alignment: .firstTextBaseline, spacing: 6) {
+                        Text(food.summary.name).font(.title3.weight(.semibold))
+                        if food.summary.verified { VerifiedBadge(size: .body) }
+                    }
                     if let brand = food.summary.brand {
                         Text(brand).foregroundStyle(.secondary)
                     }
@@ -125,8 +128,16 @@ struct FoodDetailView: View {
             } header: {
                 Text("Nutrition")
             } footer: {
-                if let year = food.dataYear {
-                    Text("From the chain's published menu data (\(String(year))). Menus change, so numbers may differ today.")
+                VStack(alignment: .leading, spacing: 6) {
+                    if food.summary.verified {
+                        Label(food.summary.kind == "restaurant"
+                              ? "Verified: from the chain's own current nutrition guide, and the numbers add up."
+                              : "Verified: these numbers match USDA's lab measurements for this food.",
+                              systemImage: "checkmark.seal.fill")
+                    }
+                    if let year = food.dataYear {
+                        Text("From the chain's published menu data (\(String(year))). Menus change, so numbers may differ today.")
+                    }
                 }
             }
 

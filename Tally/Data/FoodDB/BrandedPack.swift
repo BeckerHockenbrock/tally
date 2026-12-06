@@ -45,9 +45,16 @@ final class BrandedPack {
     }
     private static let releaseKey = "brandedPack.release"
 
-    /// The installed pack is older than the one this app version expects.
+    /// A pack is on disk but it's older than the one this app version expects, so a download replaces it. Stays
+    /// true while that download runs, is checked, or fails, so the card keeps saying "update".
+    var isUpdate: Bool {
+        manifest != nil && UserDefaults.standard.string(forKey: Self.releaseKey) != manifest?.release
+            && FileManager.default.fileExists(atPath: Self.installedURL.path)
+    }
+
+    /// The installed pack is older than the one this app version expects, and nothing is downloading yet.
     var updateAvailable: Bool {
-        state == .installed && manifest != nil && UserDefaults.standard.string(forKey: Self.releaseKey) != manifest?.release
+        state == .installed && isUpdate
     }
 
     private init() {

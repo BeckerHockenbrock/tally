@@ -46,6 +46,23 @@ struct FoodSearchTests {
         #expect(failures.isEmpty, "\(failures.joined(separator: "\n"))")
     }
 
+    /// Every row of scripts/data/verified_foods.csv is verified in the bundled core.sqlite (the build fails
+    /// otherwise), and a food with cooking fat added that isn't in the list is not.
+    @Test func verifiedFoodsCarryTheCheckMark() throws {
+        let db = try FoodDatabase()
+        let csv = try String(contentsOf: Self.goldenURL.deletingLastPathComponent().appending(path: "verified_foods.csv"),
+                             encoding: .utf8)
+        let listed = csv.split(separator: "\n").dropFirst().filter { !$0.hasPrefix("#") }
+            .map { String($0.split(separator: ",", maxSplits: 1)[0]) }
+            .filter { $0 != "source_id" }
+        #expect(listed.count > 80)
+        #expect(Set(listed).isSubset(of: db.verifiedSourceIDs))
+        #expect(db.verifiedSourceIDs.contains("fndds:2705956"))   // Chicken breast, roasted or grilled, no skin
+        #expect(!db.verifiedSourceIDs.contains("fndds:2706286"))  // Salmon, baked or broiled (fat added)
+        #expect(db.verifiedSourceIDs.contains { $0.hasPrefix("chain:") })  // 2026 items from chains' own guides
+        #expect(!db.verifiedSourceIDs.contains { $0.hasPrefix("menustat:") })  // 2018 MenuStat: never
+    }
+
     @Test func tokensMatchPython() {
         #expect(FoodSearch.tokens("McDonald's Big-Mac 2%") == ["mcdonalds", "big", "mac", "2%"])
         #expect(FoodSearch.singular("strawberries") == "strawberry")
@@ -66,10 +83,53 @@ struct FoodSearchTests {
         let bigMac = try #require(results.first { $0.brand == "McDonald's" && $0.name == "Big Mac" })
         #expect(bigMac.servingOnly)
         let detail = try #require(await db.detail(sourceID: bigMac.sourceID))
-        #expect(!detail.portions.contains(.gram), "no weight in MenuStat, so no g/oz")
+        #expect(!detail.portions.contains(.gram), "no weight on McDonald's page, so no g/oz")
         #expect(detail.portions.count == 1)
-        #expect(abs(detail.nutrition(grams: detail.portions[0].grams).kcal - 540) < 1)
-        #expect(detail.dataYear == 2018)
+        #expect(abs(detail.nutrition(grams: detail.portions[0].grams).kcal - 580) < 1)
+        #expect(detail.dataYear == 2026)
+        #expect(bigMac.verified, "copied from McDonald's own current page")
+    }
+
+    /// A hand-written nickname (verified_foods.csv, food_overrides.csv) that is the whole query ranks the food as
+    /// if it were its name; a synonyms.tsv word ("muffin" for English muffin) doesn't.
+    @Test func handWrittenNicknameCountsAsName() async throws {
+        let db = try FoodDatabase()
+        #expect(await db.search("canned tomatoes").first?.name == "Tomatoes, canned, diced")
+        #expect(await db.search("burger").first?.name == "Hamburger, fast food, plain")
+        #expect(await db.search("muffin").first?.name.hasPrefix("Muffin") == true)
+    }
+
+    /// An FNDDS "not further specified" food with exactly another food's numbers is left out of search ("Rice,
+    /// cooked" is "Rice, white, cooked, no added fat"), but still opens for entries that logged it.
+    @Test func duplicateFoodsAreLeftOutOfSearchButStillOpen() async throws {
+        let db = try FoodDatabase()
+        #expect(await !db.search("rice cooked").contains { $0.sourceID == "fndds:2708402" })
+        #expect(await db.detail(sourceID: "fndds:2708402") != nil)
+    }
+
+    /// Rows show an amount people eat: a cup of berries, a tablespoon of oil, a regular slice of bread, a slice of
+    /// coffee cake (not the whole cake), a cup of lettuce (not the head).
+    @Test func rowsShowARealPortion() async throws {
+        let db = try FoodDatabase()
+        #expect(await db.search("blueberries").first?.defaultPortion?.label == "1 cup")
+        #expect(await db.search("olive oil").first?.defaultPortion?.label == "1 tablespoon")
+        #expect(await db.search("white bread").first?.defaultPortion?.label == "1 medium or regular slice")
+        #expect(await db.search("orange juice").first?.defaultPortion?.label == "1 cup")
+        #expect(await db.search("coffee cake").first?.defaultPortion?.label == "1 slice")
+        #expect(await db.search("lettuce").first?.defaultPortion?.label == "1 cup")
+    }
+
+    /// A search whose task was cancelled (a newer keystroke replaced it) stops instead of running to the end, so
+    /// it doesn't hold up the newest one.
+    @Test func cancelledSearchStops() async throws {
+        let db = try FoodDatabase()
+        let search = Task { () async -> Int in
+            while !Task.isCancelled { await Task.yield() }
+            return await db.search("chicken").count
+        }
+        search.cancel()
+        #expect(await search.value == 0)
+        #expect(await !db.search("chicken").isEmpty, "the next search runs normally")
     }
 
     @Test func chainNicknameCountsAsChain() async throws {

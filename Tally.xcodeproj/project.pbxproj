@@ -254,6 +254,7 @@
 		7A0000000000000000000062 /* Debug */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
+				CODE_SIGN_ENTITLEMENTS = Tally/Tally.entitlements;
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
 				DEVELOPMENT_TEAM = Y239MGN46D;
@@ -261,6 +262,8 @@
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_KEY_CFBundleDisplayName = Tally;
 				INFOPLIST_KEY_NSCameraUsageDescription = "Tally uses the camera to scan food barcodes.";
+				INFOPLIST_KEY_NSHealthShareUsageDescription = "Tally reads the calories you burn, active and resting, to show them each day and set your calorie goal, and reads back the food it saved so edits stay in step.";
+				INFOPLIST_KEY_NSHealthUpdateUsageDescription = "Tally saves the food you log, with calories and macros, to Apple Health.";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
@@ -281,6 +284,7 @@
 		7A0000000000000000000063 /* Release */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
+				CODE_SIGN_ENTITLEMENTS = Tally/Tally.entitlements;
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
 				DEVELOPMENT_TEAM = Y239MGN46D;
@@ -288,6 +292,8 @@
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_KEY_CFBundleDisplayName = Tally;
 				INFOPLIST_KEY_NSCameraUsageDescription = "Tally uses the camera to scan food barcodes.";
+				INFOPLIST_KEY_NSHealthShareUsageDescription = "Tally reads the calories you burn, active and resting, to show them each day and set your calorie goal, and reads back the food it saved so edits stay in step.";
+				INFOPLIST_KEY_NSHealthUpdateUsageDescription = "Tally saves the food you log, with calories and macros, to Apple Health.";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
