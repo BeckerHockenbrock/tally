@@ -37,7 +37,7 @@ ZIP_PREFIX = "FoodData_Central_branded_food_csv_"
 SCHEMA_VERSION = 2
 # Bumped when the pack is rebuilt from the same USDA release with a better build: the app treats a new release
 # name as an update, and it names the GitHub release tag ("branded-2026-10-29.2").
-PACK_REVISION = 2
+PACK_REVISION = 3
 BRANDED_ID_BASE = 10_000_000
 KCAL, PROTEIN, FAT, CARBS, FIBER, SUGAR, SODIUM = 1008, 1003, 1004, 1005, 1079, 2000, 1093
 NUTRIENT_COLUMNS = {KCAL: 0, PROTEIN: 1, FAT: 2, CARBS: 3, FIBER: 4, SUGAR: 5, SODIUM: 6}
@@ -153,6 +153,12 @@ def brand_of(r):
     return nice_case(brand)
 
 
+def plain_serving(label):
+    """A serving worth borrowing from another record of the same barcode: it names an amount ("3/4 cup (27g)"),
+    not the "1 serving" fallback, and isn't for a child's age."""
+    return bool(label) and label != "1 serving" and not AGE_RE.search(label)
+
+
 WITH_MILK_RE = re.compile(r"\s*(\+|\bwith\b|\bw/).*\bmilk\b.*$", re.I)
 
 
@@ -160,6 +166,8 @@ def serving_label(r, grams):
     """("1 cup", 240 g) → "1 cup"; a ml serving says so: "1 cup (240 ml)". None if there's no usable serving."""
     text = (r.get("household_serving_fulltext") or "").strip().lower()
     text = re.sub(r"\s+", " ", text)
+    # USDA joins a qualifier on after a bar: "11 chips | about", "15 crackers | null", "1 muffin | approx.".
+    text = text.split("|", 1)[0].strip(" ,(")
     if WITH_MILK_RE.search(text):
         # "3/4 cup with 1/2 cup skim milk": the label's nutrients are for the cereal alone, but some products give
         # the weight with the milk (150 g). A dry cereal serving is well under 100 g; otherwise there's no serving.
@@ -227,6 +235,7 @@ def main():
 
     # 1. Product rows: one per UPC, newest fdc_id wins.
     products = {}
+    plain = {}  # upc → (fdc_id, label, grams): the newest record of that barcode with a plain serving
     for r in csv_rows(z, "branded_food.csv"):
         stats["branded_rows"] += 1
         if (r.get("discontinued_date") or "").strip():
@@ -241,20 +250,34 @@ def main():
             stats["skip_no_upc"] += 1
             continue
         fdc_id = int(r["fdc_id"])
-        if upc in products and products[upc]["fdc_id"] > fdc_id:
-            stats["dup_upc"] += 1
-            continue
-        stats["dup_upc"] += upc in products
         grams = num(r.get("serving_size"))
         unit = (r.get("serving_size_unit") or "").strip().lower()
         if unit not in {"g", "grm", "ml", "mlt"} or not grams or grams > 5000:
             grams = None
         label = serving_label(r, grams) if grams else None
+        if plain_serving(label) and fdc_id > plain.get(upc, (0,))[0]:
+            plain[upc] = (fdc_id, label, grams)
+        if upc in products and products[upc]["fdc_id"] > fdc_id:
+            stats["dup_upc"] += 1
+            continue
+        stats["dup_upc"] += upc in products
         products[upc] = dict(
             fdc_id=fdc_id, upc=upc, brand=brand_of(r), owner=nice_case(r.get("brand_owner") or ""),
             subbrand=nice_case(r.get("subbrand_name") or ""), category=(r.get("branded_food_category") or "").strip(),
             grams=grams if label else None, label=label,
+            with_milk=bool(grams) and not label and bool(WITH_MILK_RE.search(r.get("household_serving_fulltext") or "")),
         )
+    # The newest record sometimes loses a serving an older record of the same barcode printed: weighed with the
+    # milk ("3/4 cup with 1/2 cup skim milk", 150 g; older records: "3/4 cup (27g)"), missing, or a name instead
+    # of an amount ("Frosted Cheerios", 36 g; older: "1 cup (36g)"). Borrow the older one: whenever the newest
+    # has none, and for a "1 serving" fallback only when the grams agree.
+    for upc, p in products.items():
+        older = plain.get(upc)
+        if not older or plain_serving(p["label"]):
+            continue
+        if p["label"] is None or abs(older[2] - p["grams"]) < 0.5:
+            p["label"], p["grams"] = older[1], older[2]
+            stats["serving_from_older_record"] += 1
     by_fdc = {p["fdc_id"]: p for p in products.values()}
     if limit:
         by_fdc = dict(sorted(by_fdc.items())[-limit:])
@@ -364,6 +387,11 @@ def main():
             continue
         row = p | dict(name=name, description=description, kcal=kcal, protein=protein, carbs=carbs, fat=fat,
                        fiber=fiber, sugar=sugar, sodium=sodium, estimated=estimated)
+        if p["with_milk"] and p["grams"] and kcal < 250:
+            # A dry serving borrowed for a record weighed with the milk only fits if the numbers per 100 g are the
+            # cereal's alone (about 350-420 kcal), not cereal and milk together.
+            row["grams"] = row["label"] = None
+            stats["milk_serving_dropped"] += 1
         bucket = groups.setdefault(same_product_key(p["brand"], name), [])
         for group in bucket:
             if same_numbers(group[0], row):
