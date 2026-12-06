@@ -24,6 +24,9 @@ enum FoodSearch {
         "cereal", "cookie", "cookies", "cracker", "crackers", "chip", "chips", "crisp", "crisps", "bar",
         "bars", "snack", "snacks", "potato", "tortilla", "candy", "original", "regular", "classic", "plain", "the",
     ]
+    /// Default flavors: they make a product that doesn't repeat its brand its plain product ("Crisps Original" by
+    /// Pringles).
+    static let defaultFlavorWords: Set<String> = ["original", "regular", "classic", "plain"]
     /// Brands and chains not named in a query about a generic food, before the generic foods run out.
     static let brandLimit = 2
 
@@ -118,6 +121,33 @@ enum FoodSearch {
         return found.isEmpty ? nil : found
     }
 
+    /// For a product or chain item whose brand is named: (brand words, the other query words, whether the last of
+    /// those is being typed). Once named, the brand's words are left out of the name matching, one query word per
+    /// brand word: "chipotle chicken" scores "Chicken" as a match for "chicken", and "taco bell taco" is about
+    /// "taco". The other words are [] for a query that is only the brand ("pringles"). (nil, queryWords,
+    /// prefixLast) otherwise.
+    static func brandRest(_ c: Candidate, queryWords: [String], prefixLast: Bool)
+        -> (brandWords: Set<String>?, rest: [String], prefixLast: Bool) {
+        guard brandedKinds.contains(c.summary.kind), let brandWords = chainWords(c, queryWords: queryWords) else {
+            return (nil, queryWords, prefixLast)
+        }
+        var rest = queryWords
+        for w in brandWords {
+            if let i = rest.firstIndex(of: w) { rest.remove(at: i) }
+        }
+        return (brandWords, rest, prefixLast && !rest.isEmpty && rest.last == queryWords.last)
+    }
+
+    /// Whether every query word that isn't the candidate's named brand matches a word of its name or nicknames
+    /// (always, for a query that is only the brand).
+    static func matchesRest(_ c: Candidate, queryWords: [String], prefixLast: Bool) -> Bool {
+        let (_, rest, restPrefix) = brandRest(c, queryWords: queryWords, prefixLast: prefixLast)
+        let words = tokens(c.summary.name) + tokens(c.keywords ?? "")
+        return rest.enumerated().allSatisfy { i, q in
+            words.contains { wordMatch(q, $0, isPrefix: restPrefix && i == rest.count - 1) > 0 }
+        }
+    }
+
     static func score(_ c: Candidate, queryWords allQueryWords: [String], prefixLast allPrefixLast: Bool,
                       bm25Position: Double) -> Double {
         let name = c.summary.name
@@ -125,25 +155,23 @@ enum FoodSearch {
         guard !nameWords.isEmpty else { return -100 }
         var queryWords = allQueryWords
         var prefixLast = allPrefixLast
+        let (brandWords, rest, restPrefix) = brandRest(c, queryWords: queryWords, prefixLast: prefixLast)
+        if !rest.isEmpty {
+            queryWords = rest
+            prefixLast = restPrefix
+        }
         var restaurantBonus = 0.0
         if brandedKinds.contains(c.summary.kind) {
-            // Chains only rank up when named ("burger king", not "burger"). Once named, the chain's words
-            // are left out of the name matching: "chipotle chicken" scores "Chicken" as a match for "chicken".
-            if let brandWords = chainWords(c, queryWords: queryWords) {
-                restaurantBonus = 3.0
-                let rest = queryWords.filter { !brandWords.contains($0) }
-                if let restLast = rest.last {
-                    prefixLast = prefixLast && restLast == queryWords.last
-                    queryWords = rest
-                }
-            } else {
-                restaurantBonus = -3.0
-            }
+            // Chains and brands only rank up when named ("burger king", not "burger").
+            restaurantBonus = brandWords != nil ? 3.0 : -3.0
         }
         let n = queryWords.count
         let isPrefix = (0..<n).map { prefixLast && $0 == n - 1 }
-        // Nicknames ("coke" for "Soda, cola") count as name words for matching.
-        let matchWords = nameWords + tokens(c.keywords ?? "")
+        // Nicknames ("coke" for "Soda, cola") count as name words for matching, and so does a grocery brand when it
+        // is the whole query: "pringles" matches Pringles' "Crisps Original" as well as Kellogg's "Pringles Crisps
+        // Sriracha". (Chain menus keep favoring names with the chain's words: "pizza hut" opens with pizza.)
+        let brandMatch = brandWords != nil && rest.isEmpty && c.summary.kind == "branded" ? tokens(c.summary.brand ?? "") : []
+        let matchWords = nameWords + tokens(c.keywords ?? "") + brandMatch
         var matched = 0.0
         for (i, q) in queryWords.enumerated() {
             matched += matchWords.map { wordMatch(q, $0, isPrefix: isPrefix[i]) }.max() ?? 0
@@ -243,26 +271,70 @@ enum FoodSearch {
     static let plainProductWindow = 100
 
     /// A grocery product named with every query word and otherwise only its brand and `plainProductWords`
-    /// ("Cheerios Cereal" for "cheerios"). Chain menus have no plain product, and "Chips" by Doritos doesn't say
-    /// which chips.
+    /// ("Cheerios Cereal" for "cheerios"). A product that doesn't repeat its brand counts when it names a default
+    /// flavor ("Crisps Original" by Pringles), but "Chips" by Doritos doesn't say which chips. Chain menus have no
+    /// plain product.
     static func isPlainProduct(_ c: Candidate, queryWords: [String]) -> Bool {
         guard c.summary.kind == "branded" else { return false }
         let nameWords = tokens(c.summary.name)
         let brandTokens = Set(tokens(c.summary.brand ?? "") + tokens(c.brandAliases ?? ""))
-        return queryWords.allSatisfy { q in nameWords.contains { wordMatch(q, $0, isPrefix: false) > 0 } }
+        let inName = queryWords.allSatisfy { q in nameWords.contains { wordMatch(q, $0, isPrefix: false) > 0 } }
+        let viaBrand = !defaultFlavorWords.isDisjoint(with: nameWords) && queryWords.allSatisfy { q in
+            (nameWords + brandTokens).contains { wordMatch(q, $0, isPrefix: false) > 0 }
+        }
+        return (inName || viaBrand)
             && nameWords.allSatisfy { w in
                 plainProductWords.contains(w) || brandTokens.contains(w)
                     || queryWords.contains { wordMatch($0, w, isPrefix: false) > 0 }
             }
     }
 
+    /// A name's words, singular, in any order.
+    static func nameKey(_ text: String) -> String {
+        tokens(text).map(singular).sorted().joined(separator: " ")
+    }
+
+    /// When the query names a chain that also sells groceries ("taco bell taco", "chick fil a sauce"), its menu
+    /// items that match every other query word take the places of that brand's rows, ahead of its grocery products
+    /// (seasoning mix, bottled sauce). Groceries the menu doesn't match keep their place ("taco bell taco
+    /// seasoning"), and so does a product named just what was typed that the menu lacks ("Arby's Sauce": the 2018
+    /// menu has no sauce packets). Returns the new order as indices into `ranked`.
+    static func chainFirst(_ ranked: [(candidate: Candidate, first: Bool)], queryWords: [String], prefixLast: Bool) -> [Int] {
+        let order = Array(ranked.indices)
+        let named = ranked.map { item -> Set<String>? in
+            brandedKinds.contains(item.candidate.summary.kind) && !item.first
+                ? chainWords(item.candidate, queryWords: queryWords) : nil
+        }
+        let chains = Set(order.compactMap { ranked[$0].candidate.summary.kind == "restaurant" ? named[$0] : nil })
+        guard !chains.isEmpty else { return order }
+        // The chain's grocery brands include ones named after a product of it ("Wendy's Frosty" for "wendys frosty").
+        let group = order.filter { i in named[i].map { w in chains.contains { $0.isSubset(of: w) } } ?? false }
+        let menuNames = Set(group.filter { ranked[$0].candidate.summary.kind == "restaurant" }
+            .map { nameKey(ranked[$0].candidate.summary.name) })
+        let queryKey = nameKey(queryWords.joined(separator: " "))
+        let lead = group.filter { i in
+            let c = ranked[i].candidate
+            if c.summary.kind == "restaurant" { return matchesRest(c, queryWords: queryWords, prefixLast: prefixLast) }
+            return nameKey(c.summary.name) == queryKey && !menuNames.contains(queryKey)
+        }
+        guard lead.contains(where: { ranked[$0].candidate.summary.kind == "restaurant" }),
+              lead != Array(group.prefix(lead.count)) else { return order }
+        let leadSet = Set(lead)
+        var out = order
+        for (slot, i) in zip(group, lead + group.filter { !leadSet.contains($0) }) {
+            out[slot] = i
+        }
+        return out
+    }
+
     /// When the query names a brand ("cheerios", "lays"), its plain product ("Cheerios Cereal", "Lay's Regular")
-    /// takes the place of the brand's best-scored product or chain item. Only products of a named brand trade places, so a brand
-    /// never moves above a generic food this way. Returns the new order as indices into `ranked`.
+    /// takes the place of the brand's best-scored product. Only grocery products of a named brand trade places, so a
+    /// brand never moves above a generic food or its own chain menu this way. Returns the new order as indices into
+    /// `ranked`.
     static func plainProductFirst(_ ranked: [(candidate: Candidate, first: Bool)], queryWords: [String]) -> [Int] {
         var order = Array(ranked.indices)
         let named = order.prefix(plainProductWindow).filter {
-            brandedKinds.contains(ranked[$0].candidate.summary.kind) && !ranked[$0].first
+            ranked[$0].candidate.summary.kind == "branded" && !ranked[$0].first
                 && chainWords(ranked[$0].candidate, queryWords: queryWords) != nil
         }
         guard let top = named.first,
@@ -317,8 +389,8 @@ enum FoodSearch {
         return kept + moved
     }
 
-    /// Ranks candidates (already in bm25 order), limits brands nobody typed (`limitBrands`), puts a named brand's
-    /// plain product first (`plainProductFirst`), and drops duplicates: exact names, and the same product listed
+    /// Ranks candidates (already in bm25 order), limits brands nobody typed (`limitBrands`), puts a named chain's
+    /// menu before its groceries (`chainFirst`) and a named brand's plain product first (`plainProductFirst`), and drops duplicates: exact names, and the same product listed
     /// twice with the same numbers (`sameFoodKey`, `sameNumbers`). Up to `personalLimit` of your own foods whose
     /// names match every query word come first, marked `personal`: whole-word matches before partial ones (a
     /// logged "Egg" before a logged "Eggplant parmesan" while typing "egg"), then most used (favorites count as
@@ -349,6 +421,8 @@ enum FoodSearch {
         for i in mine { scored[i].first = true }
         var ordered = mine.map { scored[$0] } + scored.filter { !$0.first }
         ordered = limitBrands(ordered.map { ($0.candidate, $0.first) }, queryWords: queryWords).map { ordered[$0] }
+        ordered = chainFirst(ordered.map { ($0.candidate, $0.first) }, queryWords: queryWords, prefixLast: prefixLast)
+            .map { ordered[$0] }
         ordered = plainProductFirst(ordered.map { ($0.candidate, $0.first) }, queryWords: queryWords).map { ordered[$0] }
 
         var results: [FoodSummary] = []
