@@ -156,8 +156,12 @@ enum SavedMeals {
     static func log(_ saved: SavedMeal, to day: Date, meal: Meal, context: ModelContext,
                     now: Date = .now, calendar: Calendar = .current) -> [LogEntry] {
         let start = LogEntry.timestamp(on: day, now: now, calendar: calendar)
+        let group = UUID()
         let entries = saved.items.enumerated().map { i, item in
-            LogEntry(savedItem: item, date: start.addingTimeInterval(Double(i)), meal: meal)
+            let entry = LogEntry(savedItem: item, date: start.addingTimeInterval(Double(i)), meal: meal)
+            entry.groupID = group
+            entry.groupName = saved.name
+            return entry
         }
         entries.forEach(context.insert)
         saved.lastLoggedAt = now

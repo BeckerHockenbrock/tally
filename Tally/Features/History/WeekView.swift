@@ -50,6 +50,10 @@ struct WeekView: View {
                 }
             }
             .listStyle(.insetGrouped)
+            .safeAreaInset(edge: .bottom, spacing: 0) {
+                // Room for the tab bar when this is the Progress tab.
+                if inTab { Color.clear.frame(height: 76) }
+            }
             .navigationTitle(inTab ? "Progress" : "Week")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

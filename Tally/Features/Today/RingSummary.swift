@@ -1,7 +1,7 @@
 import SwiftUI
 
-/// The top of Today: pages of three rings each. Energy (consumed, expenditure or target, remaining),
-/// macros, then fiber, sugar and sodium.
+/// The top of Today: energy rings (consumed, expenditure or target, remaining), macro rings,
+/// then a bar for each target.
 struct RingSummary: View {
     let total: Nutrition
     /// The fixed goal from Goals, and the day's goal (which may come from Health).
@@ -18,29 +18,31 @@ struct RingSummary: View {
     @AppStorage("today.showTarget") private var showTarget = false
 
     private enum Page: Int, CaseIterable {
-        case energy, macros, details
+        case energy, macros, targets
         var title: String {
             switch self {
             case .energy: "Energy summary"
             case .macros: "Macros"
-            case .details: "Fiber, sugar & sodium"
+            case .targets: "Targets"
             }
         }
     }
 
-    /// Reference amounts for the details page (FDA daily values; total sugar uses the added-sugar value).
-    static let fiberGoal = 28.0, sugarGoal = 50.0, sodiumGoal = 2300.0
-
     var body: some View {
         VStack(spacing: 16) {
             header
-            TabView(selection: $page) {
-                energyPage.tag(Page.energy.rawValue)
-                macroPage.tag(Page.macros.rawValue)
-                detailPage.tag(Page.details.rawValue)
-            }
-            .tabViewStyle(.page(indexDisplayMode: .never))
-            .frame(height: 130)
+            // The tallest page, hidden, sets the height, so every page fits at any text size.
+            ZStack { energyPage; targetsPage }
+                .hidden()
+                .accessibilityHidden(true)
+                .overlay {
+                    TabView(selection: $page) {
+                        energyPage.tag(Page.energy.rawValue)
+                        macroPage.tag(Page.macros.rawValue)
+                        targetsPage.tag(Page.targets.rawValue)
+                    }
+                    .tabViewStyle(.page(indexDisplayMode: .never))
+                }
             pager
         }
         .padding(.top, 16)
@@ -165,20 +167,54 @@ struct RingSummary: View {
             .accessibilityIdentifier("rings.\(name.lowercased())")
     }
 
-    private var detailPage: some View {
-        HStack(spacing: 0) {
-            detailRing("Fiber", total.fiber, Self.fiberGoal, unit: "g")
-            detailRing("Sugar", total.sugar, Self.sugarGoal, unit: "g")
-            detailRing("Sodium", total.sodium, Self.sodiumGoal, unit: "mg")
+    private var targetsPage: some View {
+        VStack(spacing: 12) {
+            TargetBar(name: "Energy", value: total.kcal, goal: goal, unit: "kcal",
+                      color: total.kcal > goal ? Theme.over : Theme.accent)
+            TargetBar(name: "Protein", value: total.protein, goal: proteinGoal, unit: "g", color: Theme.protein)
+            TargetBar(name: "Carbs", value: total.carbs, goal: carbsGoal, unit: "g", color: Theme.carbs)
+            TargetBar(name: "Fat", value: total.fat, goal: fatGoal, unit: "g", color: Theme.fat)
         }
+        .padding(.horizontal, 8)
     }
+}
 
-    private func detailRing(_ name: String, _ value: Double?, _ goal: Double, unit: String) -> some View {
-        let v = value ?? 0
-        return StatRing(segments: [.init(v / goal, v > goal ? Theme.over : Theme.neutral)],
-                        value: value == nil ? "–" : "\(Int(v.rounded()))",
-                        unit: "of \(Int(goal).formatted()) \(unit)", label: name)
-            .accessibilityIdentifier("rings.\(name.lowercased())")
+/// "Protein – 82 / 150 g" with the percent, over a bar.
+private struct TargetBar: View {
+    let name: String
+    let value: Double
+    let goal: Double
+    let unit: String
+    let color: Color
+
+    var body: some View {
+        let fraction = goal > 0 ? value / goal : 0
+        VStack(spacing: 6) {
+            HStack(alignment: .firstTextBaseline) {
+                (Text(name).font(.subheadline.weight(.bold))
+                 + Text("  \(Int(value.rounded()).formatted()) / \(Int(goal.rounded()).formatted()) \(unit)")
+                    .font(.subheadline).foregroundStyle(.secondary))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
+                Spacer(minLength: 8)
+                Text("\(Int((fraction * 100).rounded()))%")
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(fraction > 1 ? Theme.over : .white)
+            }
+            .monospacedDigit()
+            GeometryReader { geo in
+                ZStack(alignment: .leading) {
+                    Capsule().fill(Theme.track)
+                    Capsule().fill(color)
+                        .frame(width: fraction > 0 ? max(8, geo.size.width * min(1, fraction)) : 0)
+                }
+            }
+            .frame(height: 8)
+            .animation(.smooth, value: fraction)
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("\(name), \(Int(value.rounded())) of \(Int(goal.rounded())) \(unit), \(Int((fraction * 100).rounded())) percent")
+        .accessibilityIdentifier("rings.target.\(name.lowercased())")
     }
 }
 
@@ -206,9 +242,11 @@ struct StatRing: View {
     var body: some View {
         VStack(spacing: 10) {
             ZStack {
-                Circle().stroke(Theme.track, lineWidth: lineWidth)
+                // Inset so the stroke stays inside the frame (the pager clips anything outside it).
+                Circle().inset(by: lineWidth / 2).stroke(Theme.track, lineWidth: lineWidth)
                 ForEach(Array(arcs.enumerated()), id: \.offset) { _, arc in
                     Circle()
+                        .inset(by: lineWidth / 2)
                         .trim(from: arc.from, to: arc.to)
                         .stroke(arc.color, style: StrokeStyle(lineWidth: lineWidth, lineCap: segments.count > 1 ? .butt : .round))
                         .rotationEffect(.degrees(-90))

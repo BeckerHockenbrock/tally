@@ -11,6 +11,13 @@ struct TodayView: View {
     @State private var savingMeal: MealRef?
     @State private var showingCalendar = false
     @State private var banner: CopyBanner?
+    /// A logged saved meal whose foods are open.
+    @State private var openGroup: LoggedMealRef?
+
+    struct LoggedMealRef: Hashable {
+        let day: Date
+        let id: UUID
+    }
 
     /// A meal on a day, e.g. Tuesday's dinner.
     struct MealRef: Identifiable, Hashable {
@@ -29,7 +36,8 @@ struct TodayView: View {
     var body: some View {
         NavigationStack {
             DayLog(day: day, addingTo: $addingTo, editing: $editing,
-                   copy: copy, chooseCopyTarget: { copyingMeal = $0 }, saveMeal: { savingMeal = $0 }) {
+                   copy: copy, chooseCopyTarget: { copyingMeal = $0 }, saveMeal: { savingMeal = $0 },
+                   openGroup: { openGroup = $0 }) {
                 titleRow
                 HStack(spacing: 6) {
                     WeekStrip(day: $day)
@@ -43,6 +51,11 @@ struct TodayView: View {
                     UndoBanner(text: banner.text, undoIdentifier: "undoCopy") { undo(banner) }
                         .id(banner.id)
                 }
+            }
+            // Outside the banner's inset, so the banner sits above the tab bar.
+            .tabBarSpace()
+            .navigationDestination(item: $openGroup) { ref in
+                LoggedMealView(ref: ref, editing: $editing)
             }
             .sensoryFeedback(.success, trigger: banner?.id)
         }
@@ -157,6 +170,7 @@ private struct DayLog<Top: View>: View {
     var copy: (_ entries: [LogEntry], _ to: Date, _ meal: Meal) -> Void
     var chooseCopyTarget: (TodayView.MealRef) -> Void
     var saveMeal: (TodayView.MealRef) -> Void
+    var openGroup: (TodayView.LoggedMealRef) -> Void
     /// The title and week strip, scrolling with the list.
     let top: Top
     @AppStorage(Goals.proteinKey) private var proteinGoal = Goals.defaults[Goals.proteinKey]!
@@ -168,7 +182,8 @@ private struct DayLog<Top: View>: View {
 
     init(day: Date, addingTo: Binding<Meal?>, editing: Binding<LogEntry?>,
          copy: @escaping ([LogEntry], Date, Meal) -> Void, chooseCopyTarget: @escaping (TodayView.MealRef) -> Void,
-         saveMeal: @escaping (TodayView.MealRef) -> Void, @ViewBuilder top: () -> Top) {
+         saveMeal: @escaping (TodayView.MealRef) -> Void, openGroup: @escaping (TodayView.LoggedMealRef) -> Void,
+         @ViewBuilder top: () -> Top) {
         let cal = Calendar.current
         self.day = cal.startOfDay(for: day)
         _entries = Query(LogEntry.day(day))
@@ -178,6 +193,7 @@ private struct DayLog<Top: View>: View {
         self.copy = copy
         self.chooseCopyTarget = chooseCopyTarget
         self.saveMeal = saveMeal
+        self.openGroup = openGroup
         self.top = top()
     }
 
@@ -208,12 +224,22 @@ private struct DayLog<Top: View>: View {
                 let items = entries.filter { $0.meal == meal }
                 Section {
                     mealHeader(meal, items)
-                    ForEach(items) { entry in
-                        Button { editing = entry } label: { EntryRow(entry: entry) }
-                            .buttonStyle(.plain)
+                    let rows = DiaryRow.rows(items)
+                    ForEach(rows) { row in
+                        switch row {
+                        case .entry(let entry):
+                            Button { editing = entry } label: { EntryRow(entry: entry) }
+                                .buttonStyle(.plain)
+                        case .group(let group):
+                            Button {
+                                openGroup(TodayView.LoggedMealRef(day: day, id: group.id))
+                            } label: { LoggedMealRow(meal: group) }
+                                .buttonStyle(.plain)
+                                .accessibilityIdentifier("loggedMeal")
+                        }
                     }
                     .onDelete { offsets in
-                        for i in offsets { context.delete(items[i]) }
+                        for i in offsets { rows[i].entries.forEach(context.delete) }
                     }
                     let before = previous.filter { $0.meal == meal }
                     if items.isEmpty, !before.isEmpty {
@@ -244,7 +270,8 @@ private struct DayLog<Top: View>: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text(meal.title).font(.title3.weight(.semibold))
                 if !items.isEmpty {
-                    Text("\(Int(items.reduce(0) { $0 + $1.kcal }.rounded())) kcal · \(items.count) \(items.count == 1 ? "item" : "items")")
+                    let n = DiaryRow.rows(items).count
+                    Text("\(Int(items.reduce(0) { $0 + $1.kcal }.rounded())) kcal · \(n) \(n == 1 ? "item" : "items")")
                         .font(.caption).foregroundStyle(.secondary).monospacedDigit()
                 }
             }
@@ -306,6 +333,117 @@ private struct DayLog<Top: View>: View {
         }
         .accessibilityLabel("\(meal.title) options")
         .accessibilityIdentifier("mealMenu.\(meal.rawValue)")
+    }
+}
+
+/// A saved meal logged as a whole: its name, how many foods, and their totals.
+private struct LoggedMealRow: View {
+    let meal: LoggedMeal
+
+    var body: some View {
+        let t = meal.total
+        HStack(alignment: .firstTextBaseline) {
+            VStack(alignment: .leading, spacing: 3) {
+                HStack(spacing: 6) {
+                    Text(meal.name).lineLimit(2)
+                    Image(systemName: "chevron.right").font(.caption.weight(.bold)).foregroundStyle(.tertiary)
+                }
+                Text("Meal · \(meal.entries.count == 1 ? "1 food" : "\(meal.entries.count) foods")")
+                    .font(.caption).foregroundStyle(.secondary)
+                Text("P \(Int(t.protein.rounded()))g · C \(Int(t.carbs.rounded()))g · F \(Int(t.fat.rounded()))g")
+                    .font(.caption2).foregroundStyle(.secondary).monospacedDigit()
+            }
+            Spacer()
+            Text("\(Int(t.kcal.rounded()))")
+                .font(.body.weight(.semibold)).monospacedDigit()
+        }
+        .contentShape(Rectangle())
+    }
+}
+
+/// The foods of a logged saved meal: tap to edit one, swipe to remove it, or split them into separate foods.
+private struct LoggedMealView: View {
+    @Environment(\.modelContext) private var context
+    @Environment(\.dismiss) private var dismiss
+    @Query private var dayEntries: [LogEntry]
+    let ref: TodayView.LoggedMealRef
+    @Binding var editing: LogEntry?
+
+    init(ref: TodayView.LoggedMealRef, editing: Binding<LogEntry?>) {
+        self.ref = ref
+        _dayEntries = Query(LogEntry.day(ref.day))
+        _editing = editing
+    }
+
+    var body: some View {
+        let items = dayEntries.filter { $0.groupID == ref.id }
+        let total = items.reduce(Nutrition.zero) { $0 + $1.nutrition }
+        List {
+            Section {
+                HStack(spacing: 0) {
+                    stat("\(Int(total.kcal.rounded()).formatted())", "kcal", nil)
+                    stat("\(Int(total.protein.rounded()))g", "Protein", Theme.protein)
+                    stat("\(Int(total.carbs.rounded()))g", "Carbs", Theme.carbs)
+                    stat("\(Int(total.fat.rounded()))g", "Fat", Theme.fat)
+                }
+                .padding(.vertical, 6)
+            }
+            .listRowBackground(Theme.card)
+            Section {
+                ForEach(items) { entry in
+                    Button { editing = entry } label: { EntryRow(entry: entry) }
+                        .buttonStyle(.plain)
+                }
+                .onDelete { offsets in
+                    for i in offsets { context.delete(items[i]) }
+                }
+            } footer: {
+                if let meal = items.first?.meal {
+                    Text("Logged to \(meal.title.lowercased()) as one meal.")
+                }
+            }
+            .listRowBackground(Theme.card)
+            .listRowSeparatorTint(Theme.hairline)
+        }
+        .listStyle(.insetGrouped)
+        .listSectionSpacing(12)
+        .scrollContentBackground(.hidden)
+        .background(Theme.background)
+        .tabBarSpace()
+        .navigationTitle(items.first?.groupName ?? "Meal")
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar(.visible, for: .navigationBar)
+        .toolbar {
+            ToolbarItem(placement: .primaryAction) {
+                Menu {
+                    Button("Show as separate foods", systemImage: "square.split.2x1") {
+                        for e in items { e.groupID = nil; e.groupName = nil }
+                    }
+                    Button("Delete meal", systemImage: "trash", role: .destructive) {
+                        items.forEach(context.delete)
+                    }
+                } label: {
+                    Image(systemName: "ellipsis")
+                }
+                .accessibilityLabel("Meal options")
+                .accessibilityIdentifier("loggedMeal.menu")
+            }
+        }
+        .onChange(of: items.isEmpty) { _, empty in
+            if empty { dismiss() }
+        }
+    }
+
+    private func stat(_ value: String, _ label: String, _ dot: Color?) -> some View {
+        VStack(spacing: 3) {
+            Text(value).font(.system(.headline, design: .rounded)).monospacedDigit()
+            HStack(spacing: 4) {
+                if let dot { Circle().fill(dot).frame(width: 6, height: 6) }
+                Text(label).font(.caption).foregroundStyle(.secondary)
+            }
+        }
+        .frame(maxWidth: .infinity)
+        .accessibilityElement(children: .combine)
     }
 }
 
