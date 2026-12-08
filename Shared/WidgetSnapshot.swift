@@ -31,6 +31,8 @@ struct WidgetSnapshot: Codable, Equatable, Sendable {
     var nextMacroGoals: Macros
 
     static let kind = "CaloriesLeft"
+    /// The small Calories & macros widget, which reads the same numbers.
+    static let macrosKind = "CaloriesMacros"
     static let key = "widget.snapshot"
 
     var left: Double { kcalGoal - kcal }
