@@ -60,6 +60,19 @@ enum DiaryStats {
         return Average(average: avg, loggedDays: logged.count, days: days.count)
     }
 
+    /// Days in a row with something logged, up to today. Today not logged yet doesn't break the streak:
+    /// it counts back from yesterday until the day is over.
+    static func streak(loggedDays: Set<Date>, today: Date = .now, calendar: Calendar = .current) -> Int {
+        var d = calendar.startOfDay(for: today)
+        if !loggedDays.contains(d), let yesterday = calendar.date(byAdding: .day, value: -1, to: d) { d = yesterday }
+        var n = 0
+        while loggedDays.contains(d), let before = calendar.date(byAdding: .day, value: -1, to: d) {
+            n += 1
+            d = before
+        }
+        return n
+    }
+
     /// The first day of the week holding `date`, by the calendar's first weekday (Sunday in the US).
     static func weekStart(_ date: Date, calendar: Calendar = .current) -> Date {
         calendar.dateInterval(of: .weekOfYear, for: date)?.start ?? calendar.startOfDay(for: date)

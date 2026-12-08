@@ -34,7 +34,7 @@ struct MealBuilderView: View {
             Button(action: save) {
                 Text("Save meal").font(.headline).frame(maxWidth: .infinity).padding(.vertical, 6)
             }
-            .buttonStyle(.borderedProminent)
+            .buttonStyle(.primary)
             .disabled(rows.isEmpty || finalName.isEmpty)
             .padding(.horizontal).padding(.vertical, 8)
             .background(Color(.systemGroupedBackground))

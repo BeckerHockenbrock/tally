@@ -43,7 +43,7 @@ struct SavedMealView: View {
                 Text("Add to \(meal.title)")
                     .font(.headline).frame(maxWidth: .infinity).padding(.vertical, 6)
             }
-            .buttonStyle(.borderedProminent)
+            .buttonStyle(.primary)
             .disabled(rows.isEmpty)
             .padding(.horizontal).padding(.vertical, 8)
             .background(Color(.systemGroupedBackground))

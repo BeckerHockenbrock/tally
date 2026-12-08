@@ -196,7 +196,7 @@ struct FoodDetailView: View {
                 Text(isEditing ? "Save" : isPicking ? "Add to meal" : "Add to \(meal.title)")
                     .font(.headline).frame(maxWidth: .infinity).padding(.vertical, 6)
             }
-            .buttonStyle(.borderedProminent)
+            .buttonStyle(.primary)
             .disabled(quantity == nil)
             .padding(.horizontal).padding(.bottom, 8)
             .accessibilityIdentifier("addToDiary")
