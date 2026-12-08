@@ -100,8 +100,3 @@ enum CalorieGoal {
         return out
     }
 }
-
-extension Double {
-    /// Whole kcal with grouping, e.g. "2,180".
-    var kcalText: String { Int(rounded()).formatted() }
-}

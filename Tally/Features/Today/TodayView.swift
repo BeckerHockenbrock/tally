@@ -12,6 +12,9 @@ struct TodayView: View {
     @State private var showingCalendar = false
     @State private var showingWeek = false
     @State private var banner: CopyBanner?
+    /// What Add Food opens to: set by the widgets and controls (search, scanner).
+    @State private var addStart = AddFoodView.Start.browse
+    @Environment(\.scenePhase) private var phase
 
     /// A meal on a day, e.g. Tuesday's dinner.
     struct MealRef: Identifiable, Hashable {
@@ -82,8 +85,18 @@ struct TodayView: View {
                 }
                 .sensoryFeedback(.success, trigger: banner?.id)
         }
-        .sheet(item: $addingTo) { meal in
-            AddFoodView(day: day, meal: meal)
+        // The widgets open tally://today and tally://week; the controls and Quick log's buttons use OpenTallyIntent.
+        .onOpenURL { url in
+            if let screen = url.host().flatMap(TallyScreen.init(rawValue:)) { open(screen) }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: AppRoute.notification)) { _ in
+            if let screen = AppRoute.take() { open(screen) }
+        }
+        .onChange(of: phase, initial: true) { _, new in
+            if new == .active, let screen = AppRoute.take() { open(screen) }
+        }
+        .sheet(item: $addingTo, onDismiss: { addStart = .browse }) { meal in
+            AddFoodView(day: day, meal: meal, start: addStart)
         }
         .sheet(item: $editing) { entry in
             NavigationStack { EditEntryView(entry: entry) }
@@ -103,6 +116,22 @@ struct TodayView: View {
                 copyingMeal = nil
                 copied(copies, to: to)
             }
+        }
+    }
+
+    /// Goes to a screen a widget or control asked for, on today.
+    private func open(_ screen: TallyScreen) {
+        withAnimation(.snappy) { day = Calendar.current.startOfDay(for: .now) }
+        switch screen {
+        case .today:
+            break
+        case .week:
+            showingWeek = true
+        case .addFood, .search, .scan:
+            // Already adding food: leave it as it is rather than reopening the sheet.
+            guard addingTo == nil else { return }
+            addStart = screen == .scan ? .scan : screen == .search ? .search : .browse
+            addingTo = Meal.current()
         }
     }
 

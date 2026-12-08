@@ -15,6 +15,8 @@ struct AddFoodView: View {
     @State private var searchFocused = false
     @State private var path: [Route] = []
     @State private var scanning = false
+    /// `start` is applied once, not again when the sheet reappears from a pushed screen.
+    @State private var startedFrom = false
     /// Read from the diary each time the sheet opens. Not reloaded after a one-tap log, so rows don't jump.
     @State private var usage = FoodUsage([])
     @State private var loaded = false
@@ -33,9 +35,14 @@ struct AddFoodView: View {
     /// Set when this screen fills a saved meal (Create meal) instead of logging to the diary.
     private let picker: MealPicker?
 
-    init(day: Date, meal: Meal) {
+    /// What the sheet opens to. The widgets and controls open it straight to search or the scanner.
+    enum Start { case browse, search, scan }
+    private var start = Start.browse
+
+    init(day: Date, meal: Meal, start: Start = .browse) {
         self.day = day
         picker = nil
+        self.start = start
         _meal = State(initialValue: meal)
     }
 
@@ -116,7 +123,16 @@ struct AddFoodView: View {
                                 favorites: favoriteIDs, revision: searchRevision)) {
                 await runSearch()
             }
-            .onAppear(perform: loadUsage)
+            .onAppear {
+                loadUsage()
+                guard !startedFrom else { return }
+                startedFrom = true
+                switch start {
+                case .browse: break
+                case .search: searchFocused = true
+                case .scan: scanning = true
+                }
+            }
             .safeAreaInset(edge: .bottom) { bannerView }
             .sensoryFeedback(.success, trigger: banner?.id)
             .sheet(isPresented: $scanning) {
