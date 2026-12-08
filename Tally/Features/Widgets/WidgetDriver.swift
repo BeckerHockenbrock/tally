@@ -150,7 +150,10 @@ private struct SnapshotWriter: View {
             }
             .onChange(of: snapshots, initial: true) { _, new in
                 guard let new else { return }
-                if new.today.save() { WidgetCenter.shared.reloadTimelines(ofKind: WidgetSnapshot.kind) }
+                if new.today.save() {
+                    WidgetCenter.shared.reloadTimelines(ofKind: WidgetSnapshot.kind)
+                    WidgetCenter.shared.reloadTimelines(ofKind: WidgetSnapshot.macrosKind)
+                }
                 if new.week.save() { WidgetCenter.shared.reloadTimelines(ofKind: WeekSnapshot.kind) }
                 // Quick log shows calories left too.
                 WidgetCenter.shared.reloadTimelines(ofKind: QuickLists.kind)

@@ -1,3 +1,4 @@
+import AppIntents
 import SwiftUI
 import WidgetKit
 
@@ -12,6 +13,20 @@ struct CaloriesLeftWidget: Widget {
         .configurationDisplayName("Calories left")
         .description("How much of today's calorie goal is left, with protein, carbs and fat.")
         .supportedFamilies([.systemSmall, .systemMedium, .accessoryCircular, .accessoryRectangular, .accessoryInline])
+    }
+}
+
+/// Small square: the calories ring with protein, carbs and fat under it.
+struct CaloriesMacrosWidget: Widget {
+    var body: some WidgetConfiguration {
+        StaticConfiguration(kind: WidgetSnapshot.macrosKind, provider: Provider()) { entry in
+            CaloriesLeftView(snapshot: entry.snapshot, showsMacros: true)
+                .containerBackground(.background, for: .widget)
+                .widgetURL(URL(string: "tally://today"))
+        }
+        .configurationDisplayName("Calories & macros")
+        .description("Today's calories left, with protein, carbs and fat, in a small square.")
+        .supportedFamilies([.systemSmall])
     }
 }
 
@@ -47,10 +62,13 @@ struct Provider: TimelineProvider {
 
 struct CaloriesLeftView: View {
     let snapshot: WidgetSnapshot
+    /// The small size with macros under the ring (Calories & macros).
+    var showsMacros = false
     @Environment(\.widgetFamily) private var family
 
     var body: some View {
         switch family {
+        case .systemSmall where showsMacros: smallWithMacros
         case .systemMedium: medium
         case .accessoryCircular: circular
         case .accessoryRectangular: rectangular
@@ -72,6 +90,53 @@ struct CaloriesLeftView: View {
         }
     }
 
+    /// Ring at the top left, Add food at the top right, and a row per macro under them.
+    private var smallWithMacros: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(alignment: .top, spacing: 0) {
+                ring(lineWidth: 7, font: .headline)
+                    .frame(width: 64, height: 64)
+                Spacer(minLength: 4)
+                Button(intent: OpenTallyIntent(.addFood)) {
+                    Image(systemName: "plus")
+                        .font(.subheadline.weight(.bold))
+                        .frame(width: 30, height: 30)
+                        .background(.fill.tertiary, in: Circle())
+                }
+                .buttonStyle(.plain)
+                .foregroundStyle(Color.accentColor)
+                .accessibilityLabel("Add food")
+            }
+            Spacer(minLength: 6)
+            VStack(spacing: 5) {
+                macroRow("Protein", snapshot.eaten.protein, snapshot.macroGoals.protein, .pink)
+                macroRow("Carbs", snapshot.eaten.carbs, snapshot.macroGoals.carbs, .blue)
+                macroRow("Fat", snapshot.eaten.fat, snapshot.macroGoals.fat, .yellow)
+            }
+        }
+    }
+
+    /// A small ring filling toward the goal, the macro, and grams eaten of the goal.
+    private func macroRow(_ name: String, _ value: Double, _ goal: Double, _ color: Color) -> some View {
+        HStack(spacing: 6) {
+            ZStack {
+                Circle().stroke(color.opacity(0.25), lineWidth: 3)
+                Circle()
+                    .trim(from: 0, to: goal > 0 ? min(1, value / goal) : 0)
+                    .stroke(color, style: StrokeStyle(lineWidth: 3, lineCap: .round))
+                    .rotationEffect(.degrees(-90))
+            }
+            .frame(width: 11, height: 11)
+            Text(name).font(.caption.weight(.semibold)).lineLimit(1)
+            Spacer(minLength: 4)
+            Text("\(Int(value.rounded()))/\(Int(goal.rounded()))g")
+                .font(.caption2).foregroundStyle(.secondary).monospacedDigit()
+                .lineLimit(1).minimumScaleFactor(0.8)
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("\(name) \(Int(value.rounded())) of \(Int(goal.rounded())) grams")
+    }
+
     private var medium: some View {
         HStack(spacing: 18) {
             ring(lineWidth: 12)
@@ -87,7 +152,7 @@ struct CaloriesLeftView: View {
     }
 
     /// Calories left in the middle of a ring that fills as you eat.
-    private func ring(lineWidth: CGFloat) -> some View {
+    private func ring(lineWidth: CGFloat, font: Font = .title2) -> some View {
         ZStack {
             Circle().stroke(.quaternary, lineWidth: lineWidth)
             Circle()
@@ -96,7 +161,7 @@ struct CaloriesLeftView: View {
                 .rotationEffect(.degrees(-90))
             VStack(spacing: -2) {
                 Text(leftText)
-                    .font(.system(.title2, design: .rounded, weight: .bold)).monospacedDigit()
+                    .font(font.weight(.bold)).fontDesign(.rounded).monospacedDigit()
                     .foregroundStyle(snapshot.isOver ? Color.orange : .primary)
                     .lineLimit(1).minimumScaleFactor(0.6)
                 Text(leftLabel).font(.caption2).foregroundStyle(.secondary)
@@ -115,17 +180,22 @@ struct CaloriesLeftView: View {
                 Text("\(Int(value.rounded()))/\(Int(goal.rounded()))g")
                     .font(.caption2).foregroundStyle(.secondary).monospacedDigit()
             }
-            Capsule().fill(.quaternary)
-                .frame(height: 6)
-                .overlay(alignment: .leading) {
-                    GeometryReader { g in
-                        Capsule().fill(color)
-                            .frame(width: g.size.width * (goal > 0 ? min(1, value / goal) : 0))
-                    }
-                }
+            bar(value, goal, color, height: 6)
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("\(name) \(Int(value.rounded())) of \(Int(goal.rounded())) grams")
+    }
+
+    /// How much of a macro goal is eaten.
+    private func bar(_ value: Double, _ goal: Double, _ color: Color, height: CGFloat) -> some View {
+        Capsule().fill(.quaternary)
+            .frame(height: height)
+            .overlay(alignment: .leading) {
+                GeometryReader { g in
+                    Capsule().fill(color)
+                        .frame(width: g.size.width * (goal > 0 ? min(1, value / goal) : 0))
+                }
+            }
     }
 
     // MARK: Lock Screen
@@ -167,6 +237,10 @@ struct CaloriesLeftView: View {
 }
 
 #Preview("Small", as: .systemSmall) { CaloriesLeftWidget() } timeline: {
+    SnapshotEntry(date: .now, snapshot: .sample)
+}
+
+#Preview("Small with macros", as: .systemSmall) { CaloriesMacrosWidget() } timeline: {
     SnapshotEntry(date: .now, snapshot: .sample)
 }
 
