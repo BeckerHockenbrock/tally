@@ -62,6 +62,29 @@ struct HistoryAndMealsTests {
         #expect(saved.meal == .lunch && saved.lastLoggedAt == day(0, hour: 13))
     }
 
+    @Test func aLoggedSavedMealShowsAsOneRowAndCopiesStayTogether() {
+        let a = log("Chicken", grams: 100, meal: .dinner, at: day(-1, hour: 18))
+        let b = log("Rice", grams: 100, meal: .dinner, at: day(-1, hour: 19))
+        let saved = SavedMeals.save([a, b], name: "My bowl", meal: .dinner, context: context)
+        let before = log("Apple", grams: 100, meal: .lunch, at: day(0, hour: 9))
+        let logged = SavedMeals.log(saved, to: day(0), meal: .lunch, context: context, now: day(0, hour: 13),
+                                    calendar: calendar)
+        let after = log("Cookie", grams: 50, meal: .lunch, at: day(0, hour: 15))
+        #expect(Set(logged.map(\.groupID)).count == 1 && logged[0].groupID != nil)
+        #expect(logged.allSatisfy { $0.groupName == "My bowl" })
+
+        let rows = DiaryRow.rows([before] + logged + [after])
+        #expect(rows.count == 3)
+        guard case .group(let group) = rows[1] else { Issue.record("expected the meal as one row"); return }
+        #expect(group.name == "My bowl" && group.entries.count == 2 && group.total.kcal == 400)
+        #expect(rows[0].entries == [before] && rows[2].entries == [after])
+
+        // Copied to the same meal: a second, separate group.
+        let copies = MealCopy.copy(logged, to: day(0), meal: .lunch, context: context, calendar: calendar)
+        #expect(Set(copies.map(\.groupID)).count == 1 && copies[0].groupID != logged[0].groupID)
+        #expect(DiaryRow.rows(logged + copies).count == 2)
+    }
+
     @Test func loggingToAnotherDayUsesTheTimeOfDay() {
         let e = log("Oats", grams: 50, meal: .breakfast, at: day(0, hour: 8))
         let saved = SavedMeals.save([e], name: "Oats", meal: .breakfast, context: context)

@@ -33,7 +33,7 @@ struct RootView: View {
                     .accessibilityHidden(tab != t)
             }
         }
-        .safeAreaInset(edge: .bottom, spacing: 0) {
+        .overlay(alignment: .bottom) {
             TabBar(tab: $tab) { addingTo = Meal.current() }
         }
         .background(Theme.background)
@@ -141,6 +141,14 @@ private struct TabBar: View {
                 .ignoresSafeArea()
                 .allowsHitTesting(false)
         }
+    }
+}
+
+extension View {
+    /// Room under a tab's scrolling content for the floating tab bar. Put it inside the tab's NavigationStack:
+    /// a List there doesn't see insets added outside it.
+    func tabBarSpace() -> some View {
+        safeAreaInset(edge: .bottom, spacing: 0) { Color.clear.frame(height: 76) }
     }
 }
 
