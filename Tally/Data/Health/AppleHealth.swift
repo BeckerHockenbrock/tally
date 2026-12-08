@@ -4,7 +4,8 @@ import Observation
 import OSLog
 import SwiftData
 
-/// Apple Health: reads calories burned (active and resting) and sends logged food to Health.
+/// Apple Health: reads calories burned (active and resting) and sends logged food to Health. Weight and
+/// body fat go both ways (see AppleHealth+Body.swift).
 @Observable @MainActor
 final class AppleHealth {
     enum Keys {
@@ -34,13 +35,15 @@ final class AppleHealth {
     private(set) var isRequestingAccess = false
     /// Bumped when Health's calories burned may have changed, so views showing them read again.
     private(set) var activityRevision = 0
+    /// Bumped when Health's weight or body fat may have changed, so the Plan reads them again.
+    var bodyRevision = 0
     private(set) var lastSync: Date?
     private(set) var syncError: String?
     private(set) var isRemoving = false
 
-    private let store = HKHealthStore()
+    let store = HKHealthStore()
     private let defaults: UserDefaults
-    private var observer: HKObserverQuery?
+    private var observers: [HKObserverQuery] = []
     private var context: ModelContext?
     private var pendingSync: Task<Void, Never>?
     private var isSyncing = false
@@ -49,9 +52,11 @@ final class AppleHealth {
     private static let log = Logger(subsystem: "com.tally", category: "health")
     private static let activeEnergy = HKQuantityType(.activeEnergyBurned)
     private static let restingEnergy = HKQuantityType(.basalEnergyBurned)
-    private static var writeTypes: Set<HKSampleType> { Set(HealthFood.types.map { HKQuantityType($0) }) }
+    static var writeTypes: Set<HKSampleType> { Set(HealthFood.types.map { HKQuantityType($0) } + bodyTypes) }
     /// Reading the food types too lets a sync always see what it saved before.
-    private static var readTypes: Set<HKObjectType> { Set(HealthFood.types.map { HKQuantityType($0) } + [activeEnergy, restingEnergy]) }
+    static var readTypes: Set<HKObjectType> {
+        Set(HealthFood.types.map { HKQuantityType($0) } + [activeEnergy, restingEnergy] + bodyTypes)
+    }
 
     init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
@@ -75,6 +80,7 @@ final class AppleHealth {
             syncError = nil
             startObserving()
             activityRevision += 1
+            bodyRevision += 1
             requestSync(after: .zero)
         } catch {
             syncError = error.localizedDescription
@@ -84,10 +90,11 @@ final class AppleHealth {
     /// Stops reading and sending. What Tally already sent stays in Health (see `removeSentFood`).
     func disconnect() {
         isConnected = false
-        if let observer { store.stop(observer) }
-        observer = nil
+        observers.forEach(store.stop)
+        observers = []
         pendingSync?.cancel()
         activityRevision += 1
+        bodyRevision += 1
     }
 
     /// Whether the person let Tally write food. Unlike reading, HealthKit does say this.
@@ -126,20 +133,26 @@ final class AppleHealth {
     }
 
     private func startObserving() {
-        guard isAvailable, observer == nil else { return }
-        let query = HKObserverQuery(sampleType: Self.activeEnergy, predicate: nil) { [weak self] _, done, error in
+        guard isAvailable, observers.isEmpty else { return }
+        let activity = HKObserverQuery(sampleType: Self.activeEnergy, predicate: nil) { [weak self] _, done, error in
             done()
             guard error == nil else { return }
             Task { @MainActor in self?.activityRevision += 1 }
         }
-        observer = query
-        store.execute(query)
+        let body = HKObserverQuery(sampleType: HKQuantityType(.bodyMass), predicate: nil) { [weak self] _, done, error in
+            done()
+            guard error == nil else { return }
+            Task { @MainActor in self?.bodyRevision += 1 }
+        }
+        observers = [activity, body]
+        observers.forEach(store.execute)
     }
 
     /// The app came to the front: today's numbers may have moved, and the sync window with the date.
     func becameActive() {
         guard isConnected else { return }
         activityRevision += 1
+        bodyRevision += 1
         requestSync(after: .zero)
     }
 
