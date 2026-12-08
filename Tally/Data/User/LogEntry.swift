@@ -1,30 +1,6 @@
 import Foundation
 import SwiftData
 
-enum Meal: String, CaseIterable, Identifiable, Codable, Sendable {
-    case breakfast, lunch, dinner, snacks
-    var id: String { rawValue }
-    var title: String { rawValue.capitalized }
-    var icon: String {
-        switch self {
-        case .breakfast: "sunrise"
-        case .lunch: "sun.max"
-        case .dinner: "moon.stars"
-        case .snacks: "carrot"
-        }
-    }
-
-    /// A sensible default for "what am I logging right now".
-    static func current(at date: Date = .now, calendar: Calendar = .current) -> Meal {
-        switch calendar.component(.hour, from: date) {
-        case 4..<11: .breakfast
-        case 11..<16: .lunch
-        case 16..<22: .dinner
-        default: .snacks
-        }
-    }
-}
-
 /// One logged food. Nutrients are computed once and stored on the entry,
 /// so history never changes when the food database is rebuilt.
 @Model
@@ -45,6 +21,10 @@ final class LogEntry {
     var fiber: Double?
     var sugar: Double?
     var sodium: Double?
+    /// Set on every food of a saved meal logged in one go, so the diary shows them as one row.
+    var groupID: UUID?
+    /// The saved meal's name when it was logged ("My Chipotle bowl").
+    var groupName: String?
 
     init(date: Date, meal: Meal, food: FoodDetail, quantity: Double, portion: Portion) {
         id = UUID()
@@ -86,6 +66,8 @@ final class LogEntry {
         quantity = other.quantity
         unitLabel = other.unitLabel
         grams = other.grams
+        groupID = other.groupID
+        groupName = other.groupName
         kcal = 0; protein = 0; carbs = 0; fat = 0
         apply(other.nutrition)
     }
@@ -94,6 +76,7 @@ final class LogEntry {
     var isQuickAdd: Bool { foodSourceID == nil && unitLabel == Self.quickAddUnit }
 
     func updateQuickAdd(name: String, nutrition: Nutrition, meal: Meal) {
+        leaveGroup(ifMovedTo: meal)
         self.name = name
         self.meal = meal
         apply(nutrition)
@@ -116,11 +99,17 @@ final class LogEntry {
     }
 
     func update(food: FoodDetail, quantity: Double, portion: Portion, meal: Meal) {
+        leaveGroup(ifMovedTo: meal)
         self.quantity = quantity
         unitLabel = portion.label
         grams = quantity * portion.grams
         self.meal = meal
         apply(food.nutrition(grams: grams))
+    }
+
+    /// A food moved out of its logged meal shows on its own.
+    private func leaveGroup(ifMovedTo meal: Meal) {
+        if meal != self.meal { groupID = nil; groupName = nil }
     }
 
     private func apply(_ n: Nutrition) {

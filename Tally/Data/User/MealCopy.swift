@@ -19,6 +19,8 @@ enum MealCopy {
                      now: Date = .now, calendar: Calendar = .current) -> [LogEntry] {
         let target = calendar.startOfDay(for: day)
         var previous: Date?
+        // A copied saved meal stays together, as its own group (so copying lunch to lunch doesn't merge two).
+        var groups: [UUID: UUID] = [:]
         return entries.sorted { $0.date < $1.date }.map { entry in
             var date = sameTime(as: entry.date, on: target, calendar: calendar)
                 ?? LogEntry.timestamp(on: target, now: now, calendar: calendar)
@@ -26,6 +28,10 @@ enum MealCopy {
             if let previous, date <= previous { date = previous.addingTimeInterval(1) }
             previous = date
             let copy = LogEntry(copying: entry, date: date, meal: meal)
+            if let old = entry.groupID {
+                copy.groupID = groups[old] ?? UUID()
+                groups[old] = copy.groupID
+            }
             context.insert(copy)
             return copy
         }

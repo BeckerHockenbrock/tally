@@ -4,13 +4,19 @@ import SwiftData
 @main
 struct TallyApp: App {
     @State private var health = AppleHealth()
+    private let diary = DiaryStore.container()
 
     var body: some Scene {
         WindowGroup {
-            TodayView()
-                .background { HealthSyncDriver() }
+            RootView()
+                .preferredColorScheme(.dark)
+                .tint(.white)
+                .background {
+                    HealthSyncDriver()
+                    WidgetDriver()
+                }
                 .environment(health)
         }
-        .modelContainer(for: [LogEntry.self, UserFood.self, SavedMeal.self])
+        .modelContainer(diary)
     }
 }

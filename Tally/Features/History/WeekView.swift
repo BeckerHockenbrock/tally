@@ -7,6 +7,8 @@ struct WeekView: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.modelContext) private var context
     var onPick: (Date) -> Void
+    /// Shown as the Progress tab rather than a sheet: no Done button.
+    var inTab = false
 
     @State private var start: Date
     @State private var days: [DiaryStats.Day] = []
@@ -17,8 +19,9 @@ struct WeekView: View {
     @AppStorage(Goals.carbsKey) private var carbsGoal = Goals.defaults[Goals.carbsKey]!
     @AppStorage(Goals.fatKey) private var fatGoal = Goals.defaults[Goals.fatKey]!
 
-    init(week day: Date, onPick: @escaping (Date) -> Void) {
+    init(week day: Date, inTab: Bool = false, onPick: @escaping (Date) -> Void) {
         self.onPick = onPick
+        self.inTab = inTab
         _start = State(initialValue: DiaryStats.weekStart(day))
     }
 
@@ -47,10 +50,16 @@ struct WeekView: View {
                 }
             }
             .listStyle(.insetGrouped)
-            .navigationTitle("Week")
+            .safeAreaInset(edge: .bottom, spacing: 0) {
+                // Room for the tab bar when this is the Progress tab.
+                if inTab { Color.clear.frame(height: 76) }
+            }
+            .navigationTitle(inTab ? "Progress" : "Week")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }
+                if !inTab {
+                    ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }
+                }
             }
             .task(id: start) { days = DiaryStats.days(from: start, count: 7, context: context) }
             .task(id: BurnedKey(start: start, health: goals.burnedKey)) {
@@ -154,9 +163,9 @@ struct WeekView: View {
                         .foregroundStyle(diff > avgGoal * 0.05 ? Color.orange : .primary)
                 }
                 HStack(spacing: 12) {
-                    MacroBar(name: "Protein", value: avg.average.protein, goal: (proteinGoal * scale).rounded(), color: .pink)
-                    MacroBar(name: "Carbs", value: avg.average.carbs, goal: (carbsGoal * scale).rounded(), color: .blue)
-                    MacroBar(name: "Fat", value: avg.average.fat, goal: (fatGoal * scale).rounded(), color: .yellow)
+                    MacroBar(name: "Protein", value: avg.average.protein, goal: (proteinGoal * scale).rounded(), color: Theme.protein)
+                    MacroBar(name: "Carbs", value: avg.average.carbs, goal: (carbsGoal * scale).rounded(), color: Theme.carbs)
+                    MacroBar(name: "Fat", value: avg.average.fat, goal: (fatGoal * scale).rounded(), color: Theme.fat)
                 }
                 Text("Logged \(avg.loggedDays) of \(avg.days) days")
                     .font(.caption).foregroundStyle(.secondary)
@@ -170,7 +179,7 @@ struct WeekView: View {
     private func dayRow(_ d: DiaryStats.Day) -> some View {
         Button {
             onPick(d.date)
-            dismiss()
+            if !inTab { dismiss() }
         } label: {
             HStack {
                 DayRing(kcal: d.total.kcal, goal: goal(d.date), lineWidth: 3).frame(width: 22, height: 22)

@@ -15,7 +15,7 @@ struct WeekStrip: View {
                 .combined(with: .opacity))
             .clipped()
             .contentShape(Rectangle())
-            .gesture(
+            .simultaneousGesture(
                 DragGesture(minimumDistance: 24)
                     .onEnded { g in
                         guard abs(g.translation.width) > abs(g.translation.height), abs(g.translation.width) > 40
@@ -72,20 +72,27 @@ private struct WeekRow: View {
                 Button {
                     withAnimation(.snappy) { day = d.date }
                 } label: {
-                    VStack(spacing: 5) {
+                    VStack(spacing: 4) {
+                        Circle()
+                            .fill(isToday ? Theme.accent : .clear)
+                            .frame(width: 4, height: 4)
                         Text(d.date.formatted(.dateTime.weekday(.narrow)))
-                            .font(.caption2.weight(.semibold))
-                            .foregroundStyle(isToday ? Color.accentColor : .secondary)
+                            .font(.footnote.weight(.semibold))
+                            .foregroundStyle(selected ? Color.white : Color(white: 0.55))
                         ZStack {
-                            DayRing(kcal: d.total.kcal, goal: goal(d.date), lineWidth: 3)
+                            if selected { Circle().fill(Theme.raised) }
+                            if isToday && !d.isLogged {
+                                // Today, nothing logged yet.
+                                Circle().stroke(Color(white: 0.5), style: StrokeStyle(lineWidth: 2, dash: [3, 3.5]))
+                            } else {
+                                DayRing(kcal: d.total.kcal, goal: goal(d.date), lineWidth: 3)
+                            }
                             Text(d.date.formatted(.dateTime.day()))
-                                .font(.subheadline.weight(selected ? .bold : .regular))
+                                .font(.caption2.weight(selected ? .bold : .medium))
                                 .monospacedDigit()
-                                .foregroundStyle(selected ? Color.white : isToday ? Color.accentColor : .primary)
-                                .frame(width: 26, height: 26)
-                                .background(selected ? Color.accentColor : .clear, in: Circle())
+                                .foregroundStyle(selected ? Color.white : Color(white: 0.5))
                         }
-                        .frame(width: 36, height: 36)
+                        .frame(width: 34, height: 34)
                     }
                     .frame(maxWidth: .infinity)
                     .contentShape(Rectangle())
@@ -96,8 +103,7 @@ private struct WeekRow: View {
                 .accessibilityIdentifier("weekDay.\(cal.component(.day, from: d.date))")
             }
         }
-        .padding(.horizontal, 8)
-        .padding(.vertical, 6)
+        .padding(.vertical, 4)
         .task(id: BurnedKey(start: start, health: goals.burnedKey)) {
             let days = (0..<7).compactMap { Calendar.current.date(byAdding: .day, value: $0, to: start) }
             burned = await goals.burned(on: days)
@@ -122,7 +128,7 @@ struct DayRing: View {
 
     var body: some View {
         ZStack {
-            Circle().stroke(Color(.quaternarySystemFill), lineWidth: lineWidth)
+            Circle().stroke(Theme.track, lineWidth: lineWidth)
             if kcal > 0 {
                 Circle()
                     .trim(from: 0, to: min(1, kcal / max(1, goal)))
@@ -135,7 +141,7 @@ struct DayRing: View {
 
     /// Over the goal by more than 5% reads as over.
     static func color(kcal: Double, goal: Double) -> Color {
-        kcal > goal * 1.05 ? .orange : .accentColor
+        kcal > goal * 1.05 ? Theme.over : Theme.accent
     }
 }
 
@@ -143,4 +149,37 @@ struct DayRing: View {
 struct BurnedKey: Equatable {
     let start: Date
     let health: GoalSettings.BurnedKey
+}
+
+/// Days in a row with food logged, as a flame with the count on it.
+struct StreakFlame: View {
+    @Query private var entries: [LogEntry]
+
+    init() {
+        // A year back is plenty; a longer streak just shows 365+.
+        let start = Calendar.current.date(byAdding: .day, value: -366, to: Calendar.current.startOfDay(for: .now)) ?? .now
+        _entries = Query(filter: #Predicate<LogEntry> { $0.date >= start })
+    }
+
+    var body: some View {
+        let cal = Calendar.current
+        let n = DiaryStats.streak(loggedDays: Set(entries.map { cal.startOfDay(for: $0.date) }))
+        ZStack(alignment: .bottom) {
+            Image(systemName: "flame.fill")
+                .font(.system(size: 34))
+                .foregroundStyle(n > 0 ? Theme.over : Color(white: 0.3))
+                .padding(.bottom, 8)
+            Text(n > 365 ? "365+" : "\(n)")
+                .font(.caption2.weight(.bold)).monospacedDigit()
+                .foregroundStyle(.white)
+                .padding(.horizontal, 5)
+                .frame(minWidth: 20, minHeight: 20)
+                .background(Color.black, in: Capsule())
+                .overlay(Capsule().strokeBorder(Theme.hairline, lineWidth: 0.5))
+        }
+        .frame(width: 44)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(n == 1 ? "1 day streak" : "\(n) day streak")
+        .accessibilityIdentifier("streak")
+    }
 }
