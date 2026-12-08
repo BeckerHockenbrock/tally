@@ -1,30 +1,6 @@
 import Foundation
 import SwiftData
 
-enum Meal: String, CaseIterable, Identifiable, Codable, Sendable {
-    case breakfast, lunch, dinner, snacks
-    var id: String { rawValue }
-    var title: String { rawValue.capitalized }
-    var icon: String {
-        switch self {
-        case .breakfast: "sunrise"
-        case .lunch: "sun.max"
-        case .dinner: "moon.stars"
-        case .snacks: "carrot"
-        }
-    }
-
-    /// A sensible default for "what am I logging right now".
-    static func current(at date: Date = .now, calendar: Calendar = .current) -> Meal {
-        switch calendar.component(.hour, from: date) {
-        case 4..<11: .breakfast
-        case 11..<16: .lunch
-        case 16..<22: .dinner
-        default: .snacks
-        }
-    }
-}
-
 /// One logged food. Nutrients are computed once and stored on the entry,
 /// so history never changes when the food database is rebuilt.
 @Model
