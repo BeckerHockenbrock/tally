@@ -2,52 +2,59 @@ import SwiftUI
 import SwiftData
 import Charts
 
-/// The Plan tab: where your body is now (trend weight, body fat, lean and fat mass), the goal, the
-/// pace and finish date, and the calorie and protein goals the plan sets.
+/// The Plan tab: where your body is now, the goal, what you really burn (learned from your food and
+/// weigh-ins, see `Expenditure`), and the targets set at each weekly check-in.
 struct PlanView: View {
+    /// When the plan was last saved (seconds since 2001), so a change checks in again.
+    static let editedKey = "plan.edited"
+    /// A year of weigh-ins and food covers the trend, the filter's blocks and the expenditure chart.
+    static let historyDays = 365
+    /// Weekly points on the expenditure chart.
+    static let chartWeeks = 12
+
     @Environment(\.modelContext) private var context
     @Environment(AppleHealth.self) private var health
     @Query(sort: \BodyEntry.date) private var entries: [BodyEntry]
-    @AppStorage(BodyPlan.key) private var stored = BodyPlan.Stored()
+    @AppStorage(BodyPlan.key) private var stored = Stored<BodyPlan>()
+    @AppStorage(BodyProfile.key) private var storedProfile = Stored<BodyProfile>()
+    @AppStorage(Self.editedKey) private var edited = 0.0
     @AppStorage(Goals.carbsKey) private var carbsGoal = Goals.defaults[Goals.carbsKey]!
     @AppStorage(Goals.fatKey) private var fatGoal = Goals.defaults[Goals.fatKey]!
 
     /// Weigh-ins from other apps through Apple Health.
     @State private var healthReadings: [BodyReading] = []
+    @State private var healthLoaded = false
     @State private var needsHealthAccess = false
+    /// kcal per logged day, up to yesterday.
+    @State private var intake: [Date: Double] = [:]
+    @State private var foodLoaded = false
+    @State private var diaryRevision = 0
     @State private var weighingIn = false
     @State private var editingEntry: BodyEntry?
     @State private var editingPlan = false
 
-    /// A year of weigh-ins is plenty for the trend and the chart.
-    static let historyDays = 365
-
     private var readings: [BodyReading] { entries.map(BodyReading.init) + healthReadings }
+    private var profile: BodyProfile { storedProfile.value ?? BodyProfile() }
 
     var body: some View {
         let readings = readings
-        let status = BodyMath.status(readings)
-        let plan = stored.plan
-        let outlook = zipStatus(plan, status).map { plan, status in BodyMath.outlook(plan, status: status) }
+        let snapshot = Snapshot(readings: readings, profile: profile, plan: stored.value, intake: intake)
         NavigationStack {
             ScrollView {
                 VStack(spacing: 14) {
                     titleRow
                     if needsHealthAccess { healthAccessCard }
-                    if let status {
+                    if let status = snapshot.status {
                         NowCard(status: status)
-                        if let plan, let outlook {
+                        if let plan = snapshot.plan, let outlook = snapshot.outlook {
                             GoalCard(plan: plan, status: status, outlook: outlook) { editingPlan = true }
-                            if status.days.count >= 2 { TrendCard(status: status, outlook: outlook, plan: plan) }
-                            TargetsCard(plan: plan, outlook: outlook, goals: goals(plan, outlook),
-                                        setsGoals: setsGoalsBinding)
+                            TargetsCard(plan: plan, outlook: outlook, setsGoals: setsGoalsBinding) { checkIn(force: true) }
                         } else {
                             setGoalCard
-                            if status.days.count >= 2 { TrendCard(status: status, outlook: nil, plan: nil) }
                         }
-                        WeighInsCard(readings: readings) { id in
-                            editingEntry = entries.first { $0.id == id }
-                        }
+                        ExpenditureCard(snapshot: snapshot)
+                        if status.days.count >= 2 { TrendCard(status: status, outlook: snapshot.outlook) }
+                        WeighInsCard(readings: readings) { id in editingEntry = entries.first { $0.id == id } }
                     } else {
                         emptyCard
                     }
@@ -60,53 +67,74 @@ struct PlanView: View {
             .toolbar(.hidden, for: .navigationBar)
             .tabBarSpace()
         }
-        .task(id: HealthKey(connected: health.isConnected, revision: health.bodyRevision)) {
-            needsHealthAccess = await health.needsBodyAccess()
-            let start = Calendar.current.date(byAdding: .day, value: -Self.historyDays, to: .now) ?? .distantPast
-            healthReadings = await health.bodyReadings(since: start)
+        .task(id: HealthKey(connected: health.isConnected, revision: health.bodyRevision)) { await loadHealth() }
+        .task(id: diaryRevision) { loadFood() }
+        .onReceive(NotificationCenter.default.publisher(for: ModelContext.didSave)) { _ in diaryRevision += 1 }
+        // The weekly check-in, once food and weigh-ins have loaded.
+        .task(id: CheckInKey(ready: foodLoaded && healthLoaded, hasPlan: stored.value != nil, edited: edited,
+                             day: Calendar.current.startOfDay(for: .now))) {
+            guard foodLoaded && healthLoaded else { return }
+            checkIn(force: false)
         }
-        // Keeps the goals in step with the plan as the trend moves. Carbs and fat aren't part of the
-        // id, so writing them doesn't run this again.
-        .task(id: ApplyKey(plan: plan, adjust: outlook?.dailyAdjust, protein: outlook?.protein,
-                           maintenance: outlook?.maintenance, connected: health.isConnected)) {
-            guard var plan, plan.setsGoals, let outlook else { return }
-            if plan.carbShare == nil {
-                // Plans saved before the split was stored: take it from the goals once.
-                plan.carbShare = BodyMath.carbShare(carbs: carbsGoal, fat: fatGoal)
-                stored = BodyPlan.Stored(plan)
-            }
-            goals(plan, outlook).apply()
-        }
-        .sheet(isPresented: $weighingIn) { WeighInView(entry: nil, lastKg: status?.latestKg) }
+        .sheet(isPresented: $weighingIn) { WeighInView(entry: nil, lastKg: snapshot.status?.latestKg) }
         .sheet(item: $editingEntry) { entry in WeighInView(entry: entry) }
-        .sheet(isPresented: $editingPlan) {
-            if let status { PlanEditorView(status: status) }
-        }
+        .sheet(isPresented: $editingPlan) { PlanEditorView(readings: readings) }
     }
 
     private struct HealthKey: Hashable { let connected: Bool; let revision: Int }
-    /// What the goals depend on. Not the whole outlook: its finish date moves with the clock.
-    private struct ApplyKey: Hashable {
-        let plan: BodyPlan?
-        let adjust, protein, maintenance: Double?
-        let connected: Bool
+    private struct CheckInKey: Hashable { let ready: Bool; let hasPlan: Bool; let edited: Double; let day: Date }
+
+    // MARK: Data
+
+    private func loadHealth() async {
+        needsHealthAccess = await health.needsBodyAccess()
+        let start = Calendar.current.date(byAdding: .day, value: -Self.historyDays, to: .now) ?? .distantPast
+        healthReadings = await health.bodyReadings(since: start)
+        // Fill in the profile from Health where it's missing.
+        if !profile.isComplete, health.isConnected {
+            let h = await health.profile()
+            var p = profile
+            p.sex = p.sex ?? h.sex
+            p.birthYear = p.birthYear ?? h.birthYear
+            p.heightCm = p.heightCm ?? h.heightCm
+            if p != profile { storedProfile = Stored(p) }
+        }
+        healthLoaded = true
     }
 
-    private func zipStatus(_ plan: BodyPlan?, _ status: BodyStatus?) -> (BodyPlan, BodyStatus)? {
-        guard let plan, let status else { return nil }
-        return (plan, status)
+    /// Food per day up to yesterday (today isn't over, so it would look like a low day).
+    private func loadFood() {
+        let cal = Calendar.current
+        let today = cal.startOfDay(for: .now)
+        let count = Expenditure.blockDays * Expenditure.maxBlocks + 7 * Self.chartWeeks
+        guard let start = cal.date(byAdding: .day, value: -count, to: today) else { return }
+        let days = DiaryStats.days(from: start, count: count, context: context)
+        intake = Dictionary(days.filter(\.isLogged).map { ($0.date, $0.total.kcal) }, uniquingKeysWith: +)
+        foodLoaded = true
     }
 
-    private func goals(_ plan: BodyPlan, _ outlook: PlanOutlook) -> PlanGoals {
-        BodyMath.goals(plan, outlook: outlook, healthConnected: health.isConnected, carbs: carbsGoal, fat: fatGoal)
+    /// Runs the weekly check-in when it's due (or now, when asked): estimates expenditure, sets the
+    /// week's targets, and writes them to the goals if the plan sets them.
+    private func checkIn(force: Bool) {
+        guard var plan = stored.value else { return }
+        let snapshot = Snapshot(readings: readings, profile: profile, plan: plan, intake: intake)
+        guard let status = snapshot.status,
+              force || BodyMath.isCheckInDue(plan, edited: edited > 0 ? Date(timeIntervalSinceReferenceDate: edited) : nil)
+        else { return }
+        if plan.carbShare == nil { plan.carbShare = BodyMath.carbShare(carbs: carbsGoal, fat: fatGoal) }
+        let c = BodyMath.checkIn(plan, status: status, estimate: snapshot.estimate, carbs: carbsGoal, fat: fatGoal)
+        plan = BodyMath.adding(c, to: plan)
+        stored = Stored(plan)
+        if plan.setsGoals { PlanGoals(c).apply() }
     }
 
     private var setsGoalsBinding: Binding<Bool> {
-        Binding(get: { stored.plan?.setsGoals ?? false },
+        Binding(get: { stored.value?.setsGoals ?? false },
                 set: { on in
-                    guard var plan = stored.plan else { return }
+                    guard var plan = stored.value else { return }
                     plan.setsGoals = on
-                    stored = BodyPlan.Stored(plan)
+                    stored = Stored(plan)
+                    if on, let c = plan.lastCheckIn { PlanGoals(c).apply() }
                 })
     }
 
@@ -129,7 +157,7 @@ struct PlanView: View {
             Label("Use your scale's weigh-ins", systemImage: "heart.fill")
                 .font(.headline)
                 .symbolRenderingMode(.multicolor)
-            Text("Let Tally read weight and body fat from Apple Health, and save the weigh-ins you log here.")
+            Text("Let Tally read weight, body fat, height, age and sex from Apple Health, and save the weigh-ins you log here.")
                 .font(.subheadline).foregroundStyle(.secondary)
             Button("Allow in Health") { Task { await health.connect() } }
                 .buttonStyle(.primary)
@@ -146,7 +174,7 @@ struct PlanView: View {
                 .foregroundStyle(Color(white: 0.45))
                 .padding(.top, 8)
             Text("Start with a weigh-in").font(.title3.bold())
-            Text("Your weight, and body fat if your scale shows it. Then set a goal: a body fat % or a weight, and how fast to get there.")
+            Text("Your weight, and body fat if your scale shows it. Then set a goal, and Tally learns what you really burn from your food and weigh-ins.")
                 .font(.subheadline).foregroundStyle(.secondary).multilineTextAlignment(.center)
             Button("Weigh in") { weighingIn = true }
                 .buttonStyle(.primary)
@@ -164,7 +192,7 @@ struct PlanView: View {
     private var setGoalCard: some View {
         VStack(alignment: .leading, spacing: 10) {
             Text("Set a goal").font(.headline)
-            Text("Pick a body fat % or a weight and a pace. Tally works out the date you'd get there, and sets your calories and protein to match.")
+            Text("Pick a body fat % or a weight and a pace. Each week Tally checks how your weight moved against what you ate, and sets your calories and macros to keep you on pace.")
                 .font(.subheadline).foregroundStyle(.secondary)
             Button("Set a goal") { editingPlan = true }
                 .buttonStyle(.primary)
@@ -172,6 +200,44 @@ struct PlanView: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .card()
+    }
+}
+
+/// Everything the Plan tab works out from the data, in one place.
+struct Snapshot {
+    let status: BodyStatus?
+    let plan: BodyPlan?
+    let outlook: PlanOutlook?
+    let profile: BodyProfile
+    /// Expenditure through yesterday.
+    let estimate: ExpenditureEstimate
+    /// Weekly estimates for the chart, oldest first, once the filter has data.
+    let history: [(date: Date, kcal: Double, plusMinus: Double)]
+
+    init(readings: [BodyReading], profile: BodyProfile, plan: BodyPlan?, intake: [Date: Double], now: Date = .now,
+         calendar: Calendar = .current) {
+        let status = BodyMath.status(readings, profile: profile, now: now, calendar: calendar)
+        self.status = status
+        self.plan = plan
+        self.profile = profile
+        outlook = both(plan, status).map { BodyMath.outlook($0, status: $1, now: now, calendar: calendar) }
+        let yesterday = calendar.date(byAdding: .day, value: -1, to: calendar.startOfDay(for: now)) ?? now
+        guard let status else {
+            estimate = ExpenditureEstimate(kcal: 0, plusMinus: 0, start: 0, countedBlocks: 0)
+            history = []
+            return
+        }
+        let start = BodyMath.startingExpenditure(plan ?? BodyPlan(), status: status, profile: profile, now: now, calendar: calendar)
+        let data = Expenditure.Data(intake: intake, weights: status.days)
+        let density = BodyMath.energyDensity(status)
+        let current = Expenditure.estimate(data, through: yesterday, start: start, energyDensity: density, calendar: calendar)
+        estimate = current
+        history = (0..<PlanView.chartWeeks).reversed().compactMap { week in
+            guard let end = calendar.date(byAdding: .day, value: -7 * week, to: yesterday) else { return nil }
+            let e = week == 0 ? current
+                : Expenditure.estimate(data, through: end, start: start, energyDensity: density, calendar: calendar)
+            return e.isLearning ? nil : (end, e.kcal, e.plusMinus)
+        }
     }
 }
 
@@ -203,13 +269,17 @@ private struct NowCard: View {
             }
             .accessibilityElement(children: .combine)
             .accessibilityIdentifier("plan.trendWeight")
+            let est = status.isBodyFatMeasured ? "" : " (est.)"
             HStack(spacing: 8) {
-                Tile(title: "Body fat", value: status.bodyFat.map { BodyUnit.percent($0) } ?? "—")
+                Tile(title: "Body fat\(est)", value: status.bodyFatForMath.map { BodyUnit.percent($0) } ?? "—")
                 Tile(title: "Lean mass", value: status.leanKg.map { BodyUnit.text($0) } ?? "—")
                 Tile(title: "Fat mass", value: status.fatKg.map { BodyUnit.text($0) } ?? "—")
             }
-            if status.bodyFat == nil {
-                Text("Add body fat to a weigh-in to see lean and fat mass.")
+            if status.bodyFatForMath == nil {
+                Text("Add body fat to a weigh-in, or your height, age and sex in the plan, to see lean and fat mass.")
+                    .font(.footnote).foregroundStyle(.secondary)
+            } else if !status.isBodyFatMeasured {
+                Text("Body fat estimated from your BMI, age and sex. A reading from your scale is more accurate.")
                     .font(.footnote).foregroundStyle(.secondary)
             }
         }
@@ -224,7 +294,7 @@ private struct Tile: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
-            Text(title).font(.caption).foregroundStyle(.secondary)
+            Text(title).font(.caption).foregroundStyle(.secondary).lineLimit(1).minimumScaleFactor(0.8)
             Text(value).font(.headline).monospacedDigit().lineLimit(1).minimumScaleFactor(0.7)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -273,8 +343,8 @@ private struct GoalCard: View {
                 .font(.subheadline)
                 .fixedSize(horizontal: false, vertical: true)
                 .accessibilityIdentifier("plan.pace")
-            if plan.target == .bodyFat && status.bodyFat == nil {
-                Text("Add a weigh-in with body fat to work out your goal weight.")
+            if plan.target == .bodyFat && status.bodyFatForMath == nil {
+                Text("Add a weigh-in with body fat, or your height, age and sex, to work out your goal weight.")
                     .font(.footnote).foregroundStyle(.orange)
             }
         }
@@ -299,10 +369,11 @@ private struct GoalCard: View {
     private var paceLine: String {
         switch outlook.direction {
         case .maintain:
-            return outlook.goalWeightKg == nil ? "Holding at maintenance for now." : "You're there. The plan keeps you at maintenance."
+            return outlook.goalWeightKg == nil ? "Holding at maintenance for now." : "You're there. The plan holds you at your expenditure."
         case .lose, .gain:
             let verb = outlook.direction == .lose ? "Losing" : "Gaining"
-            var line = "\(verb) \(BodyUnit.text(abs(outlook.weeklyKg))) a week"
+            let pace = plan.pace.formatted(.number.precision(.fractionLength(0...2)))
+            var line = "\(verb) \(pace)% a week, \(BodyUnit.text(abs(outlook.weeklyKg))) now"
             if let date = outlook.goalDate {
                 let sameYear = Calendar.current.isDate(date, equalTo: .now, toGranularity: .year)
                 let format: Date.FormatStyle = sameYear ? .dateTime.month(.abbreviated).day() : .dateTime.month(.abbreviated).day().year()
@@ -313,13 +384,224 @@ private struct GoalCard: View {
     }
 }
 
+// MARK: - Targets
+
+/// This week's targets from the last check-in.
+private struct TargetsCard: View {
+    let plan: BodyPlan
+    let outlook: PlanOutlook
+    @Binding var setsGoals: Bool
+    var checkInNow: () -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(alignment: .firstTextBaseline) {
+                CardHeader("This week")
+                Spacer()
+                if let c = plan.lastCheckIn {
+                    Text("Checked in \(c.date.formatted(.dateTime.weekday(.abbreviated).month(.abbreviated).day()))")
+                        .font(.caption).foregroundStyle(.secondary)
+                }
+            }
+            if let c = plan.lastCheckIn {
+                row("Calories", value: "\(c.kcal.kcalText) kcal", detail: calorieDetail(c), color: Theme.accent)
+                Divider().overlay(Theme.hairline)
+                row("Protein", value: "\(Int(c.protein)) g",
+                    detail: "\(plan.proteinPerKgLean.formatted(.number.precision(.fractionLength(1)))) g per kg of lean mass",
+                    color: Theme.protein)
+                Divider().overlay(Theme.hairline)
+                HStack(spacing: 8) {
+                    macro("Carbs", c.carbs, Theme.carbs)
+                    macro("Fat", c.fat, Theme.fat)
+                }
+                HStack {
+                    Text("Next check-in \(nextCheckIn(c).formatted(.dateTime.weekday(.wide).month(.abbreviated).day()))")
+                        .font(.caption).foregroundStyle(.secondary)
+                    Spacer()
+                    Button("Check in now", action: checkInNow)
+                        .buttonStyle(.pill)
+                        .accessibilityIdentifier("plan.checkIn")
+                }
+            } else {
+                ProgressView().frame(maxWidth: .infinity)
+            }
+            Divider().overlay(Theme.hairline)
+            Toggle(isOn: $setsGoals) {
+                Text("Set my goals").font(.subheadline.weight(.semibold))
+                Text(setsGoals ? "Today uses these until the next check-in" : "Off: your goals stay as you set them")
+                    .font(.caption)
+            }
+            .tint(Theme.accent)
+            .accessibilityIdentifier("plan.setsGoalsToggle")
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .card()
+    }
+
+    private func calorieDetail(_ c: CheckIn) -> String {
+        let gap = c.kcal - c.expenditure
+        guard abs(gap) >= 5 else { return "Your expenditure: holding steady" }
+        let sign = gap < 0 ? "−" : "+"
+        let verb = outlook.direction == .gain ? "gain" : "lose"
+        var text = "Expenditure \(c.expenditure.kcalText) \(sign) \(abs(gap).kcalText) to \(verb) \(BodyUnit.text(abs(outlook.weeklyKg))) a week"
+        if c.kcal == BodyPlan.minimumKcal { text += " (kept at \(BodyPlan.minimumKcal.kcalText) at least)" }
+        return text
+    }
+
+    private func nextCheckIn(_ c: CheckIn) -> Date {
+        Calendar.current.date(byAdding: .day, value: 7, to: c.date) ?? c.date
+    }
+
+    private func row(_ title: String, value: String, detail: String, color: Color) -> some View {
+        HStack(alignment: .firstTextBaseline) {
+            Circle().fill(color).frame(width: 8, height: 8)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title).font(.subheadline.weight(.semibold))
+                Text(detail).font(.caption).foregroundStyle(.secondary).monospacedDigit()
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            Spacer()
+            Text(value).font(.headline).monospacedDigit()
+        }
+        .accessibilityElement(children: .combine)
+    }
+
+    private func macro(_ title: String, _ grams: Double, _ color: Color) -> some View {
+        HStack(spacing: 6) {
+            Circle().fill(color).frame(width: 8, height: 8)
+            Text(title).font(.subheadline.weight(.semibold))
+            Spacer()
+            Text("\(Int(grams)) g").font(.headline).monospacedDigit()
+        }
+        .padding(12)
+        .background(Theme.raised.opacity(0.6), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .accessibilityElement(children: .combine)
+    }
+}
+
+// MARK: - Expenditure
+
+/// What you burn: the estimate, how sure it is, how it moved, and the numbers behind it.
+private struct ExpenditureCard: View {
+    let snapshot: Snapshot
+
+    private var e: ExpenditureEstimate { snapshot.estimate }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(alignment: .firstTextBaseline) {
+                CardHeader("Expenditure")
+                Spacer()
+                Text(e.isLearning ? "Starting estimate" : "Learned from your data")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(e.isLearning ? Color.secondary : Theme.accent)
+            }
+            HStack(alignment: .firstTextBaseline, spacing: 6) {
+                Text(e.kcal.kcalText).font(.system(size: 34, weight: .bold, design: .rounded)).monospacedDigit()
+                Text("kcal a day").font(.subheadline).foregroundStyle(.secondary)
+                Spacer()
+                Text("± \(Int((e.plusMinus / 10).rounded() * 10))").font(.subheadline).foregroundStyle(.secondary).monospacedDigit()
+            }
+            .accessibilityElement(children: .combine)
+            .accessibilityIdentifier("plan.expenditure")
+            if snapshot.history.count >= 2 { chart }
+            if let b = e.latest {
+                VStack(spacing: 8) {
+                    fact("Average intake", "\(((b.intake / 10).rounded() * 10).kcalText) kcal",
+                         detail: "\(b.loggedDays) of \(Expenditure.blockDays) days" + (b.partialDays > 0 ? ", \(b.partialDays) partly logged left out" : ""))
+                    fact("Weight change", "\(signed(BodyUnit.display(b.slopeKgPerDay * 7), digits: 2)) \(BodyUnit.symbol)/wk",
+                         detail: "fit to \(b.weighInDays) weigh-in days")
+                    fact(b.storedKcalPerDay < 0 ? "From body stores" : "Into body stores",
+                         "\(abs(b.storedKcalPerDay).kcalText) kcal", detail: "per day")
+                }
+            } else if let why = e.shortfall {
+                Text(shortfallText(why)).font(.footnote).foregroundStyle(.orange)
+            }
+            Text(footnote).font(.footnote).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .card()
+    }
+
+    private var chart: some View {
+        Chart {
+            ForEach(snapshot.history, id: \.date) { p in
+                AreaMark(x: .value("Week", p.date), yStart: .value("Low", p.kcal - p.plusMinus),
+                         yEnd: .value("High", p.kcal + p.plusMinus))
+                    .foregroundStyle(Theme.accent.opacity(0.15))
+                    .interpolationMethod(.monotone)
+                LineMark(x: .value("Week", p.date), y: .value("kcal", p.kcal))
+                    .foregroundStyle(Theme.accent)
+                    .interpolationMethod(.monotone)
+                    .lineStyle(StrokeStyle(lineWidth: 2.5, lineCap: .round))
+            }
+        }
+        .chartYScale(domain: .automatic(includesZero: false))
+        .chartXAxis {
+            AxisMarks(values: .automatic(desiredCount: 4)) { _ in
+                AxisGridLine().foregroundStyle(Theme.hairline)
+                AxisValueLabel(format: .dateTime.month(.abbreviated).day())
+            }
+        }
+        .chartYAxis {
+            AxisMarks(position: .trailing, values: .automatic(desiredCount: 3)) { _ in
+                AxisGridLine().foregroundStyle(Theme.hairline)
+                AxisValueLabel()
+            }
+        }
+        .frame(height: 130)
+        .accessibilityLabel("Expenditure over the last \(snapshot.history.count) weeks")
+    }
+
+    private var footnote: String {
+        let start = e.start.kcalText
+        let source: String
+        if snapshot.plan?.usesCustomStart == true {
+            source = "your number"
+        } else if let status = snapshot.status {
+            source = "\(BodyMath.restingKcal(status: status, profile: snapshot.profile).method) × \((snapshot.plan ?? BodyPlan()).activity.factor.formatted()) activity"
+        } else {
+            source = "a formula"
+        }
+        if e.isLearning {
+            return "Started at \(start) kcal from \(source). Tally learns your real number from 4-week stretches of food and weigh-ins: calories eaten minus the energy your weight change stored or released."
+        }
+        return "Started at \(start) kcal from \(source). Each 4-week stretch of food and weigh-ins moves the estimate toward what you really burn, weighted by how steady the data is."
+    }
+
+    private func shortfallText(_ why: Expenditure.Shortfall) -> String {
+        switch why {
+        case .food(let logged):
+            "To learn from your data: log food on at least \(Expenditure.minLoggedDays) of the last \(Expenditure.blockDays) days (\(logged) so far)."
+        case .weighIns(let days, let span):
+            "To learn from your data: weigh in on at least \(Expenditure.minWeighInDays) days spread over \(Expenditure.minWeighInSpan)+ days (\(days) over \(span) so far)."
+        }
+    }
+
+    private func signed(_ value: Double, digits: Int) -> String {
+        let text = abs(value).formatted(.number.precision(.fractionLength(digits)))
+        return value < 0 ? "−\(text)" : "+\(text)"
+    }
+
+    private func fact(_ title: String, _ value: String, detail: String) -> some View {
+        HStack(alignment: .firstTextBaseline) {
+            VStack(alignment: .leading, spacing: 1) {
+                Text(title).font(.subheadline)
+                Text(detail).font(.caption).foregroundStyle(.secondary)
+            }
+            Spacer()
+            Text(value).font(.subheadline.weight(.semibold)).monospacedDigit()
+        }
+        .accessibilityElement(children: .combine)
+    }
+}
+
 // MARK: - Trend chart
 
 /// Daily weigh-ins as dots, the trend as a line, the goal, and where the pace takes you.
 private struct TrendCard: View {
     let status: BodyStatus
     let outlook: PlanOutlook?
-    let plan: BodyPlan?
 
     /// How far back the chart goes.
     static let days = 90
@@ -336,7 +618,7 @@ private struct TrendCard: View {
         let low = (values.min() ?? status.weightKg) - 1, high = (values.max() ?? status.weightKg) + 1
 
         VStack(alignment: .leading, spacing: 10) {
-            CardHeader("Trend")
+            CardHeader("Weight")
             if points.count < 2 {
                 Text("Weigh in on a few more days to see your trend.")
                     .font(.subheadline).foregroundStyle(.secondary)
@@ -404,80 +686,25 @@ private struct TrendCard: View {
         }
     }
 
-    /// From today's trend toward the goal at the plan's pace, up to `aheadDays` out or the goal.
+    /// From today's trend toward the goal at the plan's pace (a share of body weight each week, so it
+    /// curves gently), up to `aheadDays` out or the goal.
     private var projectionLine: [DayValue] {
         guard let outlook, outlook.weeklyKg != 0, let goal = outlook.goalWeightKg, let weeks = outlook.weeks else { return [] }
         let cal = Calendar.current
         let today = cal.startOfDay(for: .now)
-        let days = min(Double(Self.aheadDays), weeks * 7)
-        guard days >= 1, let end = cal.date(byAdding: .day, value: Int(days.rounded()), to: today) else { return [] }
-        let endValue = days >= weeks * 7 ? goal : status.weightKg + outlook.weeklyKg * days / 7
-        return [DayValue(date: today, value: status.weightKg), DayValue(date: end, value: endValue)]
+        let rate = outlook.weeklyKg / status.weightKg
+        let lastDay = Int(min(Double(Self.aheadDays), weeks * 7).rounded())
+        guard lastDay >= 1 else { return [] }
+        return stride(from: 0, through: lastDay, by: 7).map { $0 } .appendingIfNeeded(lastDay).compactMap { d in
+            guard let date = cal.date(byAdding: .day, value: d, to: today) else { return nil }
+            let value = d == lastDay && Double(d) >= weeks * 7 ? goal : status.weightKg * pow(1 + rate, Double(d) / 7)
+            return DayValue(date: date, value: value)
+        }
     }
 }
 
-// MARK: - Targets
-
-/// The calorie and protein goals the plan sets.
-private struct TargetsCard: View {
-    let plan: BodyPlan
-    let outlook: PlanOutlook
-    let goals: PlanGoals
-    @Binding var setsGoals: Bool
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            CardHeader("Daily targets")
-            row("Calories", value: goals.useHealth ? "Burned \(sign)" : "\(goals.kcal.kcalText) kcal", detail: calorieDetail)
-            Divider().overlay(Theme.hairline)
-            row("Protein", value: "\(Int(goals.protein)) g", detail: proteinDetail, color: Theme.protein)
-            Divider().overlay(Theme.hairline)
-            Toggle(isOn: $setsGoals) {
-                Text("Set my goals").font(.subheadline.weight(.semibold))
-                Text(setsGoals ? "Today uses these, with \(Int(goals.carbs)) g carbs and \(Int(goals.fat)) g fat"
-                     : "Off: your goals stay as you set them")
-                    .font(.caption)
-            }
-            .tint(Theme.accent)
-            .accessibilityIdentifier("plan.setsGoalsToggle")
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .card()
-    }
-
-    private var sign: String {
-        goals.adjust == 0 ? "" : "\(goals.adjust < 0 ? "−" : "+") \(abs(goals.adjust).kcalText)"
-    }
-
-    private var calorieDetail: String {
-        let adjust = outlook.dailyAdjust
-        let change = adjust == 0 ? "" : " \(adjust < 0 ? "−" : "+") \(abs(adjust).kcalText)"
-        if goals.useHealth {
-            return "Calories burned each day, from Apple Health. Days without them use \(goals.kcal.kcalText)"
-        }
-        let base = plan.maintenanceSource == .custom ? "Your maintenance, \(plan.customMaintenance.kcalText)"
-            : "Estimated maintenance \(outlook.maintenance.kcalText)"
-        let floor = goals.kcal == BodyPlan.minimumKcal ? " (kept at \(BodyPlan.minimumKcal.kcalText) at least)" : ""
-        return base + change + floor
-    }
-
-    private var proteinDetail: String {
-        let perKg = plan.proteinPerKgLean.formatted(.number.precision(.fractionLength(1)))
-        return outlook.proteinFromLean ? "\(perKg) g per kg of lean mass" : "\(perKg) g per kg of lean mass, assuming 20% body fat"
-    }
-
-    private func row(_ title: String, value: String, detail: String, color: Color = Theme.accent) -> some View {
-        HStack(alignment: .firstTextBaseline) {
-            Circle().fill(color).frame(width: 8, height: 8)
-            VStack(alignment: .leading, spacing: 2) {
-                Text(title).font(.subheadline.weight(.semibold))
-                Text(detail).font(.caption).foregroundStyle(.secondary).monospacedDigit()
-            }
-            Spacer()
-            Text(value).font(.headline).monospacedDigit()
-        }
-        .accessibilityElement(children: .combine)
-    }
+private extension Array where Element == Int {
+    func appendingIfNeeded(_ value: Int) -> [Int] { last == value ? self : self + [value] }
 }
 
 // MARK: - Weigh-ins

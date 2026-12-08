@@ -55,7 +55,7 @@ final class AppleHealth {
     static var writeTypes: Set<HKSampleType> { Set(HealthFood.types.map { HKQuantityType($0) } + bodyTypes) }
     /// Reading the food types too lets a sync always see what it saved before.
     static var readTypes: Set<HKObjectType> {
-        Set(HealthFood.types.map { HKQuantityType($0) } + [activeEnergy, restingEnergy] + bodyTypes)
+        Set(HealthFood.types.map { HKQuantityType($0) } + [activeEnergy, restingEnergy] + bodyTypes + profileTypes)
     }
 
     init(defaults: UserDefaults = .standard) {

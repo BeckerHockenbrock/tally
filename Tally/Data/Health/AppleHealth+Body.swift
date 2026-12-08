@@ -10,11 +10,34 @@ extension AppleHealth {
     static let bodyEntryKey = "TallyBodyEntryID"
     private static let bodyLog = Logger(subsystem: "com.tally", category: "health.body")
 
-    /// Connected before weight existed: Health still has to ask about weight and body fat.
+    /// Read for the starting estimate of expenditure: sex, birth date and height.
+    static let profileTypes: [HKObjectType] = [HKCharacteristicType(.biologicalSex), HKCharacteristicType(.dateOfBirth),
+                                               HKQuantityType(.height)]
+
+    /// Connected before weight existed: Health still has to ask about weight, body fat and the profile.
     func needsBodyAccess() async -> Bool {
         guard isConnected, isAvailable else { return false }
-        let status = try? await store.statusForAuthorizationRequest(toShare: Set(Self.bodyTypes), read: Set(Self.bodyTypes))
+        let status = try? await store.statusForAuthorizationRequest(toShare: Set(Self.bodyTypes),
+                                                                     read: Set(Self.bodyTypes + Self.profileTypes))
         return status == .shouldRequest
+    }
+
+    /// Sex, birth year and latest height from Health, where it has them.
+    func profile() async -> BodyProfile {
+        guard isConnected, isAvailable else { return BodyProfile() }
+        var p = BodyProfile()
+        switch (try? store.biologicalSex())?.biologicalSex {
+        case .male: p.sex = .male
+        case .female: p.sex = .female
+        default: break
+        }
+        p.birthYear = (try? store.dateOfBirthComponents())?.year
+        let query = HKSampleQueryDescriptor(predicates: [.quantitySample(type: HKQuantityType(.height))],
+                                            sortDescriptors: [SortDescriptor(\.endDate, order: .reverse)], limit: 1)
+        if let height = try? await query.result(for: store).first {
+            p.heightCm = height.quantity.doubleValue(for: .meterUnit(with: .centi))
+        }
+        return p
     }
 
     /// Weigh-ins in Health since `start`, leaving out the ones Tally wrote (those are in the diary).
