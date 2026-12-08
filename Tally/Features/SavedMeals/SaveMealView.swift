@@ -34,7 +34,7 @@ struct SaveMealView: View {
                         } label: {
                             HStack {
                                 Image(systemName: included.contains(e.id) ? "checkmark.circle.fill" : "circle")
-                                    .foregroundStyle(included.contains(e.id) ? Color.accentColor : .secondary)
+                                    .foregroundStyle(included.contains(e.id) ? Theme.accent : .secondary)
                                     .font(.title3)
                                 VStack(alignment: .leading, spacing: 2) {
                                     Text(e.name).lineLimit(2)

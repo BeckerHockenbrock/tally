@@ -63,7 +63,7 @@ struct CopyMealView: View {
                     Text(isSameMeal ? "Pick another day or meal" : "Copy to \(TodayView.dayName(day))'s \(meal.title.lowercased())")
                         .font(.headline).frame(maxWidth: .infinity).padding(.vertical, 6)
                 }
-                .buttonStyle(.borderedProminent)
+                .buttonStyle(.primary)
                 .disabled(entries.isEmpty || isSameMeal)
                 .padding(.horizontal).padding(.vertical, 8)
                 .background(Color(.systemGroupedBackground))

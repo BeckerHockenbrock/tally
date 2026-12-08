@@ -97,9 +97,9 @@ struct MonthCalendarView: View {
                 Text(d.date.formatted(.dateTime.day()))
                     .font(.subheadline.weight(isSelected || isToday ? .bold : .regular))
                     .monospacedDigit()
-                    .foregroundStyle(isSelected ? Color.white : isToday ? Color.accentColor : future ? .secondary : .primary)
+                    .foregroundStyle(isSelected ? Color.black : isToday ? Theme.accent : future ? .secondary : .primary)
                     .frame(width: 30, height: 30)
-                    .background(isSelected ? Color.accentColor : .clear, in: Circle())
+                    .background(isSelected ? Color.white : .clear, in: Circle())
             }
             .frame(width: 40, height: 40)
             .frame(maxWidth: .infinity)

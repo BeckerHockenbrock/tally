@@ -164,6 +164,17 @@ struct HistoryAndMealsTests {
         #expect(DiaryStats.average([]).average.kcal == 0)
     }
 
+    @Test func streakCountsDaysInARowAndWaitsForToday() {
+        let start = { (offset: Int) in calendar.startOfDay(for: day(offset)) }
+        // Today logged, plus the two days before, then a gap.
+        #expect(DiaryStats.streak(loggedDays: [start(0), start(-1), start(-2), start(-4)], today: today, calendar: calendar) == 3)
+        // Nothing yet today: yesterday's streak still stands.
+        #expect(DiaryStats.streak(loggedDays: [start(-1), start(-2)], today: today, calendar: calendar) == 2)
+        // Nothing yesterday or today: the streak is over.
+        #expect(DiaryStats.streak(loggedDays: [start(-2), start(-3)], today: today, calendar: calendar) == 0)
+        #expect(DiaryStats.streak(loggedDays: [], today: today, calendar: calendar) == 0)
+    }
+
     @Test func weekStartsOnTheCalendarsFirstWeekday() {
         // Thu 3 Dec 2026 → Sun 29 Nov (US), Mon 30 Nov (ISO).
         #expect(DiaryStats.weekStart(today, calendar: calendar)

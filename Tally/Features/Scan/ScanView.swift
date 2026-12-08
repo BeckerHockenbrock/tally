@@ -111,7 +111,7 @@ struct ScanView: View {
                 dismiss()
                 onCreate(m.code)
             }
-            .buttonStyle(.borderedProminent)
+            .buttonStyle(.primary)
             .accessibilityIdentifier("createFromScan")
         }
         .padding()

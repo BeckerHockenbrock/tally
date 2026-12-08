@@ -8,7 +8,9 @@ struct TallyApp: App {
 
     var body: some Scene {
         WindowGroup {
-            TodayView()
+            RootView()
+                .preferredColorScheme(.dark)
+                .tint(.white)
                 .background {
                     HealthSyncDriver()
                     WidgetDriver()

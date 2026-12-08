@@ -192,7 +192,7 @@ struct AddFoodView: View {
                 Text(meal.title).font(.headline)
                 Image(systemName: "chevron.down").font(.caption.weight(.bold))
             }
-            .foregroundStyle(Color.accentColor)
+            .foregroundStyle(Theme.accent)
         }
         .accessibilityLabel("Meal: \(meal.title)")
         .accessibilityIdentifier("mealMenu")
@@ -330,7 +330,7 @@ struct AddFoodView: View {
         } label: {
             Label("Create a meal", systemImage: "plus.square.on.square")
                 .font(.subheadline.weight(.semibold))
-                .foregroundStyle(Color.accentColor)
+                .foregroundStyle(Theme.accent)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.vertical, 8)
         }
@@ -402,7 +402,7 @@ struct AddFoodView: View {
             } label: {
                 Label("Search online for “\(q)”", systemImage: "globe")
                     .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(Color.accentColor)
+                    .foregroundStyle(Theme.accent)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(.vertical, 8)
             }
@@ -450,7 +450,7 @@ struct AddFoodView: View {
         } label: {
             Label("Create “\(query.trimmingCharacters(in: .whitespaces))” as a food", systemImage: "square.and.pencil")
                 .font(.subheadline.weight(.semibold))
-                .foregroundStyle(Color.accentColor)
+                .foregroundStyle(Theme.accent)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.vertical, 8)
         }
@@ -744,7 +744,7 @@ private struct FoodCard: View {
             Button(action: onLog) {
                 Image(systemName: logged ? "checkmark" : "plus")
                     .font(.title3.weight(.semibold))
-                    .foregroundStyle(logged ? Color.green : Color.accentColor)
+                    .foregroundStyle(logged ? Color.green : Theme.accent)
                     .frame(width: 44, height: 44)
                     .background(Color(.tertiarySystemFill), in: Circle())
                     .contentTransition(.symbolEffect(.replace))
@@ -773,7 +773,7 @@ private struct ActionTile: View {
                 Image(systemName: systemImage).font(.title2).frame(height: 30)
                 Text(title).font(.subheadline.weight(.semibold))
             }
-            .foregroundStyle(Color.accentColor)
+            .foregroundStyle(Theme.accent)
             .frame(maxWidth: .infinity)
             .padding(.vertical, 14)
             .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 14))

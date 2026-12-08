@@ -163,7 +163,7 @@ struct CustomFoodView: View {
                 Text(isEditing ? "Save" : "Save food")
                     .font(.headline).frame(maxWidth: .infinity).padding(.vertical, 6)
             }
-            .buttonStyle(.borderedProminent)
+            .buttonStyle(.primary)
             .disabled(!canSave)
             .accessibilityIdentifier("customFood.save")
             .padding(.horizontal).padding(.vertical, 8)
