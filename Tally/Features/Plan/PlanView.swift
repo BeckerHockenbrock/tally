@@ -10,7 +10,7 @@ struct PlanView: View {
     /// A year of weigh-ins and food covers the trend, the filter's blocks and the expenditure chart.
     static let historyDays = 365
     /// Weekly points on the expenditure chart.
-    static let chartWeeks = 12
+    nonisolated static let chartWeeks = 12
 
     @Environment(\.modelContext) private var context
     @Environment(AppleHealth.self) private var health
