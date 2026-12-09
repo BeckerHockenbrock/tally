@@ -17,6 +17,8 @@ final class UserFood {
     var fiber: Double?
     var sugar: Double?
     var sodium: Double?
+    /// JSON of vitamins, minerals and caffeine per 100 g, keyed by `Micronutrient` id.
+    var microsData: Data?
     var servingOnly: Bool
     var dataYear: Int?
     /// The food's own portions, without the g/oz units (those are added back when it's opened).
@@ -43,6 +45,7 @@ final class UserFood {
         name = s.name; brand = s.brand; kind = s.kind; source = s.source
         kcal = s.kcal; protein = s.protein; carbs = s.carbs; fat = s.fat
         fiber = food.fiber; sugar = food.sugar; sodium = food.sodium
+        microsData = Micronutrient.encode(food.micros)
         servingOnly = s.servingOnly; dataYear = food.dataYear
         let own = food.portions.filter { $0 != .gram && $0 != .ounce }
         portionLabels = own.map(\.label)
@@ -57,7 +60,8 @@ final class UserFood {
                                   kcal: kcal, protein: protein, carbs: carbs, fat: fat,
                                   defaultPortion: own.first, servingOnly: servingOnly)
         return FoodDetail(summary: summary, fiber: fiber, sugar: sugar, sodium: sodium,
-                          portions: own + (servingOnly ? [] : [.gram, .ounce]), dataYear: dataYear)
+                          portions: own + (servingOnly ? [] : [.gram, .ounce]), dataYear: dataYear,
+                          micros: Micronutrient.decode(microsData))
     }
 }
 

@@ -28,6 +28,8 @@ struct CustomFood: Equatable {
     var sugar: Double?
     /// mg
     var sodium: Double?
+    /// mg, for energy drinks and coffee-shop drinks the food database has no caffeine number for.
+    var caffeine: Double?
     /// Normalized (see `Barcode.normalized`), when created after a barcode scan missed.
     var barcode: String?
 
@@ -72,7 +74,8 @@ struct CustomFood: Equatable {
                                   fat: (fat ?? 0) * f, defaultPortion: p, servingOnly: servingAmount == nil)
         return FoodDetail(summary: summary, fiber: fiber.map { $0 * f }, sugar: sugar.map { $0 * f },
                           sodium: sodium.map { $0 * f },
-                          portions: [p] + (servingAmount == nil ? [] : [.gram, .ounce]), dataYear: nil)
+                          portions: [p] + (servingAmount == nil ? [] : [.gram, .ounce]), dataYear: nil,
+                          micros: caffeine.map { [Micronutrient.caffeine.rawValue: $0 * f] } ?? [:])
     }
 
     init() {}
@@ -106,6 +109,7 @@ struct CustomFood: Equatable {
         fiber = food.fiber.map(back)
         sugar = food.sugar.map(back)
         sodium = food.sodium.map(back)
+        caffeine = food.micros[Micronutrient.caffeine.rawValue].map(back)
     }
 
     static func format(_ x: Double) -> String {

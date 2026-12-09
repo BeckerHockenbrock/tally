@@ -52,6 +52,9 @@ struct FoodDetail: Hashable, Sendable {
     let portions: [Portion]
     /// Year the nutrition was published (restaurant menus), if known.
     var dataYear: Int?
+    /// Vitamins, minerals and caffeine per 100 g, keyed by `Micronutrient` id. Only what the source has:
+    /// USDA foods mostly, not restaurant items or grocery products.
+    var micros: [Int: Double] = [:]
 
     /// What a food opens with, and what one-tap "+" logs: last time's amount when that unit still exists,
     /// else 1 of the food's first portion ("1 large"), else 100 g.
@@ -67,7 +70,8 @@ struct FoodDetail: Hashable, Sendable {
         let f = grams / 100
         let s = summary
         return Nutrition(kcal: s.kcal * f, protein: s.protein * f, carbs: s.carbs * f, fat: s.fat * f,
-                         fiber: fiber.map { $0 * f }, sugar: sugar.map { $0 * f }, sodium: sodium.map { $0 * f })
+                         fiber: fiber.map { $0 * f }, sugar: sugar.map { $0 * f }, sodium: sodium.map { $0 * f },
+                         micros: micros.mapValues { $0 * f })
     }
 }
 
@@ -79,13 +83,25 @@ struct Nutrition: Hashable, Sendable {
     var fiber: Double?
     var sugar: Double?
     var sodium: Double?
+    /// Vitamins, minerals and caffeine, keyed by `Micronutrient` id. A nutrient missing here is unknown, not 0.
+    var micros: [Int: Double] = [:]
 
     static let zero = Nutrition(kcal: 0, protein: 0, carbs: 0, fat: 0)
 
     static func + (a: Nutrition, b: Nutrition) -> Nutrition {
         Nutrition(kcal: a.kcal + b.kcal, protein: a.protein + b.protein, carbs: a.carbs + b.carbs, fat: a.fat + b.fat,
-                  fiber: sum(a.fiber, b.fiber), sugar: sum(a.sugar, b.sugar), sodium: sum(a.sodium, b.sodium))
+                  fiber: sum(a.fiber, b.fiber), sugar: sum(a.sugar, b.sugar), sodium: sum(a.sodium, b.sodium),
+                  micros: a.micros.merging(b.micros, uniquingKeysWith: +))
     }
+
+    /// Every amount divided by `n` (averages).
+    func divided(by n: Double) -> Nutrition {
+        Nutrition(kcal: kcal / n, protein: protein / n, carbs: carbs / n, fat: fat / n,
+                  fiber: fiber.map { $0 / n }, sugar: sugar.map { $0 / n }, sodium: sodium.map { $0 / n },
+                  micros: micros.mapValues { $0 / n })
+    }
+
+    func amount(_ nutrient: Micronutrient) -> Double? { micros[nutrient.rawValue] }
 
     private static func sum(_ a: Double?, _ b: Double?) -> Double? {
         switch (a, b) {

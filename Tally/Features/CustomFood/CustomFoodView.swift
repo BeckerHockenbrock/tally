@@ -23,10 +23,11 @@ struct CustomFoodView: View {
     @State private var fiberText: String
     @State private var sugarText: String
     @State private var sodiumText: String
+    @State private var caffeineText: String
     @State private var confirmingDelete = false
     @FocusState private var focused: Field?
 
-    enum Field: Hashable { case name, brand, serving, amount, kcal, protein, carbs, fat, fiber, sugar, sodium }
+    enum Field: Hashable { case name, brand, serving, amount, kcal, protein, carbs, fat, fiber, sugar, sodium, caffeine }
 
     /// A new food, optionally named after what you searched for, or for a barcode that wasn't found.
     init(name: String = "", barcode: String? = nil, onSaved: @escaping (FoodDetail) -> Void) {
@@ -62,6 +63,7 @@ struct CustomFoodView: View {
         _fiberText = State(initialValue: t(draft.fiber))
         _sugarText = State(initialValue: t(draft.sugar))
         _sodiumText = State(initialValue: t(draft.sodium))
+        _caffeineText = State(initialValue: t(draft.caffeine))
     }
 
     private var isEditing: Bool { editingID != nil }
@@ -130,6 +132,8 @@ struct CustomFoodView: View {
                 numberRow("Fiber", "g", $fiberText, .fiber, placeholder: "–")
                 numberRow("Sugar", "g", $sugarText, .sugar, placeholder: "–")
                 numberRow("Sodium", "mg", $sodiumText, .sodium, placeholder: "–")
+                numberRow("Caffeine", "mg", $caffeineText, .caffeine, placeholder: "–")
+                    .accessibilityIdentifier("customFood.caffeine")
             } header: {
                 Text("Nutrition per serving")
             } footer: {
@@ -207,13 +211,14 @@ struct CustomFoodView: View {
         d.fiber = Self.number(fiberText)
         d.sugar = Self.number(sugarText)
         d.sodium = Self.number(sodiumText)
+        d.caffeine = Self.number(caffeineText)
         d.barcode = barcode
         return d
     }
 
     private var canSave: Bool {
         let d = draft
-        let numbers = [d.servingAmount, d.kcal, d.protein, d.carbs, d.fat, d.fiber, d.sugar, d.sodium]
+        let numbers = [d.servingAmount, d.kcal, d.protein, d.carbs, d.fat, d.fiber, d.sugar, d.sodium, d.caffeine]
         return d.isValid && !numbers.contains { $0?.isNaN == true }
     }
 

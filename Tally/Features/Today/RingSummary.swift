@@ -11,9 +11,12 @@ struct RingSummary: View {
     /// Calories burned from Apple Health; nil when not connected or no data.
     var burned: Burned?
     var mode = CalorieGoal.Mode.fixed
+    /// Which of the day's foods have vitamin, mineral and caffeine numbers, for the Nutrients sheet.
+    var microCoverage = MicronutrientCoverage()
 
     @State private var page = 0
     @State private var showingEnergy = false
+    @State private var showingNutrients = false
     /// The middle energy ring shows the target instead of what Health says you burned.
     @AppStorage("today.showTarget") private var showTarget = false
 
@@ -53,6 +56,10 @@ struct RingSummary: View {
             EnergySummarySheet(total: total, kcalGoal: kcalGoal, goal: goal, burned: burned, mode: mode)
                 .presentationDetents([.medium, .large])
         }
+        .sheet(isPresented: $showingNutrients) {
+            NutrientsSheet(total: total, coverage: microCoverage)
+                .presentationDetents([.large])
+        }
     }
 
     private var current: Page { Page(rawValue: page) ?? .energy }
@@ -62,15 +69,15 @@ struct RingSummary: View {
 
     private var header: some View {
         HStack {
-            if current == .energy {
-                Button { showingEnergy = true } label: {
+            if current == .energy || current == .targets {
+                Button { if current == .energy { showingEnergy = true } else { showingNutrients = true } } label: {
                     HStack(spacing: 6) {
                         title(current.title)
                         Image(systemName: "chevron.right").font(.footnote.weight(.bold)).foregroundStyle(.secondary)
                     }
                 }
                 .buttonStyle(.plain)
-                .accessibilityIdentifier("rings.energyDetails")
+                .accessibilityIdentifier(current == .energy ? "rings.energyDetails" : "rings.nutrients")
             } else {
                 title(current.title)
             }
