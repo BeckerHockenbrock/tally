@@ -54,10 +54,7 @@ enum DiaryStats {
         let logged = days.filter(\.isLogged)
         let sum = logged.reduce(Nutrition.zero) { $0 + $1.total }
         let n = Double(max(1, logged.count))
-        let avg = Nutrition(kcal: sum.kcal / n, protein: sum.protein / n, carbs: sum.carbs / n, fat: sum.fat / n,
-                            fiber: sum.fiber.map { $0 / n }, sugar: sum.sugar.map { $0 / n },
-                            sodium: sum.sodium.map { $0 / n })
-        return Average(average: avg, loggedDays: logged.count, days: days.count)
+        return Average(average: sum.divided(by: n), loggedDays: logged.count, days: days.count)
     }
 
     /// Days in a row with something logged, up to today. Today not logged yet doesn't break the streak:

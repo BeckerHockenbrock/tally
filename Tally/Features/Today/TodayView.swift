@@ -210,7 +210,8 @@ private struct DayLog<Top: View>: View {
                 RingSummary(total: total, kcalGoal: goals.kcalGoal, goal: goal,
                             proteinGoal: (proteinGoal * scale).rounded(), carbsGoal: (carbsGoal * scale).rounded(),
                             fatGoal: (fatGoal * scale).rounded(),
-                            burned: burned, mode: goals.mode)
+                            burned: burned, mode: goals.mode,
+                            microCoverage: MicronutrientCoverage(entries.map(\.micros)))
                     .listRowInsets(EdgeInsets(top: 10, leading: 0, bottom: 10, trailing: 0))
                 Text("Meals")
                     .font(.title2.bold())

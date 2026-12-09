@@ -180,7 +180,29 @@ actor FoodDatabase {
         var seen = Set<String>()
         let units: [Portion] = row.0.servingOnly ? [] : [.gram, .ounce]
         let all = (portions + units).filter { $0.grams > 0 && seen.insert($0.label).inserted }
-        return FoodDetail(summary: row.0, fiber: row.1, sugar: row.2, sodium: row.3, portions: all, dataYear: row.4)
+        return FoodDetail(summary: row.0, fiber: row.1, sugar: row.2, sodium: row.3, portions: all, dataYear: row.4,
+                          micros: micros(of: row.0, on: handle))
+    }
+
+    /// USDA id 2041, "Tocopherols and tocotrienols". core.sqlite built before the fix in
+    /// scripts/build_core_db.py (`NBR_OVERRIDES`) files FNDDS foods' vitamin E (alpha-tocopherol) under it.
+    private static let fnddsVitaminE = 2041
+
+    /// Vitamins, minerals and caffeine per 100 g. Empty for the branded pack, which has no `nutrient` table
+    /// (the query fails to prepare).
+    private func micros(of food: FoodSummary, on handle: OpaquePointer) -> [Int: Double] {
+        let ids = (Micronutrient.ids + [Self.fnddsVitaminE]).map(String.init).joined(separator: ",")
+        let rows = query("SELECT nutrient_id, amount FROM nutrient WHERE food_id = ? AND nutrient_id IN (\(ids))",
+                         on: handle, bind: [food.id]) { stmt in
+            (Int(sqlite3_column_int64(stmt, 0)), sqlite3_column_double(stmt, 1))
+        }
+        var out = Dictionary(rows, uniquingKeysWith: { a, _ in a })
+        let tocopherols = out.removeValue(forKey: Self.fnddsVitaminE)
+        // Only FNDDS: in Foundation foods 2041 really is every tocopherol together, not vitamin E.
+        if food.source == "fndds", out[Micronutrient.vitaminE.rawValue] == nil, let tocopherols {
+            out[Micronutrient.vitaminE.rawValue] = tocopherols
+        }
+        return out
     }
 
     // MARK: SQLite helpers

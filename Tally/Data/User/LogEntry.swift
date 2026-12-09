@@ -21,6 +21,9 @@ final class LogEntry {
     var fiber: Double?
     var sugar: Double?
     var sodium: Double?
+    /// JSON of vitamins, minerals and caffeine keyed by `Micronutrient` id (see `micros`). nil for entries
+    /// logged before Tally tracked them, and for foods with no data.
+    var microsData: Data?
     /// Set on every food of a saved meal logged in one go, so the diary shows them as one row.
     var groupID: UUID?
     /// The saved meal's name when it was logged ("My Chipotle bowl").
@@ -95,7 +98,13 @@ final class LogEntry {
     }
 
     var nutrition: Nutrition {
-        Nutrition(kcal: kcal, protein: protein, carbs: carbs, fat: fat, fiber: fiber, sugar: sugar, sodium: sodium)
+        Nutrition(kcal: kcal, protein: protein, carbs: carbs, fat: fat, fiber: fiber, sugar: sugar, sodium: sodium,
+                  micros: micros)
+    }
+
+    var micros: [Int: Double] {
+        get { Micronutrient.decode(microsData) }
+        set { microsData = Micronutrient.encode(newValue) }
     }
 
     func update(food: FoodDetail, quantity: Double, portion: Portion, meal: Meal) {
@@ -115,6 +124,7 @@ final class LogEntry {
     private func apply(_ n: Nutrition) {
         kcal = n.kcal; protein = n.protein; carbs = n.carbs; fat = n.fat
         fiber = n.fiber; sugar = n.sugar; sodium = n.sodium
+        micros = n.micros
     }
 
     /// "2 large (50 g)", "150 g", "1.5 cup"

@@ -125,6 +125,9 @@ struct FoodDetailView: View {
                 if let fiber = n.fiber { row("Fiber", "\(format(fiber)) g") }
                 if let sugar = n.sugar { row("Sugar", "\(format(sugar)) g") }
                 if let sodium = n.sodium { row("Sodium", "\(Int(sodium.rounded())) mg") }
+                if let caffeine = n.amount(.caffeine), caffeine > 0 {
+                    row("Caffeine", Micronutrient.caffeine.format(caffeine))
+                }
             } header: {
                 Text("Nutrition")
             } footer: {
@@ -140,6 +143,8 @@ struct FoodDetailView: View {
                     }
                 }
             }
+
+            MicronutrientSection(nutrition: n)
 
             if case .edit(let entry) = mode {
                 Section {
@@ -259,6 +264,44 @@ struct FoodDetailView: View {
             _ = picker.add(SavedMeal.Item(food: food, quantity: quantity, portion: portion))
         }
         onDone()
+    }
+}
+
+/// "Vitamins & minerals" for the amount picked: each nutrient the food has data for, with its %DV.
+/// Hidden when the food has none (restaurant items, grocery products, custom foods).
+private struct MicronutrientSection: View {
+    let nutrition: Nutrition
+    @State private var expanded = false
+
+    private var listed: [Micronutrient] {
+        Micronutrient.allCases.filter { m in m != .caffeine && nutrition.amount(m).map { !m.isTrace($0) } == true }
+    }
+
+    var body: some View {
+        let items = listed
+        if !items.isEmpty {
+            Section {
+                DisclosureGroup(isExpanded: $expanded) {
+                    ForEach(items) { m in
+                        let amount = nutrition.amount(m) ?? 0
+                        HStack {
+                            Text(m.name)
+                            Spacer()
+                            Text(m.format(amount)).foregroundStyle(.secondary).monospacedDigit()
+                            if let percent = m.percentOfDailyValue(amount) {
+                                Text(percent)
+                                    .foregroundStyle(.tertiary).monospacedDigit()
+                                    .frame(minWidth: 44, alignment: .trailing)
+                            }
+                        }
+                    }
+                } label: {
+                    Text("Vitamins & minerals")
+                }
+            } footer: {
+                if expanded { Text("% of the Daily Value on US nutrition labels.") }
+            }
+        }
     }
 }
 

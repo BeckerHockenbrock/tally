@@ -10,10 +10,24 @@ struct GoalsView: View {
     @AppStorage(AppleHealth.Keys.maintenance) private var maintenance = false
     @AppStorage(AppleHealth.Keys.maintenanceAdjust) private var adjust = 0.0
     @Environment(AppleHealth.self) private var health
+    @AppStorage(BodyPlan.key) private var plan = Stored<BodyPlan>()
 
     var body: some View {
         NavigationStack {
             Form {
+                if plan.value != nil {
+                    Section {
+                        Toggle(isOn: planSetsGoals) {
+                            Text("Plan sets calories and macros")
+                            Text("Updated at each weekly check-in in the Plan tab")
+                        }
+                        .accessibilityIdentifier("goals.planSetsGoals")
+                    } footer: {
+                        if plan.value?.setsGoals == true {
+                            Text("Changes you make here last until the next check-in. Turn this off to set your own.")
+                        }
+                    }
+                }
                 Section {
                     if fromHealth {
                         NavigationLink {
@@ -85,6 +99,15 @@ struct GoalsView: View {
                 protein = (protein * f).rounded(); carbs = (carbs * f).rounded(); fat = (fat * f).rounded()
             }
         }
+    }
+
+    private var planSetsGoals: Binding<Bool> {
+        Binding(get: { plan.value?.setsGoals ?? false }, set: { on in
+            guard var p = plan.value else { return }
+            p.setsGoals = on
+            plan = Stored(p)
+            if on, let c = p.lastCheckIn { PlanGoals(c).apply() }
+        })
     }
 
     private var fromHealth: Bool { health.isConnected && maintenance }

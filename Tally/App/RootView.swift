@@ -57,7 +57,7 @@ struct RootView: View {
         case .today:
             TodayView(day: $day, addingTo: $addingTo)
         case .plan:
-            ComingSoonView(tab: .plan, text: "Plan your meals for the days ahead.")
+            PlanView()
         case .progress:
             WeekView(week: day, inTab: true) { picked in
                 day = picked

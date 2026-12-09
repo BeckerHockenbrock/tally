@@ -32,6 +32,9 @@ final class SavedMeal {
         var fiber: Double?
         var sugar: Double?
         var sodium: Double?
+        /// Vitamins, minerals and caffeine keyed by `Micronutrient` id. Missing in meals saved before Tally
+        /// tracked them.
+        var micros: [Int: Double]?
 
         init(_ entry: LogEntry) {
             foodSourceID = entry.foodSourceID
@@ -42,6 +45,7 @@ final class SavedMeal {
             grams = entry.grams
             kcal = entry.kcal; protein = entry.protein; carbs = entry.carbs; fat = entry.fat
             fiber = entry.fiber; sugar = entry.sugar; sodium = entry.sodium
+            micros = entry.micros.isEmpty ? nil : entry.micros
         }
 
         /// An amount of a food, picked while building a meal (not logged).
@@ -57,6 +61,7 @@ final class SavedMeal {
             self.grams = grams
             kcal = n.kcal; protein = n.protein; carbs = n.carbs; fat = n.fat
             fiber = n.fiber; sugar = n.sugar; sodium = n.sodium
+            micros = n.micros.isEmpty ? nil : n.micros
         }
 
         /// Calories and macros with no food behind them, like a quick add.
@@ -69,10 +74,12 @@ final class SavedMeal {
             grams = 0
             kcal = n.kcal; protein = n.protein; carbs = n.carbs; fat = n.fat
             fiber = n.fiber; sugar = n.sugar; sodium = n.sodium
+            micros = n.micros.isEmpty ? nil : n.micros
         }
 
         var nutrition: Nutrition {
-            Nutrition(kcal: kcal, protein: protein, carbs: carbs, fat: fat, fiber: fiber, sugar: sugar, sodium: sodium)
+            Nutrition(kcal: kcal, protein: protein, carbs: carbs, fat: fat, fiber: fiber, sugar: sugar, sodium: sodium,
+                      micros: micros ?? [:])
         }
 
         var isQuickAdd: Bool { foodSourceID == nil && unitLabel == LogEntry.quickAddUnit }

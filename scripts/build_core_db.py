@@ -155,6 +155,12 @@ def clean_name(description):
 # ---------------------------------------------------------------- loading
 
 
+# Legacy nutrient numbers that more than one FDC id carries in nutrient.csv, pinned to the id FNDDS means.
+# 323 is vitamin E (alpha-tocopherol), 1109; it also names 2041 "Tocopherols and tocotrienols", which won
+# before, so FNDDS foods had no vitamin E.
+NBR_OVERRIDES = {323: 1109}
+
+
 def load_nutrient_defs(sr_dir):
     defs, nbr_to_id = {}, {}
     for r in rows(sr_dir, "nutrient.csv"):
@@ -162,6 +168,7 @@ def load_nutrient_defs(sr_dir):
         defs[nid] = (r["name"], r["unit_name"].lower().replace("ug", "µg"))
         if r["nutrient_nbr"]:
             nbr_to_id[int(float(r["nutrient_nbr"]))] = nid
+    nbr_to_id.update(NBR_OVERRIDES)
     return defs, nbr_to_id
 
 

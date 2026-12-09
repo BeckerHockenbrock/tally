@@ -7,7 +7,7 @@ import SwiftData
 /// entitlement, which would leave an existing diary behind. So the store's location is set here, and a
 /// diary from before widgets is copied over once. The old files are kept as a backup.
 enum DiaryStore {
-    static let schema = Schema([LogEntry.self, UserFood.self, SavedMeal.self])
+    static let schema = Schema([LogEntry.self, UserFood.self, SavedMeal.self, BodyEntry.self])
     static let fileName = "default.store"
     /// SQLite keeps recent writes in these files next to the store until it checkpoints.
     static let sidecars = ["", "-wal", "-shm"]
