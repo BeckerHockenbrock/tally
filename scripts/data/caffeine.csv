@@ -1,0 +1,79 @@
+# Caffeine from the maker's published numbers, for foods whose source data has none (restaurant items and
+# grocery products; scripts/build_core_db.py and scripts/build_branded_db.py). One row per drink (and size).
+# target: core (restaurant/chain items in core.sqlite) or branded (grocery pack). brand: the food's brand as stored.
+# item_match: regex for the whole display name, any case. mg: caffeine in one serving.
+# serving_ml: that serving's volume; blank = the food's own first portion (core items with a sized portion).
+# A row that matches no food fails the build, so the list can't silently go stale. Only add numbers the maker
+# publishes (label, site) or a source quoting them; chains that don't publish caffeine (McDonald's, Panera) and
+# conflicting figures (Dunkin') stay out: no number beats a wrong one.
+target,brand,item_match,mg,serving_ml,source,checked
+core,Starbucks,"Pike Place Roast, Short",155,,"caffeineinformer.com/the-complete-guide-to-starbucks-caffeine (Starbucks leaflets, site, app; lab tests)",2026-12-08
+core,Starbucks,"Pike Place Roast, Tall",235,,"caffeineinformer.com/the-complete-guide-to-starbucks-caffeine (Starbucks leaflets, site, app; lab tests)",2026-12-08
+core,Starbucks,"Pike Place Roast, Grande",310,,"caffeineinformer.com/the-complete-guide-to-starbucks-caffeine (Starbucks leaflets, site, app; lab tests)",2026-12-08
+core,Starbucks,"Pike Place Roast, Venti",410,,"caffeineinformer.com/the-complete-guide-to-starbucks-caffeine (Starbucks leaflets, site, app; lab tests)",2026-12-08
+core,Starbucks,"Blonde Roast, Short",180,,"caffeineinformer.com/the-complete-guide-to-starbucks-caffeine (Starbucks leaflets, site, app; lab tests)",2026-12-08
+core,Starbucks,"Blonde Roast, Tall",270,,"caffeineinformer.com/the-complete-guide-to-starbucks-caffeine (Starbucks leaflets, site, app; lab tests)",2026-12-08
+core,Starbucks,"Blonde Roast, Grande",360,,"caffeineinformer.com/the-complete-guide-to-starbucks-caffeine (Starbucks leaflets, site, app; lab tests)",2026-12-08
+core,Starbucks,"Blonde Roast, Venti",475,,"caffeineinformer.com/the-complete-guide-to-starbucks-caffeine (Starbucks leaflets, site, app; lab tests)",2026-12-08
+core,Starbucks,"Featured Dark Roast, Short",130,,"caffeineinformer.com/the-complete-guide-to-starbucks-caffeine (Starbucks leaflets, site, app; lab tests)",2026-12-08
+core,Starbucks,"Featured Dark Roast, Tall",195,,"caffeineinformer.com/the-complete-guide-to-starbucks-caffeine (Starbucks leaflets, site, app; lab tests)",2026-12-08
+core,Starbucks,"Featured Dark Roast, Grande",260,,"caffeineinformer.com/the-complete-guide-to-starbucks-caffeine (Starbucks leaflets, site, app; lab tests)",2026-12-08
+core,Starbucks,"Featured Dark Roast, Venti",340,,"caffeineinformer.com/the-complete-guide-to-starbucks-caffeine (Starbucks leaflets, site, app; lab tests)",2026-12-08
+core,Starbucks,"Decaf Pike Place Roast, Short",15,,"caffeineinformer.com/the-complete-guide-to-starbucks-caffeine (Starbucks leaflets, site, app; lab tests)",2026-12-08
+core,Starbucks,"Decaf Pike Place Roast, Tall",20,,"caffeineinformer.com/the-complete-guide-to-starbucks-caffeine (Starbucks leaflets, site, app; lab tests)",2026-12-08
+core,Starbucks,"Decaf Pike Place Roast, Grande",25,,"caffeineinformer.com/the-complete-guide-to-starbucks-caffeine (Starbucks leaflets, site, app; lab tests)",2026-12-08
+core,Starbucks,"Decaf Pike Place Roast, Venti",30,,"caffeineinformer.com/the-complete-guide-to-starbucks-caffeine (Starbucks leaflets, site, app; lab tests)",2026-12-08
+core,Starbucks,"Caffe Americano, Short",75,,"caffeineinformer.com/the-complete-guide-to-starbucks-caffeine (Starbucks leaflets, site, app; lab tests)",2026-12-08
+core,Starbucks,"Caffe Americano, Tall",150,,"caffeineinformer.com/the-complete-guide-to-starbucks-caffeine (Starbucks leaflets, site, app; lab tests)",2026-12-08
+core,Starbucks,"Caffe Americano, Grande",225,,"caffeineinformer.com/the-complete-guide-to-starbucks-caffeine (Starbucks leaflets, site, app; lab tests)",2026-12-08
+core,Starbucks,"Caffe Americano, Venti",300,,"caffeineinformer.com/the-complete-guide-to-starbucks-caffeine (Starbucks leaflets, site, app; lab tests)",2026-12-08
+core,Starbucks,"Iced Caffe Americano, Tall",150,,"caffeineinformer.com/the-complete-guide-to-starbucks-caffeine (Starbucks leaflets, site, app; lab tests)",2026-12-08
+core,Starbucks,"Iced Caffe Americano, Grande",225,,"caffeineinformer.com/the-complete-guide-to-starbucks-caffeine (Starbucks leaflets, site, app; lab tests)",2026-12-08
+core,Starbucks,"Iced Caffe Americano, Venti Iced",300,,"caffeineinformer.com/the-complete-guide-to-starbucks-caffeine (Starbucks leaflets, site, app; lab tests)",2026-12-08
+core,Starbucks,"Caffe Latte with .*, Short",75,,"caffeineinformer.com/the-complete-guide-to-starbucks-caffeine (Starbucks leaflets, site, app; lab tests)",2026-12-08
+core,Starbucks,"Caffe Latte with .*, Tall",75,,"caffeineinformer.com/the-complete-guide-to-starbucks-caffeine (Starbucks leaflets, site, app; lab tests)",2026-12-08
+core,Starbucks,"Caffe Latte with .*, Grande",150,,"caffeineinformer.com/the-complete-guide-to-starbucks-caffeine (Starbucks leaflets, site, app; lab tests)",2026-12-08
+core,Starbucks,"Caffe Latte with .*, Venti",150,,"caffeineinformer.com/the-complete-guide-to-starbucks-caffeine (Starbucks leaflets, site, app; lab tests)",2026-12-08
+core,Starbucks,"Iced Caffe Latte with .*, Tall",75,,"caffeineinformer.com/the-complete-guide-to-starbucks-caffeine (Starbucks leaflets, site, app; lab tests)",2026-12-08
+core,Starbucks,"Iced Caffe Latte with .*, Grande",150,,"caffeineinformer.com/the-complete-guide-to-starbucks-caffeine (Starbucks leaflets, site, app; lab tests)",2026-12-08
+core,Starbucks,"Iced Caffe Latte with .*, Venti Iced",225,,"caffeineinformer.com/the-complete-guide-to-starbucks-caffeine (Starbucks leaflets, site, app; lab tests)",2026-12-08
+core,Starbucks,"Cappuccino with .*, Short",75,,"caffeineinformer.com/the-complete-guide-to-starbucks-caffeine (Starbucks leaflets, site, app; lab tests)",2026-12-08
+core,Starbucks,"Cappuccino with .*, Tall",75,,"caffeineinformer.com/the-complete-guide-to-starbucks-caffeine (Starbucks leaflets, site, app; lab tests)",2026-12-08
+core,Starbucks,"Cappuccino with .*, Grande",150,,"caffeineinformer.com/the-complete-guide-to-starbucks-caffeine (Starbucks leaflets, site, app; lab tests)",2026-12-08
+core,Starbucks,"Cappuccino with .*, Venti",150,,"caffeineinformer.com/the-complete-guide-to-starbucks-caffeine (Starbucks leaflets, site, app; lab tests)",2026-12-08
+core,Starbucks,"Caffe Mocha with .*, Short",90,,"caffeineinformer.com/the-complete-guide-to-starbucks-caffeine (Starbucks leaflets, site, app; lab tests)",2026-12-08
+core,Starbucks,"Caffe Mocha with .*, Tall",95,,"caffeineinformer.com/the-complete-guide-to-starbucks-caffeine (Starbucks leaflets, site, app; lab tests)",2026-12-08
+core,Starbucks,"Caffe Mocha with .*, Grande",175,,"caffeineinformer.com/the-complete-guide-to-starbucks-caffeine (Starbucks leaflets, site, app; lab tests)",2026-12-08
+core,Starbucks,"Caffe Mocha with .*, Venti",185,,"caffeineinformer.com/the-complete-guide-to-starbucks-caffeine (Starbucks leaflets, site, app; lab tests)",2026-12-08
+core,Starbucks,"Caramel Macchiato with .*, Short",75,,"caffeineinformer.com/the-complete-guide-to-starbucks-caffeine (Starbucks leaflets, site, app; lab tests)",2026-12-08
+core,Starbucks,"Caramel Macchiato with [^,]*(?:, Tall)?",75,,"caffeineinformer.com/the-complete-guide-to-starbucks-caffeine (Starbucks leaflets, site, app; lab tests)",2026-12-08
+core,Starbucks,"Caramel Macchiato with .*, Grande",150,,"caffeineinformer.com/the-complete-guide-to-starbucks-caffeine (Starbucks leaflets, site, app; lab tests)",2026-12-08
+core,Starbucks,"Caramel Macchiato with .*, Venti",150,,"caffeineinformer.com/the-complete-guide-to-starbucks-caffeine (Starbucks leaflets, site, app; lab tests)",2026-12-08
+core,Starbucks,"Iced Caramel Macchiato with .*, Tall",75,,"caffeineinformer.com/the-complete-guide-to-starbucks-caffeine (Starbucks leaflets, site, app; lab tests)",2026-12-08
+core,Starbucks,"Iced Caramel Macchiato with .*, Grande",150,,"caffeineinformer.com/the-complete-guide-to-starbucks-caffeine (Starbucks leaflets, site, app; lab tests)",2026-12-08
+core,Starbucks,"Iced Caramel Macchiato with .*, Venti Iced",225,,"caffeineinformer.com/the-complete-guide-to-starbucks-caffeine (Starbucks leaflets, site, app; lab tests)",2026-12-08
+core,Starbucks,"Flat White with .*, Short",130,,"caffeineinformer.com/the-complete-guide-to-starbucks-caffeine (Starbucks leaflets, site, app; lab tests)",2026-12-08
+core,Starbucks,"Flat White with .*, Tall",130,,"caffeineinformer.com/the-complete-guide-to-starbucks-caffeine (Starbucks leaflets, site, app; lab tests)",2026-12-08
+core,Starbucks,"Flat White with .*, Grande",195,,"caffeineinformer.com/the-complete-guide-to-starbucks-caffeine (Starbucks leaflets, site, app; lab tests)",2026-12-08
+core,Starbucks,"Flat White with .*, Venti",195,,"caffeineinformer.com/the-complete-guide-to-starbucks-caffeine (Starbucks leaflets, site, app; lab tests)",2026-12-08
+core,Starbucks,"Iced Coffee(?: with .*)?, Tall",120,,"caffeineinformer.com/the-complete-guide-to-starbucks-caffeine (Starbucks leaflets, site, app; lab tests)",2026-12-08
+core,Starbucks,"Iced Coffee(?: with .*)?, Grande",165,,"caffeineinformer.com/the-complete-guide-to-starbucks-caffeine (Starbucks leaflets, site, app; lab tests)",2026-12-08
+core,Starbucks,"Iced Coffee(?: with .*)?, Venti Iced",235,,"caffeineinformer.com/the-complete-guide-to-starbucks-caffeine (Starbucks leaflets, site, app; lab tests)",2026-12-08
+core,Starbucks,"Iced Coffee(?: with .*)?, Trenta(?: Iced)?",285,,"caffeineinformer.com/the-complete-guide-to-starbucks-caffeine (Starbucks leaflets, site, app; lab tests)",2026-12-08
+core,Starbucks,"Vanilla Sweet Cream Cold Brew, Tall",140,,"caffeineinformer.com/the-complete-guide-to-starbucks-caffeine (Starbucks leaflets, site, app; lab tests)",2026-12-08
+core,Starbucks,"Vanilla Sweet Cream Cold Brew, Grande",185,,"caffeineinformer.com/the-complete-guide-to-starbucks-caffeine (Starbucks leaflets, site, app; lab tests)",2026-12-08
+core,Starbucks,"Vanilla Sweet Cream Cold Brew, Venti Iced",275,,"caffeineinformer.com/the-complete-guide-to-starbucks-caffeine (Starbucks leaflets, site, app; lab tests)",2026-12-08
+core,Starbucks,"Vanilla Sweet Cream Cold Brew, Trenta(?: Iced)?",320,,"caffeineinformer.com/the-complete-guide-to-starbucks-caffeine (Starbucks leaflets, site, app; lab tests)",2026-12-08
+core,Starbucks,"Nitro Cold Brew, Tall",215,,"caffeineinformer.com/the-complete-guide-to-starbucks-caffeine (Starbucks leaflets, site, app; lab tests)",2026-12-08
+core,Starbucks,"Nitro Cold Brew, Grande",280,,"caffeineinformer.com/the-complete-guide-to-starbucks-caffeine (Starbucks leaflets, site, app; lab tests)",2026-12-08
+core,Starbucks,"Espresso, Solo",75,,"caffeineinformer.com/the-complete-guide-to-starbucks-caffeine (Starbucks leaflets, site, app; lab tests)",2026-12-08
+core,Starbucks,"Espresso, Triple",225,,"caffeineinformer.com/the-complete-guide-to-starbucks-caffeine (Starbucks leaflets, site, app; lab tests); 3 shots x 75 mg",2026-12-08
+core,Starbucks,"Espresso, Quad",300,,"caffeineinformer.com/the-complete-guide-to-starbucks-caffeine (Starbucks leaflets, site, app; lab tests); 4 shots x 75 mg",2026-12-08
+core,Tim Hortons,"Original Blend Coffee, Small",140,,"caffeineinformer.com/tim-hortons-coffee-caffeine-content (Tim Hortons caffeine report, small 10 fl oz)",2026-12-08
+branded,Celsius,(?!.*(?:Essential|Packet|Stick|Heat)).*Energy Drink.*,200,355,"celsius.com: 200 mg per 12 fl oz can (Essentials/Heat lines differ, left out)",2026-12-08
+branded,Alani Nu,(?!.*(?:Protein|Stick)).*Energy Drink.*,200,355,"alaninu.com: 200 mg per 12 fl oz can",2026-12-08
+branded,Ghost,(?!.*Protein).*Energy Drink.*,200,473,"ghostlifestyle.com: 200 mg per 16 fl oz can",2026-12-08
+branded,Prime,.*Energy Drink.*,200,355,"drinkprime.com (US): 200 mg per 12 fl oz can",2026-12-08
+branded,Bang,(?!.*(?:Natural|Protein|Coffee|Tea|Creatine)).*(?:Energy Drink|Potent Brain and Body Fuel).*,300,473,"bangenergy.com: 300 mg per 16 fl oz can",2026-12-08
+branded,Reign,(?!.*Storm).*(?:Energy Drink|Total Body Fuel).*,300,473,"reignbodyfuel.com: 300 mg per 16 fl oz can (Reign Storm differs, left out)",2026-12-08
+branded,"Red Bull North America, Inc.",.*Energy Drink.*,80,250,"redbull.com: 80 mg per 8.4 fl oz can, every edition and Sugarfree",2026-12-08

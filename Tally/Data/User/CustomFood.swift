@@ -30,8 +30,22 @@ struct CustomFood: Equatable {
     var sodium: Double?
     /// mg, for energy drinks and coffee-shop drinks the food database has no caffeine number for.
     var caffeine: Double?
+    /// The rest of what a US Nutrition Facts label must show, per serving, in `Micronutrient.unit`
+    /// (g for saturated fat, µg for vitamin D, mg for the others). nil: left blank, so unknown.
+    var saturatedFat: Double?
+    var cholesterol: Double?
+    var vitaminD: Double?
+    var calcium: Double?
+    var iron: Double?
+    var potassium: Double?
     /// Normalized (see `Barcode.normalized`), when created after a barcode scan missed.
     var barcode: String?
+
+    /// The per-serving fields that are saved as micronutrients.
+    static var microFields: [(nutrient: Micronutrient, field: WritableKeyPath<CustomFood, Double?>)] { [
+        (.caffeine, \.caffeine), (.saturatedFat, \.saturatedFat), (.cholesterol, \.cholesterol),
+        (.vitaminD, \.vitaminD), (.calcium, \.calcium), (.iron, \.iron), (.potassium, \.potassium),
+    ] }
 
     static func isCustom(_ sourceID: String) -> Bool { sourceID.hasPrefix(source + ":") }
     static func newSourceID() -> String { "\(source):\(UUID().uuidString.lowercased())" }
@@ -72,10 +86,14 @@ struct CustomFood: Equatable {
                                   brand: brandText.isEmpty ? nil : brandText, kind: Self.source, source: Self.source,
                                   kcal: kcal * f, protein: (protein ?? 0) * f, carbs: (carbs ?? 0) * f,
                                   fat: (fat ?? 0) * f, defaultPortion: p, servingOnly: servingAmount == nil)
+        var micros: [Int: Double] = [:]
+        for (nutrient, field) in Self.microFields {
+            if let x = self[keyPath: field] { micros[nutrient.rawValue] = x * f }
+        }
         return FoodDetail(summary: summary, fiber: fiber.map { $0 * f }, sugar: sugar.map { $0 * f },
                           sodium: sodium.map { $0 * f },
                           portions: [p] + (servingAmount == nil ? [] : [.gram, .ounce]), dataYear: nil,
-                          micros: caffeine.map { [Micronutrient.caffeine.rawValue: $0 * f] } ?? [:])
+                          micros: micros)
     }
 
     init() {}
@@ -109,7 +127,9 @@ struct CustomFood: Equatable {
         fiber = food.fiber.map(back)
         sugar = food.sugar.map(back)
         sodium = food.sodium.map(back)
-        caffeine = food.micros[Micronutrient.caffeine.rawValue].map(back)
+        for (nutrient, field) in Self.microFields {
+            self[keyPath: field] = food.micros[nutrient.rawValue].map(back)
+        }
     }
 
     static func format(_ x: Double) -> String {

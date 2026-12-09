@@ -39,7 +39,7 @@ struct NutrientsSheet: View {
                     VStack(alignment: .leading, spacing: 6) {
                         Text("Targets are the Daily Values on US nutrition labels. Saturated fat and cholesterol are limits to stay under.")
                         if Micronutrient.allCases.contains(where: { !coverage.isComplete($0) }) {
-                            Text("\"Data for 2 of 5 foods\": the other foods have no number for that nutrient, so its total may be low. Restaurant items, grocery products, custom foods and quick adds have no vitamin or mineral data.")
+                            Text("\"Data for 2 of 5 foods\": the other foods have no number for that nutrient, so its total may be low. Restaurant items only have caffeine, for drinks from chains that publish it. Grocery products have what their label lists, rounded the way labels are. Custom foods have what you enter; quick adds have none.")
                                 .accessibilityIdentifier("nutrients.missingData")
                         }
                     }

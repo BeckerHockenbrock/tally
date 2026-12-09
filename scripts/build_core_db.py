@@ -23,6 +23,7 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import datacheck  # noqa: E402
+import caffeine  # noqa: E402
 import foodsearch  # noqa: E402
 import menustat  # noqa: E402
 
@@ -161,6 +162,35 @@ def clean_name(description):
 NBR_OVERRIDES = {323: 1109}
 
 
+# Known zeros (scripts/data/caffeine.csv covers drinks): SR Legacy and Foundation leave caffeine and vitamin D out for
+# many foods that can't contain them. Missing reads as "no data" in the app, so these categories get a real 0, unless
+# the name says otherwise (coffee, chocolate...; fortified, mushrooms...). Every other gap stays a gap.
+CAFFEINE, VITAMIN_D = 1057, 1114
+CAFFEINE_FREE_CATEGORIES = {
+    "Beef Products", "Lamb, Veal, and Game Products", "Pork Products", "Poultry Products", "Sausages and Luncheon Meats",
+    "Finfish and Shellfish Products", "Dairy and Egg Products", "Vegetables and Vegetable Products",
+    "Fruits and Fruit Juices", "Legumes and Legume Products", "Cereal Grains and Pasta", "Nut and Seed Products",
+    "Fats and Oils",
+}
+VITAMIN_D_FREE_CATEGORIES = {
+    "Vegetables and Vegetable Products", "Fruits and Fruit Juices", "Legumes and Legume Products",
+    "Cereal Grains and Pasta", "Nut and Seed Products",
+}
+MAY_HAVE_VITAMIN_D = re.compile(r"mushroom|fortified|vitamin|enriched|with added|milk|yogurt|margarine|spread", re.I)
+
+
+def known_zeros(n, source, category, description, stats):
+    """Adds caffeine / vitamin D 0 to an SR Legacy or Foundation food's nutrients {id: amount} where certain."""
+    if source not in ("sr", "foundation"):
+        return
+    if CAFFEINE not in n and category in CAFFEINE_FREE_CATEGORIES and not datacheck.CAFFEINE_INGREDIENT_RE.search(description):
+        n[CAFFEINE] = 0.0
+        stats["known_zero_caffeine"] += 1
+    if VITAMIN_D not in n and category in VITAMIN_D_FREE_CATEGORIES and not MAY_HAVE_VITAMIN_D.search(description):
+        n[VITAMIN_D] = 0.0
+        stats["known_zero_vitamin_d"] += 1
+
+
 def load_nutrient_defs(sr_dir):
     defs, nbr_to_id = {}, {}
     for r in rows(sr_dir, "nutrient.csv"):
@@ -251,7 +281,7 @@ def load_synonyms():
 
 
 def load_overrides():
-    """scripts/data/food_overrides.csv: source_id,display_name,boost,keywords (blank = keep)."""
+    """scripts/data/food_overrides.csv: source_id,display_name,boost,keywords,first_portion (blank = keep)."""
     out = {}
     path = os.path.join(SCRIPT_DATA, "food_overrides.csv")
     with open(path, newline="", encoding="utf-8") as f:
@@ -596,6 +626,7 @@ def main():
     next_id = 1
     for f in foods:
         n = nutrients.get(f["fdc_id"], {})
+        known_zeros(n, f["source"], f["category"], f["description"], stats)
         m = macros_of(n)
         if m is None:
             stats["skipped_no_macros"] += 1
@@ -642,6 +673,12 @@ def main():
         fiber, sugar = pick(n, FIBER), pick(n, SUGAR)
         food_portions = custom + [p for p in order_portions(portions.get(f["fdc_id"], []), kcal)
                                   if p[0] not in {c[0] for c in custom}]
+        first = (override.get("first_portion") or "").strip()
+        if first:  # food_overrides.csv: the portion people actually buy goes first ("1 can or bottle (16 fl oz)")
+            moved = [p for p in food_portions if p[0] == first]
+            if not moved:
+                sys.exit(f"food_overrides.csv: {f['id']} has no portion {first!r}")
+            food_portions = moved + [p for p in food_portions if p[0] != first]
         issues = datacheck.issues(kcal, protein, carbs, fat, fiber, sugar, alcohol=n.get(ALCOHOL))
         for code in issues:
             stats[f"issue_{code}"] += 1
@@ -661,6 +698,7 @@ def main():
         stats[f"foods_{f['source']}"] += 1
         stats[f"kind_{f['kind']}"] += 1
 
+    caffeine_rows = caffeine.Rows("core")
     for r in menustat.load(synonyms):
         fid = next_id
         next_id += 1
@@ -678,11 +716,23 @@ def main():
             sodium=r["sodium"] and round(r["sodium"], 2), serving_only=r["serving_only"], data_year=r["data_year"],
             issues=",".join(issues) or None, verified=0 if issues else r["verified"]),
             r["keywords"], r["portions"])
+        hit = caffeine_rows.match(r["brand"], r["name"])
+        if hit:
+            grams = 100 if r["serving_only"] else (r["portions"][0][1] if r["portions"] else None)
+            amount = caffeine_rows.per_100(hit, grams)
+            if amount is not None:
+                db.execute("INSERT INTO nutrient VALUES (?,?,?)", (fid, CAFFEINE, amount))
+                used_nutrients.add(CAFFEINE)
+                stats["caffeine_from_list"] += 1
         stats["foods_menustat"] += 1
         stats["kind_restaurant"] += 1
         stats["menustat_serving_only"] += r["serving_only"]
         stats["menustat_weight_dropped"] += r["weight_dropped"]
 
+    unused = caffeine_rows.unused()
+    if unused:
+        db.close()
+        sys.exit("scripts/data/caffeine.csv rows that match no restaurant item:\n  " + "\n  ".join(unused))
     errors = verify(db, verified_rows, nutrients, auto_reference)
     if errors:
         db.close()

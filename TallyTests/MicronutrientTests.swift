@@ -48,6 +48,37 @@ struct MicronutrientTests {
         #expect(detail.micros[2041] == nil)
     }
 
+    /// scripts/data/caffeine.csv: chain drinks get the chain's published caffeine for their size.
+    @Test func starbucksGrandeHasPublishedCaffeine() async throws {
+        let db = try FoodDatabase()
+        let pike = try #require(await db.detail(sourceID: "menustat:23445"))  // Pike Place Roast, Grande
+        #expect(pike.summary.name == "Pike Place Roast, Grande")
+        let serving = try #require(pike.portions.first)
+        let mg = try #require(pike.nutrition(grams: serving.grams).amount(.caffeine))
+        #expect(abs(mg - 310) < 1)
+    }
+
+    /// Monster's first portion is the 16 fl oz can people buy (scripts/data/food_overrides.csv), about 160 mg.
+    @Test func monsterDefaultsToSixteenOunceCan() async throws {
+        let db = try FoodDatabase()
+        let monster = try #require(await db.detail(sourceID: "fndds:2710747"))
+        let can = try #require(monster.portions.first)
+        #expect(can.label == "1 can or bottle (16 fl oz)")
+        let mg = try #require(monster.nutrition(grams: can.grams).amount(.caffeine))
+        #expect((150...175).contains(mg))
+    }
+
+    /// SR Legacy leaves caffeine and vitamin D out for foods that can't have them; the build fills a real 0 there,
+    /// and nowhere it isn't certain.
+    @Test func knownZerosOnlyWhereCertain() async throws {
+        let db = try FoodDatabase()
+        let apple = try #require(await db.detail(sourceID: "sr:168202"))  // Apples, raw, golden delicious
+        #expect(apple.micros[Micronutrient.caffeine.rawValue] == 0)
+        #expect(apple.micros[Micronutrient.vitaminD.rawValue] == 0)
+        let mushrooms = try #require(await db.detail(sourceID: "sr:169251"))  // white mushrooms have real vitamin D
+        #expect(mushrooms.micros[Micronutrient.vitaminD.rawValue] ?? 0 > 0)
+    }
+
     @Test func orangeHasVitaminC() async throws {
         let db = try FoodDatabase()
         let orange = try #require(await db.search("orange raw").first)
