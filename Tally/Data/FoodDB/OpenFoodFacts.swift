@@ -17,10 +17,31 @@ enum OpenFoodFacts {
                             + "?fields=\(fields)")
         else { return nil }
         guard let data = try await get(url) else { return nil }
+        return product(data, code: code)
+    }
+
+    /// The product API's response, nil without a product with calories and macros.
+    static func product(_ data: Data, code: String) -> FoodDetail? {
         guard let body = try? JSONDecoder().decode(Response.self, from: data), body.status == 1,
               let product = body.product else { return nil }
         return product.detail(code: code)
     }
+
+    /// Open Food Facts `nutriments` keys (`<key>_100g`, always grams per 100 g) for the nutrients it has, and the
+    /// factor to `Micronutrient.unit`.
+    static let microKeys: [(key: String, nutrient: Micronutrient, factor: Double)] = [
+        ("saturated-fat", .saturatedFat, 1),
+        ("cholesterol", .cholesterol, 1000),
+        ("calcium", .calcium, 1000),
+        ("iron", .iron, 1000),
+        ("magnesium", .magnesium, 1000),
+        ("phosphorus", .phosphorus, 1000),
+        ("potassium", .potassium, 1000),
+        ("zinc", .zinc, 1000),
+        ("vitamin-c", .vitaminC, 1000),
+        ("vitamin-d", .vitaminD, 1_000_000),
+        ("caffeine", .caffeine, 1000),
+    ]
 
     /// Products named like the search, best match first: each has every word you typed in its name or brand, and
     /// calories and macros per 100 g. Open Food Facts asks apps to keep searches to about 10 a minute, so this runs
@@ -116,8 +137,19 @@ enum OpenFoodFacts {
                                       brand: brand?.isEmpty == true ? nil : brand, kind: "branded", source: "off",
                                       kcal: kcal, protein: protein, carbs: carbs, fat: fat,
                                       defaultPortion: portions.first)
+            // Only keys the product has: a missing key stays unknown, not 0.
+            var micros: [Int: Double] = [:]
+            for (key, nutrient, factor) in OpenFoodFacts.microKeys {
+                if let grams = value(key) { micros[nutrient.rawValue] = grams * factor }
+            }
+            micros = Micronutrient.plausible(micros)
+            // Saturated fat is part of fat: more than fat (beyond rounding) is a typo in one of them.
+            if let saturated = micros[Micronutrient.saturatedFat.rawValue], saturated > fat + 0.5 {
+                micros[Micronutrient.saturatedFat.rawValue] = nil
+            }
             return FoodDetail(summary: summary, fiber: value("fiber"), sugar: value("sugars"),
-                              sodium: value("sodium").map { $0 * 1000 }, portions: portions + [.gram, .ounce])
+                              sodium: value("sodium").map { $0 * 1000 }, portions: portions + [.gram, .ounce],
+                              micros: micros)
         }
     }
 

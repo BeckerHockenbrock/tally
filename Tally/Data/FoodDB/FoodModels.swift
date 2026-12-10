@@ -52,8 +52,8 @@ struct FoodDetail: Hashable, Sendable {
     let portions: [Portion]
     /// Year the nutrition was published (restaurant menus), if known.
     var dataYear: Int?
-    /// Vitamins, minerals and caffeine per 100 g, keyed by `Micronutrient` id. Only what the source has:
-    /// USDA foods mostly, not restaurant items or grocery products.
+    /// Vitamins, minerals and caffeine per 100 g, keyed by `Micronutrient` id. Only what the source has: USDA
+    /// foods, grocery labels, caffeine for chain drinks (scripts/data/caffeine.csv). Missing means unknown, not 0.
     var micros: [Int: Double] = [:]
 
     /// What a food opens with, and what one-tap "+" logs: last time's amount when that unit still exists,

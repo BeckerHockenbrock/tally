@@ -139,6 +139,44 @@ enum Micronutrient: Int, CaseIterable, Identifiable, Sendable {
 
     private static func digits(_ amount: Double) -> Int { amount >= 10 ? 0 : amount >= 1 ? 1 : 2 }
 
+    // MARK: Sanity checks
+
+    /// The most any food plausibly has per 100 g, in `unit`: a little above the richest foods (dried herbs, organ
+    /// meats, fish liver oil, nutritional yeast, instant coffee). Above this the number is a data-entry or unit
+    /// mistake (mg typed as g is 1000× too much), so it's dropped rather than shown.
+    var ceilingPer100g: Double {
+        switch self {
+        case .caffeine: 4000         // instant coffee powder ~3100 mg
+        case .saturatedFat: 100
+        case .cholesterol: 4000      // beef brain ~3100 mg
+        case .calcium: 3000          // dried herbs ~2200 mg
+        case .iron: 150              // dried thyme ~124 mg
+        case .magnesium: 1500        // rice bran ~780 mg
+        case .phosphorus: 3000       // rice bran ~1700 mg
+        case .potassium: 6000        // instant coffee ~3500 mg
+        case .zinc: 200              // oysters ~90 mg
+        case .selenium: 3000         // Brazil nuts ~1900 µg
+        case .vitaminA: 40000        // cod liver oil ~30000 µg
+        case .vitaminC: 5000         // acerola ~1700 mg, fortified drink powders
+        case .vitaminD: 300          // cod liver oil ~250 µg
+        case .vitaminE: 300          // wheat germ oil ~150 mg
+        case .vitaminK: 3000         // dried basil ~1700 µg
+        case .thiamin, .riboflavin, .vitaminB6: 200  // fortified nutritional yeast
+        case .niacin: 500
+        case .folate: 10000
+        case .vitaminB12: 5000
+        }
+    }
+
+    /// Amounts per 100 g keyed by nutrient id, without unknown ids, negatives, NaN and values above
+    /// `ceilingPer100g`.
+    static func plausible(_ micros: [Int: Double]) -> [Int: Double] {
+        micros.filter { id, amount in
+            guard let nutrient = Micronutrient(rawValue: id) else { return false }
+            return amount.isFinite && amount >= 0 && amount <= nutrient.ceilingPer100g
+        }
+    }
+
     // MARK: Caffeine limit
 
     static let caffeineLimitKey = "goal.caffeine"

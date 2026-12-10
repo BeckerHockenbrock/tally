@@ -24,10 +24,17 @@ struct CustomFoodView: View {
     @State private var sugarText: String
     @State private var sodiumText: String
     @State private var caffeineText: String
+    @State private var saturatedFatText: String
+    @State private var cholesterolText: String
+    @State private var vitaminDText: String
+    @State private var calciumText: String
+    @State private var ironText: String
+    @State private var potassiumText: String
     @State private var confirmingDelete = false
     @FocusState private var focused: Field?
 
-    enum Field: Hashable { case name, brand, serving, amount, kcal, protein, carbs, fat, fiber, sugar, sodium, caffeine }
+    enum Field: Hashable { case name, brand, serving, amount, kcal, protein, carbs, fat, fiber, sugar, sodium, caffeine,
+                               saturatedFat, cholesterol, vitaminD, calcium, iron, potassium }
 
     /// A new food, optionally named after what you searched for, or for a barcode that wasn't found.
     init(name: String = "", barcode: String? = nil, onSaved: @escaping (FoodDetail) -> Void) {
@@ -64,6 +71,12 @@ struct CustomFoodView: View {
         _sugarText = State(initialValue: t(draft.sugar))
         _sodiumText = State(initialValue: t(draft.sodium))
         _caffeineText = State(initialValue: t(draft.caffeine))
+        _saturatedFatText = State(initialValue: t(draft.saturatedFat))
+        _cholesterolText = State(initialValue: t(draft.cholesterol))
+        _vitaminDText = State(initialValue: t(draft.vitaminD))
+        _calciumText = State(initialValue: t(draft.calcium))
+        _ironText = State(initialValue: t(draft.iron))
+        _potassiumText = State(initialValue: t(draft.potassium))
     }
 
     private var isEditing: Bool { editingID != nil }
@@ -142,6 +155,25 @@ struct CustomFoodView: View {
                 }
             }
 
+            Section {
+                numberRow("Saturated fat", "g", $saturatedFatText, .saturatedFat, placeholder: "–")
+                    .accessibilityIdentifier("customFood.saturatedFat")
+                numberRow("Cholesterol", "mg", $cholesterolText, .cholesterol, placeholder: "–")
+                    .accessibilityIdentifier("customFood.cholesterol")
+                numberRow("Vitamin D", "µg", $vitaminDText, .vitaminD, placeholder: "–")
+                    .accessibilityIdentifier("customFood.vitaminD")
+                numberRow("Calcium", "mg", $calciumText, .calcium, placeholder: "–")
+                    .accessibilityIdentifier("customFood.calcium")
+                numberRow("Iron", "mg", $ironText, .iron, placeholder: "–")
+                    .accessibilityIdentifier("customFood.iron")
+                numberRow("Potassium", "mg", $potassiumText, .potassium, placeholder: "–")
+                    .accessibilityIdentifier("customFood.potassium")
+            } header: {
+                Text("More from the label")
+            } footer: {
+                Text("Optional, per serving. Blank means unknown, not zero. Vitamin D in µg is the label's mcg.")
+            }
+
             if isEditing {
                 Section {
                     Button("Delete food", role: .destructive) { confirmingDelete = true }
@@ -212,13 +244,20 @@ struct CustomFoodView: View {
         d.sugar = Self.number(sugarText)
         d.sodium = Self.number(sodiumText)
         d.caffeine = Self.number(caffeineText)
+        d.saturatedFat = Self.number(saturatedFatText)
+        d.cholesterol = Self.number(cholesterolText)
+        d.vitaminD = Self.number(vitaminDText)
+        d.calcium = Self.number(calciumText)
+        d.iron = Self.number(ironText)
+        d.potassium = Self.number(potassiumText)
         d.barcode = barcode
         return d
     }
 
     private var canSave: Bool {
         let d = draft
-        let numbers = [d.servingAmount, d.kcal, d.protein, d.carbs, d.fat, d.fiber, d.sugar, d.sodium, d.caffeine]
+        let numbers = [d.servingAmount, d.kcal, d.protein, d.carbs, d.fat, d.fiber, d.sugar, d.sodium]
+            + CustomFood.microFields.map { d[keyPath: $0.field] }
         return d.isValid && !numbers.contains { $0?.isNaN == true }
     }
 

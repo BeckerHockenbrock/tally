@@ -27,6 +27,10 @@ import sqlite3
 import sys
 import zipfile
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import datacheck  # noqa: E402
+import caffeine  # noqa: E402
+
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 RAW = os.path.join(ROOT, "data", "raw")
 BUILD = os.path.join(ROOT, "data", "build")
@@ -34,14 +38,30 @@ OUT = os.path.join(BUILD, "branded.sqlite")
 MANIFEST = os.path.join(BUILD, "branded_pack.json")
 ZIP_PREFIX = "FoodData_Central_branded_food_csv_"
 
-SCHEMA_VERSION = 2
+# 3: micronutrient columns n<USDA id> on food (see MICROS).
+SCHEMA_VERSION = 3
 # Bumped when the pack is rebuilt from the same USDA release with a better build: the app treats a new release
 # name as an update, and it names the GitHub release tag ("branded-2026-10-29.2").
-PACK_REVISION = 3
+PACK_REVISION = 5
 BRANDED_ID_BASE = 10_000_000
 KCAL, PROTEIN, FAT, CARBS, FIBER, SUGAR, SODIUM = 1008, 1003, 1004, 1005, 1079, 2000, 1093
 NUTRIENT_COLUMNS = {KCAL: 0, PROTEIN: 1, FAT: 2, CARBS: 3, FIBER: 4, SUGAR: 5, SODIUM: 6}
 KCAL_ALT = {2047: 0, 2048: 0}  # Atwater energy, used only when 1008 is missing
+# Label micronutrients kept per product, as food columns n<id> (per 100 g; NULL when the label doesn't list it).
+# Each covers ~45-90% of products except caffeine (~0.1%, kept because it's cheap when NULL). Units match the
+# app (Micronutrient.swift): g for saturated fat, µg for vitamins A and D, mg for the rest.
+SAT_FAT, CHOLESTEROL, CALCIUM, IRON, POTASSIUM, VITAMIN_C, VITAMIN_D, VITAMIN_A, CAFFEINE = (
+    1258, 1253, 1087, 1089, 1092, 1162, 1114, 1106, 1057)
+MICROS = [SAT_FAT, CHOLESTEROL, CALCIUM, IRON, POTASSIUM, VITAMIN_C, VITAMIN_D, VITAMIN_A, CAFFEINE]
+VITAMIN_D_IU = 1110  # most labels give vitamin D in IU: 1 IU = 0.025 µg, exactly
+# Sodas and teas top out near 20 mg/100 ml (energy drinks ~65); a label above this is a typo and is dropped.
+SODA_TEA_CAFFEINE_MAX = 70
+SODA_TEA_RE = re.compile(r"\b(?:cola|coke|pepsi|soda|tea|lemonade|dr\.? pepper|root beer)\b", re.I)
+NOT_SODA_TEA_RE = re.compile(r"energy|stick|powder|mix|concentrate|shot|coffee|espresso|bags?|leaves|loose|instant|matcha", re.I)
+# Grocery categories sold ready to drink: the only ones scripts/data/caffeine.csv's any-brand (*) rows apply to.
+READY_TO_DRINK = {"Iced & Bottle Tea", "Other Drinks", "Soda", "Energy, Protein & Muscle Recovery Drinks", "Sport Drinks",
+                  "Non Alcoholic Beverages - Ready to Drink", "Non Alcoholic Beverages  Ready to Drink", "Water"}  # not "Coffee": mostly grounds and instant
+# Vitamin A in IU (1104) is left out: IU → µg RAE depends on the form (retinol 0.3, beta-carotene 0.05 or 0.3).
 csv.field_size_limit(10_000_000)
 
 SMALL_WORDS = {"a", "an", "and", "as", "at", "by", "for", "in", "of", "on", "or", "the", "to", "with"}
@@ -225,6 +245,30 @@ def representative(group):
                                      (m["label"], m["grams"]) == common, m["fdc_id"]))
 
 
+def label_micros(raw, fat, stats):
+    """{nutrient id: amount per 100 g} from a product's label values (MICROS slots, then vitamin D in IU).
+    Vitamin D in µg wins over IU. Drops impossible amounts and saturated fat above total fat (a label typo)."""
+    if not raw:
+        return {}
+    out = {i: raw[k] for k, i in enumerate(MICROS) if raw[k] is not None}
+    if VITAMIN_D not in out and raw[-1] is not None:
+        out[VITAMIN_D] = raw[-1] * 0.025
+        stats["vitamin_d_from_iu"] += 1
+    for i, amount in list(out.items()):
+        if not datacheck.micro_possible(i, amount):
+            del out[i]
+            stats["micro_impossible_dropped"] += 1
+    if out.get(SAT_FAT) is not None and fat is not None and out[SAT_FAT] > fat + 0.5:
+        del out[SAT_FAT]
+        stats["sat_fat_over_fat_dropped"] += 1
+    return {i: label_round(a) for i, a in out.items()}
+
+
+def label_round(x):
+    """Labels are rounded anyway; whole numbers also store smaller (SQLite keeps integral REALs as integers)."""
+    return round(x) if x >= 10 else round(x, 1) if x >= 1 else round(x, 3)
+
+
 def main():
     limit = int(sys.argv[sys.argv.index("--limit") + 1]) if "--limit" in sys.argv else None
     path = find_zip()
@@ -291,7 +335,8 @@ def main():
 
     # 3. Nutrients (per 100 g). food_nutrient.csv has ~25M rows: parse only the columns needed.
     wanted = {str(k): v for k, v in (NUTRIENT_COLUMNS | {k: 7 for k in KCAL_ALT}).items()}
-    values = {}
+    micro_slot = {str(k): i for i, k in enumerate(MICROS)} | {str(VITAMIN_D_IU): len(MICROS)}
+    values, micro_values = {}, {}
     with z.open(member(z, "food_nutrient.csv")) as raw:
         lines = io.TextIOWrapper(raw, encoding="utf-8", newline="")
         header = next(csv.reader([next(lines)]))
@@ -301,13 +346,20 @@ def main():
             if len(parts) <= i_amount:
                 continue
             slot = wanted.get(parts[i_nid])
-            if slot is None:
+            mslot = micro_slot.get(parts[i_nid]) if slot is None else None
+            if slot is None and mslot is None:
                 continue
             fdc_id = int(parts[i_fdc])
             if fdc_id not in by_fdc:
                 continue
             amount = num(parts[i_amount])
             if amount is None:
+                continue
+            if mslot is not None:
+                m = micro_values.get(fdc_id)
+                if m is None:
+                    m = micro_values[fdc_id] = [None] * (len(MICROS) + 1)
+                m[mslot] = amount
                 continue
             v = values.get(fdc_id)
             if v is None:
@@ -341,7 +393,8 @@ def main():
             fiber REAL, sugar REAL, sodium REAL,
             kcal_estimated INTEGER NOT NULL DEFAULT 0,
             serving_only INTEGER NOT NULL DEFAULT 0,
-            data_year INTEGER
+            data_year INTEGER,
+            {", ".join(f"n{i} REAL" for i in MICROS)}
         );
         -- Every UPC, including other sizes of a product stored once ("Diet Coke" 12 fl oz, 2 L...).
         CREATE TABLE barcode(
@@ -386,7 +439,8 @@ def main():
             stats["skip_no_name"] += 1
             continue
         row = p | dict(name=name, description=description, kcal=kcal, protein=protein, carbs=carbs, fat=fat,
-                       fiber=fiber, sugar=sugar, sodium=sodium, estimated=estimated)
+                       fiber=fiber, sugar=sugar, sodium=sodium, estimated=estimated,
+                       micros=label_micros(micro_values.get(fdc_id), fat, stats))
         if p["with_milk"] and p["grams"] and kcal < 250:
             # A dry serving borrowed for a record weighed with the milk only fits if the numbers per 100 g are the
             # cereal's alone (about 350-420 kcal), not cereal and milk together.
@@ -400,10 +454,21 @@ def main():
         else:
             bucket.append([row])
 
+    caffeine_rows = caffeine.Rows("branded")
     next_id = BRANDED_ID_BASE + 1
     for bucket in groups.values():
         for group in bucket:
             p = representative(group)
+            if (p["micros"].get(CAFFEINE, 0) > SODA_TEA_CAFFEINE_MAX and SODA_TEA_RE.search(p["name"])
+                    and not NOT_SODA_TEA_RE.search(p["name"])):
+                p["micros"] = {k: v for k, v in p["micros"].items() if k != CAFFEINE}  # a label typo (383 mg/100 ml)
+                stats["caffeine_label_dropped"] += 1
+            hit = caffeine_rows.match(p["brand"], p["name"])
+            if hit and hit["brand"] == "*" and p["category"] not in READY_TO_DRINK:
+                hit = None  # USDA drink averages fit drinks as sold, not grounds, tea bags, powders or creamers
+            if hit and CAFFEINE not in p["micros"]:  # a label that lists caffeine wins
+                p["micros"] = p["micros"] | {CAFFEINE: caffeine_rows.per_100(hit, None)}
+                stats["caffeine_from_list"] += 1
             stats["same_product_other_size"] += len(group) - 1
             brand = p["brand"]
             aliases = [a for a in {p["owner"], p["subbrand"]} if a and brand and a.lower() != brand.lower()]
@@ -412,13 +477,16 @@ def main():
             db.executemany("INSERT INTO barcode VALUES (?,?)", [(m["upc"], fid) for m in group])
             db.execute(
                 "INSERT INTO food(id, source_id, source, kind, display_name, description, brand, brand_aliases,"
-                " category, kcal, protein, carbs, fat, fiber, sugar, sodium, kcal_estimated, serving_only, data_year)"
-                " VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                " category, kcal, protein, carbs, fat, fiber, sugar, sodium, kcal_estimated, serving_only, data_year, "
+                + ", ".join(f"n{i}" for i in MICROS) + ")"
+                " VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?" + ",?" * len(MICROS) + ")",
                 (fid, f"branded:{p['upc']}", "branded", "branded", p["name"], p["description"], brand,
                  "|".join(sorted(aliases)) or None, p["category"] or None,
                  round(p["kcal"], 2), round(p["protein"], 3), round(p["carbs"], 3), round(p["fat"], 3),
                  *(x if x is None else round(x, 3) for x in (p["fiber"], p["sugar"])),
-                 p["sodium"] if p["sodium"] is None else round(p["sodium"], 2), p["estimated"], 0, None))
+                 p["sodium"] if p["sodium"] is None else round(p["sodium"], 2), p["estimated"], 0, None,
+                 *(p["micros"].get(i) for i in MICROS)))
+            stats["with_micros"] += bool(p["micros"])
             if p["grams"]:
                 db.execute("INSERT INTO portion VALUES (?,?,?,?)", (fid, 0, p["label"], round(p["grams"], 2)))
                 stats["with_serving"] += 1
@@ -427,6 +495,9 @@ def main():
                        (fid, p["name"], fts_keywords, p["category"]))
             stats["foods"] += 1
 
+    unused = caffeine_rows.unused()
+    if unused and not limit:
+        sys.exit("scripts/data/caffeine.csv rows that match no grocery product:\n  " + "\n  ".join(unused))
     db.executemany("INSERT INTO meta VALUES (?,?)", [
         ("schema_version", str(SCHEMA_VERSION)),
         ("pack", "branded"),

@@ -1,7 +1,7 @@
 {
-  "release": "2026-10-29.3",
-  "schemaVersion": 2,
+  "release": "2026-10-29.5",
+  "schemaVersion": 3,
   "foods": 375685,
-  "bytes": 193843200,
-  "sha256": "0e9f1e9a8f6d9c683bf3c739f6ad352f5afe1ed01ad6de82220247159b3262de"
+  "bytes": 201728000,
+  "sha256": "d3fa40997fcf422daebf702c05e223643f67bf44fb1ec836c30d96685771542a"
 }

@@ -1,8 +1,8 @@
 import Foundation
 import SwiftData
 
-/// One logged food. Nutrients are computed once and stored on the entry,
-/// so history never changes when the food database is rebuilt.
+/// One logged food. Nutrients are computed when it's logged and stored on the entry, so the diary works without
+/// the food's database. When a newer database arrives, `FoodRefresh` updates them for the same amount.
 @Model
 final class LogEntry {
     var id: UUID

@@ -188,9 +188,20 @@ actor FoodDatabase {
     /// scripts/build_core_db.py (`NBR_OVERRIDES`) files FNDDS foods' vitamin E (alpha-tocopherol) under it.
     private static let fnddsVitaminE = 2041
 
-    /// Vitamins, minerals and caffeine per 100 g. Empty for the branded pack, which has no `nutrient` table
-    /// (the query fails to prepare).
+    /// The grocery pack's label micronutrients: food columns `n<USDA id>` (scripts/build_branded_db.py, `MICROS`).
+    static let brandedMicroIDs = [1258, 1253, 1087, 1089, 1092, 1162, 1114, 1106, 1057]
+
+    /// Vitamins, minerals and caffeine per 100 g. A grocery pack from before schema 3 has no micronutrient
+    /// columns (the query fails to prepare), so its foods have none.
     private func micros(of food: FoodSummary, on handle: OpaquePointer) -> [Int: Double] {
+        if handle == branded {
+            let ids = Self.brandedMicroIDs
+            let columns = ids.map { "n\($0)" }.joined(separator: ", ")
+            let rows = query("SELECT \(columns) FROM food WHERE id = ?", on: handle, bind: [food.id]) { stmt in
+                ids.indices.compactMap { i in Self.optionalDouble(stmt, Int32(i)).map { (ids[i], $0) } }
+            }
+            return Dictionary(rows.first ?? [], uniquingKeysWith: { a, _ in a })
+        }
         let ids = (Micronutrient.ids + [Self.fnddsVitaminE]).map(String.init).joined(separator: ",")
         let rows = query("SELECT nutrient_id, amount FROM nutrient WHERE food_id = ? AND nutrient_id IN (\(ids))",
                          on: handle, bind: [food.id]) { stmt in

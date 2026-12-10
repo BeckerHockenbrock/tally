@@ -1,6 +1,7 @@
 # Hand-curated fixes for the most common foods. Generated once from names, then edited by hand.
 # source_id: food.source_id. display_name: blank keeps the generated name. boost: ranking prior (~1-3).
-source_id,display_name,boost,keywords
+# first_portion: a USDA portion label to offer first (the size people buy); blank keeps the usual order.
+source_id,display_name,boost,keywords,first_portion
 fndds:2707153,"Egg, whole, cooked with fat",,
 fndds:2707155,"Egg, fried with fat",,
 fndds:2707154,"Egg, hard-boiled or poached",2,
@@ -159,3 +160,4 @@ fndds:2707389,"Mung beans, cooked with fat",,
 fndds:2707388,"Soybeans, cooked with fat",,
 fndds:2705406,"Soy milk, chocolate (USDA survey value)",,
 sr:173465,"Ice cream, soft serve, chocolate (older analysis)",,
+fndds:2710747,,,,1 can or bottle (16 fl oz)
