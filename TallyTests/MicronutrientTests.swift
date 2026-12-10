@@ -58,6 +58,36 @@ struct MicronutrientTests {
         #expect(abs(mg - 310) < 1)
     }
 
+    /// Fountain sodas at any chain (scripts/data/caffeine.csv, brand *): regular sodas follow the chain's own calories,
+    /// so a cup it counts as part ice gets less; diet sodas follow the cup size.
+    @Test func fountainSodasHaveCaffeine() async throws {
+        let db = try FoodDatabase()
+        func mg(_ sourceID: String) async throws -> Double {
+            let food = try #require(await db.detail(sourceID: sourceID))
+            let serving = try #require(food.portions.first)
+            return try #require(food.nutrition(grams: serving.grams).amount(.caffeine))
+        }
+        #expect(abs(try await mg("menustat:18455") - 38 * 250 / 150) < 1)  // KFC Pepsi 20 fl oz, 250 kcal, no ice
+        #expect(abs(try await mg("menustat:80342") - 34) < 1)  // Auntie Anne's 16 oz Coke: 140 kcal, 12 oz of soda
+        #expect(abs(try await mg("menustat:17338") - 34 * 16 / 12) < 1)  // IHOP Coke Zero 16 fl oz
+        #expect(abs(try await mg("chain:starbucks/pink-drink-grande") - 45) < 1)
+    }
+
+    /// Coffee-shop drinks: a chain's own figures by size where they exist, USDA's average for that kind of drink
+    /// where they don't, and a real 0 for herbal tea.
+    @Test func coffeeShopDrinksHaveCaffeine() async throws {
+        let db = try FoodDatabase()
+        func mg(_ sourceID: String) async throws -> Double {
+            let food = try #require(await db.detail(sourceID: sourceID))
+            let serving = try #require(food.portions.first)
+            return try #require(food.nutrition(grams: serving.grams).amount(.caffeine))
+        }
+        #expect(abs(try await mg("menustat:27258") - 210) < 1)  // Dunkin' medium hot coffee
+        #expect(abs(try await mg("menustat:19334") - 142) < 1)  // McCafe medium latte
+        #expect((170...200).contains(try await mg("menustat:160835")))  // Wawa 16 oz coffee: USDA brewed, 40 mg/100 g
+        #expect(try await mg("menustat:159673") == 0)  // Starbucks herbal tea
+    }
+
     /// Monster's first portion is the 16 fl oz can people buy (scripts/data/food_overrides.csv), about 160 mg.
     @Test func monsterDefaultsToSixteenOunceCan() async throws {
         let db = try FoodDatabase()

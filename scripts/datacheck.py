@@ -38,7 +38,7 @@ _WORDS = (r"coffee|espresso|latte|mocha|cappuccino|macchiato|frappuccino|america
           r"|cocoa|cacao|chocolate|choc|fudge|brownie|tiramisu|cola|pepsi|coke|dr\.? pepper|mountain dew|mtn dew"
           r"|energy|guarana|mate|yerba|kola|caffeine|caffeinated|pre-?workout")
 CAFFEINE_INGREDIENT_RE = re.compile(rf"\b(?:{_WORDS})(?:s|es)?\b", re.I)
-CAFFEINE_SOURCE_RE = re.compile(rf"\b(?:{_WORDS}|roast|brewed|decaf|nitro)(?:s|es)?\b", re.I)
+CAFFEINE_SOURCE_RE = re.compile(rf"\b(?:{_WORDS}|roast|brewed|decaf|nitro|mello yello|barq'?s|refreshers?|pink drink|frappuccino|dew|flat white|misto|clover|doubleshot)(?:s|es)?\b", re.I)
 
 
 def micro_possible(nutrient_id, amount):

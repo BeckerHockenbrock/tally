@@ -717,9 +717,12 @@ def main():
             issues=",".join(issues) or None, verified=0 if issues else r["verified"]),
             r["keywords"], r["portions"])
         hit = caffeine_rows.match(r["brand"], r["name"])
+        if hit and hit["brand"] == "*" and r["category"] not in ("Beverages", ""):
+            hit = None  # the any-chain soda rows are for drinks only
         if hit:
             grams = 100 if r["serving_only"] else (r["portions"][0][1] if r["portions"] else None)
-            amount = caffeine_rows.per_100(hit, grams)
+            label = r["portions"][0][0] if r["portions"] else ""
+            amount = caffeine_rows.per_100(hit, grams, r["kcal"], label, r["name"], bool(r["serving_only"]))
             if amount is not None:
                 db.execute("INSERT INTO nutrient VALUES (?,?,?)", (fid, CAFFEINE, amount))
                 used_nutrients.add(CAFFEINE)

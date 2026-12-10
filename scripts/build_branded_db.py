@@ -42,7 +42,7 @@ ZIP_PREFIX = "FoodData_Central_branded_food_csv_"
 SCHEMA_VERSION = 3
 # Bumped when the pack is rebuilt from the same USDA release with a better build: the app treats a new release
 # name as an update, and it names the GitHub release tag ("branded-2026-10-29.2").
-PACK_REVISION = 4
+PACK_REVISION = 5
 BRANDED_ID_BASE = 10_000_000
 KCAL, PROTEIN, FAT, CARBS, FIBER, SUGAR, SODIUM = 1008, 1003, 1004, 1005, 1079, 2000, 1093
 NUTRIENT_COLUMNS = {KCAL: 0, PROTEIN: 1, FAT: 2, CARBS: 3, FIBER: 4, SUGAR: 5, SODIUM: 6}
@@ -54,6 +54,13 @@ SAT_FAT, CHOLESTEROL, CALCIUM, IRON, POTASSIUM, VITAMIN_C, VITAMIN_D, VITAMIN_A,
     1258, 1253, 1087, 1089, 1092, 1162, 1114, 1106, 1057)
 MICROS = [SAT_FAT, CHOLESTEROL, CALCIUM, IRON, POTASSIUM, VITAMIN_C, VITAMIN_D, VITAMIN_A, CAFFEINE]
 VITAMIN_D_IU = 1110  # most labels give vitamin D in IU: 1 IU = 0.025 µg, exactly
+# Sodas and teas top out near 20 mg/100 ml (energy drinks ~65); a label above this is a typo and is dropped.
+SODA_TEA_CAFFEINE_MAX = 70
+SODA_TEA_RE = re.compile(r"\b(?:cola|coke|pepsi|soda|tea|lemonade|dr\.? pepper|root beer)\b", re.I)
+NOT_SODA_TEA_RE = re.compile(r"energy|stick|powder|mix|concentrate|shot|coffee|espresso|bags?|leaves|loose|instant|matcha", re.I)
+# Grocery categories sold ready to drink: the only ones scripts/data/caffeine.csv's any-brand (*) rows apply to.
+READY_TO_DRINK = {"Iced & Bottle Tea", "Other Drinks", "Soda", "Energy, Protein & Muscle Recovery Drinks", "Sport Drinks",
+                  "Non Alcoholic Beverages - Ready to Drink", "Non Alcoholic Beverages  Ready to Drink", "Water"}  # not "Coffee": mostly grounds and instant
 # Vitamin A in IU (1104) is left out: IU → µg RAE depends on the form (retinol 0.3, beta-carotene 0.05 or 0.3).
 csv.field_size_limit(10_000_000)
 
@@ -452,7 +459,13 @@ def main():
     for bucket in groups.values():
         for group in bucket:
             p = representative(group)
+            if (p["micros"].get(CAFFEINE, 0) > SODA_TEA_CAFFEINE_MAX and SODA_TEA_RE.search(p["name"])
+                    and not NOT_SODA_TEA_RE.search(p["name"])):
+                p["micros"] = {k: v for k, v in p["micros"].items() if k != CAFFEINE}  # a label typo (383 mg/100 ml)
+                stats["caffeine_label_dropped"] += 1
             hit = caffeine_rows.match(p["brand"], p["name"])
+            if hit and hit["brand"] == "*" and p["category"] not in READY_TO_DRINK:
+                hit = None  # USDA drink averages fit drinks as sold, not grounds, tea bags, powders or creamers
             if hit and CAFFEINE not in p["micros"]:  # a label that lists caffeine wins
                 p["micros"] = p["micros"] | {CAFFEINE: caffeine_rows.per_100(hit, None)}
                 stats["caffeine_from_list"] += 1
