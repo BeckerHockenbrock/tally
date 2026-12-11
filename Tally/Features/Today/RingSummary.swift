@@ -45,11 +45,14 @@ struct RingSummary: View {
         return VStack(spacing: 8) {
             ZStack {
                 Circle().inset(by: 4.5).stroke(Theme.track, lineWidth: 9)
-                Circle()
-                    .inset(by: 4.5)
-                    .trim(from: 0, to: min(1, max(0, fraction)))
-                    .stroke(isOver ? Theme.over : Theme.accent, style: StrokeStyle(lineWidth: 9, lineCap: .round))
-                    .rotationEffect(.degrees(-90))
+                // A round cap would draw a dot at 0, so nothing is drawn until something is eaten.
+                if fraction > 0 {
+                    Circle()
+                        .inset(by: 4.5)
+                        .trim(from: 0, to: min(1, fraction))
+                        .stroke(isOver ? Theme.over : Theme.accent, style: StrokeStyle(lineWidth: 9, lineCap: .round))
+                        .rotationEffect(.degrees(-90))
+                }
                 VStack(spacing: 0) {
                     Text(abs(goal - eaten).kcalText)
                         .font(.system(.title2, design: .rounded, weight: .bold))
@@ -66,6 +69,8 @@ struct RingSummary: View {
             .animation(.smooth, value: fraction)
             Text("\(eaten.kcalText) of \(goal.kcalText)")
                 .font(.caption).foregroundStyle(.secondary).monospacedDigit()
+                .contentTransition(.numericText())
+                .animation(.snappy, value: eaten)
                 .lineLimit(1)
                 .minimumScaleFactor(0.7)
         }
@@ -94,6 +99,8 @@ private struct MacroLine: View {
                  + Text(" / \(Int(goal.rounded())) g").foregroundStyle(.secondary))
                     .font(.subheadline)
                     .monospacedDigit()
+                    .contentTransition(.numericText())
+                    .animation(.snappy, value: value)
             }
             .lineLimit(1)
             .minimumScaleFactor(0.8)

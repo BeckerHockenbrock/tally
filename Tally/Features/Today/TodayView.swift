@@ -223,6 +223,15 @@ private struct DayLog<Top: View>: View {
                     .font(.title2.bold())
                     .foregroundStyle(.white)
                     .listRowInsets(EdgeInsets(top: 14, leading: 4, bottom: 0, trailing: 4))
+                if entries.isEmpty {
+                    Text(Calendar.current.isDateInToday(day) || day > .now
+                         ? "Nothing logged yet. Tap + on a meal to start."
+                         : "Nothing was logged this day.")
+                        .font(.subheadline).foregroundStyle(.secondary)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .listRowInsets(EdgeInsets(top: 0, leading: 4, bottom: 0, trailing: 4))
+                        .accessibilityIdentifier("today.empty")
+                }
             }
             .listRowBackground(Color.clear)
             .listRowSeparator(.hidden)
@@ -265,6 +274,8 @@ private struct DayLog<Top: View>: View {
         .sheet(isPresented: $showingNutrients) {
             NutrientsSheet(day: day)
         }
+        // A tap you can feel whenever food lands in the day, however it was logged.
+        .sensoryFeedback(.success, trigger: entries.count) { old, new in new > old }
         .task(id: BurnedKey(start: day, health: goals.burnedKey)) {
             burned = await goals.burned(on: [day])[day]
         }
@@ -285,6 +296,8 @@ private struct DayLog<Top: View>: View {
                         Text("\(Int(total.kcal.rounded()).formatted()) kcal")
                             .font(.caption.weight(.semibold))
                             .monospacedDigit()
+                            .contentTransition(.numericText())
+                            .animation(.snappy, value: total.kcal)
                         MacroChips(nutrition: total)
                     }
                     .accessibilityElement(children: .combine)
@@ -403,8 +416,13 @@ private struct LoggedMealView: View {
         let total = items.reduce(Nutrition.zero) { $0 + $1.nutrition }
         List {
             Section {
-                MealTotals(total: total)
-                    .padding(.vertical, 8)
+                // The same one-line summary as a meal on Today.
+                HStack(spacing: 10) {
+                    Text("\(Int(total.kcal).formatted()) kcal").font(.headline).monospacedDigit()
+                    MacroChips(nutrition: total)
+                    Spacer(minLength: 0)
+                }
+                .accessibilityElement(children: .combine)
             }
             .listRowBackground(Theme.card)
             Section {
@@ -469,7 +487,7 @@ private struct EntryRow: View {
                 }
             }
             Spacer(minLength: 8)
-            Text("\(Int(entry.kcal.rounded()))")
+            Text("\(Int(entry.nutrition.kcal))")
                 .font(.subheadline.weight(.semibold)).monospacedDigit()
         }
         .contentShape(Rectangle())

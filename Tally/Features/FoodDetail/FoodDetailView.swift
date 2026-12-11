@@ -63,7 +63,7 @@ struct FoodDetailView: View {
 
     private func form(_ food: FoodDetail) -> some View {
         let grams = (quantity ?? 0) * portion.grams
-        let n = food.nutrition(grams: grams)
+        let n = food.nutrition(grams: grams).labelRounded
         return Form {
             Section {
                 HStack(spacing: 14) {

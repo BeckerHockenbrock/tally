@@ -138,7 +138,7 @@ struct AddFoodView: View {
                 }
             }
             .safeAreaInset(edge: .bottom) { bannerView }
-            .sensoryFeedback(.success, trigger: banner?.id)
+            .sensoryFeedback(.success, trigger: picker == nil ? nil : banner?.id)
             .sheet(isPresented: $scanning) {
                 ScanView(onFound: { id in
                     select(id)
@@ -510,7 +510,7 @@ struct AddFoodView: View {
 
     /// "172 kcal, 1 cup · Brand"
     private func subtitle(kcal: Double, amount: String, brand: String?) -> String {
-        let main = "\(Int(kcal.rounded())) kcal, \(amount)"
+        let main = "\(Int(Nutrition.labelKcal(kcal))) kcal, \(amount)"
         return [main, brand].compactMap { $0 }.joined(separator: " · ")
     }
 
@@ -598,7 +598,7 @@ struct AddFoodView: View {
             } else {
                 let entry = FoodLibrary.log(food, quantity: start.quantity, portion: start.portion, meal: meal,
                                             day: day, context: context)
-                show(Banner(text: "Added \(entry.name) to \(meal.title) · \(Int(entry.kcal.rounded())) kcal",
+                show(Banner(text: "Added \(entry.name) to \(meal.title) · \(Int(entry.nutrition.kcal)) kcal",
                             undo: { context.delete(entry) }))
             }
             try? await Task.sleep(for: .seconds(1.5))
@@ -617,7 +617,7 @@ struct AddFoodView: View {
 
     private func pickedText(_ item: SavedMeal.Item, _ picker: MealPicker) -> String {
         let to = picker.mealName.isEmpty ? "the meal" : picker.mealName
-        return "Added \(item.name) to \(to) · \(Int(item.kcal.rounded())) kcal"
+        return "Added \(item.name) to \(to) · \(Int(item.nutrition.kcal)) kcal"
     }
 
     /// The picker handed to Food Detail and Quick add: adds like ours, with the same Undo banner.
@@ -652,7 +652,7 @@ struct AddFoodView: View {
         let key = "meal:\(saved.id.uuidString)"
         let entries = SavedMeals.log(saved, to: day, meal: meal, context: context)
         guard !entries.isEmpty else { return }
-        let kcal = Int(entries.reduce(0) { $0 + $1.kcal }.rounded())
+        let kcal = Int(entries.reduce(0) { $0 + $1.nutrition.kcal })
         justLoggedIDs.insert(key)
         show(Banner(text: "Added \(saved.name) to \(meal.title) · \(kcal) kcal",
                     undo: { for entry in entries { context.delete(entry) } }))

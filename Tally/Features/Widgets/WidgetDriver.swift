@@ -94,14 +94,15 @@ enum WidgetSync {
 extension QuickEntry {
     init(_ e: LogEntry) {
         self.init(foodSourceID: e.foodSourceID, name: e.name, brand: e.brand, quantity: e.quantity,
-                  unitLabel: e.unitLabel, grams: e.grams, kcal: e.kcal, protein: e.protein, carbs: e.carbs,
-                  fat: e.fat, fiber: e.fiber, sugar: e.sugar, sodium: e.sodium)
+                  unitLabel: e.unitLabel, grams: e.grams, kcal: e.nutrition.kcal, protein: e.nutrition.protein,
+                  carbs: e.nutrition.carbs, fat: e.nutrition.fat, fiber: e.fiber, sugar: e.sugar, sodium: e.sodium)
     }
 
     init(_ item: SavedMeal.Item) {
         self.init(foodSourceID: item.foodSourceID, name: item.name, brand: item.brand, quantity: item.quantity,
-                  unitLabel: item.unitLabel, grams: item.grams, kcal: item.kcal, protein: item.protein,
-                  carbs: item.carbs, fat: item.fat, fiber: item.fiber, sugar: item.sugar, sodium: item.sodium)
+                  unitLabel: item.unitLabel, grams: item.grams, kcal: item.nutrition.kcal,
+                  protein: item.nutrition.protein, carbs: item.nutrition.carbs, fat: item.nutrition.fat,
+                  fiber: item.fiber, sugar: item.sugar, sodium: item.sodium)
     }
 }
 

@@ -99,7 +99,7 @@ extension LogEntry {
     var use: FoodUsage.Use? {
         foodSourceID.map {
             FoodUsage.Use(sourceID: $0, date: date, meal: meal, name: name, brand: brand, quantity: quantity,
-                          unitLabel: unitLabel, amountDescription: amountDescription, kcal: kcal, icon: icon)
+                          unitLabel: unitLabel, amountDescription: amountDescription, kcal: nutrition.kcal, icon: icon)
         }
     }
 }

@@ -77,7 +77,7 @@ final class LogEntry {
         groupID = other.groupID
         groupName = other.groupName
         kcal = 0; protein = 0; carbs = 0; fat = 0
-        apply(other.nutrition)
+        apply(other.exactNutrition)
     }
 
     static let quickAddUnit = "quick add"
@@ -102,7 +102,15 @@ final class LogEntry {
         set { mealRaw = newValue.rawValue }
     }
 
+    /// What the diary shows and adds up: calories and macros rounded like a nutrition label (see
+    /// `Nutrition.labelRounded`), so every row and total matches what's on screen. Quick adds are your own
+    /// numbers and stay as typed.
     var nutrition: Nutrition {
+        isQuickAdd ? exactNutrition : exactNutrition.labelRounded
+    }
+
+    /// The stored amounts: per-100 g data times the amount, unrounded.
+    var exactNutrition: Nutrition {
         Nutrition(kcal: kcal, protein: protein, carbs: carbs, fat: fat, fiber: fiber, sugar: sugar, sodium: sodium,
                   micros: micros)
     }

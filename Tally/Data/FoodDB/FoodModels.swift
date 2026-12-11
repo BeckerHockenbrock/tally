@@ -27,9 +27,9 @@ struct FoodSummary: Identifiable, Hashable, Sendable {
         var parts: [String] = []
         if let brand { parts.append(brand) }
         if let p = defaultPortion {
-            parts.append("\(p.label) · \(Int((kcal * p.grams / 100).rounded())) kcal")
+            parts.append("\(p.label) · \(Int(Nutrition.labelKcal(kcal * p.grams / 100))) kcal")
         } else {
-            parts.append("100 g · \(Int(kcal.rounded())) kcal")
+            parts.append("100 g · \(Int(Nutrition.labelKcal(kcal))) kcal")
         }
         return parts.joined(separator: " · ")
     }
@@ -102,6 +102,23 @@ struct Nutrition: Hashable, Sendable {
     var micros: [Int: Double] = [:]
 
     static let zero = Nutrition(kcal: 0, protein: 0, carbs: 0, fat: 0)
+
+    /// Calories and macros rounded the way US nutrition labels round them: calories to the nearest 10 (nearest 5
+    /// at 50 and under, 0 under 5), grams of protein, carbs and fat to whole grams. Our numbers are per-100 g data
+    /// times your amount, so "148" is no more accurate than the package's "150", and matching the package reads
+    /// as right. Fiber, sugar, sodium and micronutrients are left as they are.
+    var labelRounded: Nutrition {
+        var n = self
+        n.kcal = Self.labelKcal(kcal)
+        n.protein = protein.rounded(); n.carbs = carbs.rounded(); n.fat = fat.rounded()
+        return n
+    }
+
+    /// 148 → 150, 42 → 40, 47 → 45, 3 → 0.
+    static func labelKcal(_ kcal: Double) -> Double {
+        guard kcal.isFinite, kcal >= 5 else { return 0 }
+        return kcal <= 50 ? (kcal / 5).rounded() * 5 : (kcal / 10).rounded() * 10
+    }
 
     static func + (a: Nutrition, b: Nutrition) -> Nutrition {
         Nutrition(kcal: a.kcal + b.kcal, protein: a.protein + b.protein, carbs: a.carbs + b.carbs, fat: a.fat + b.fat,
