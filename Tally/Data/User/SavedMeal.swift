@@ -35,9 +35,12 @@ final class SavedMeal {
         /// Vitamins, minerals and caffeine keyed by `Micronutrient` id. Missing in meals saved before Tally
         /// tracked them.
         var micros: [Int: Double]?
+        /// The food's database category, for its icon. nil in meals saved before Tally kept it.
+        var category: String?
 
         init(_ entry: LogEntry) {
             foodSourceID = entry.foodSourceID
+            category = entry.foodCategory
             name = entry.name
             brand = entry.brand
             quantity = entry.quantity
@@ -54,6 +57,7 @@ final class SavedMeal {
             let grams = quantity * portion.grams
             let n = food.nutrition(grams: grams)
             foodSourceID = s.sourceID
+            category = s.category
             name = s.name
             brand = s.brand
             self.quantity = quantity
@@ -129,6 +133,7 @@ extension LogEntry {
     convenience init(savedItem item: SavedMeal.Item, date: Date, meal: Meal) {
         self.init(date: date, meal: meal, quickAdd: item.name, nutrition: item.nutrition)
         foodSourceID = item.foodSourceID
+        foodCategory = item.category
         brand = item.brand
         quantity = item.quantity
         unitLabel = item.unitLabel

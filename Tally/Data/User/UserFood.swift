@@ -10,6 +10,8 @@ final class UserFood {
     var brand: String?
     var kind: String
     var source: String
+    /// The database's category, for the food's icon.
+    var category: String?
     var kcal: Double
     var protein: Double
     var carbs: Double
@@ -42,7 +44,7 @@ final class UserFood {
 
     func update(from food: FoodDetail, barcode: String?) {
         let s = food.summary
-        name = s.name; brand = s.brand; kind = s.kind; source = s.source
+        name = s.name; brand = s.brand; kind = s.kind; source = s.source; category = s.category
         kcal = s.kcal; protein = s.protein; carbs = s.carbs; fat = s.fat
         fiber = food.fiber; sugar = food.sugar; sodium = food.sodium
         microsData = Micronutrient.encode(food.micros)
@@ -58,7 +60,7 @@ final class UserFood {
         let own = zip(portionLabels, portionGrams).map { Portion(label: $0, grams: $1) }
         let summary = FoodSummary(id: 0, sourceID: sourceID, name: name, brand: brand, kind: kind, source: source,
                                   kcal: kcal, protein: protein, carbs: carbs, fat: fat,
-                                  defaultPortion: own.first, servingOnly: servingOnly)
+                                  defaultPortion: own.first, servingOnly: servingOnly, category: category)
         return FoodDetail(summary: summary, fiber: fiber, sugar: sugar, sodium: sodium,
                           portions: own + (servingOnly ? [] : [.gram, .ounce]), dataYear: dataYear,
                           micros: Micronutrient.decode(microsData))

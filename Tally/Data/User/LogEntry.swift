@@ -9,6 +9,9 @@ final class LogEntry {
     var date: Date
     var mealRaw: String
     var foodSourceID: String?
+    /// The food's database category, for its icon (see `FoodIcons`). nil for quick adds and entries logged before
+    /// Tally kept it, which get their icon from the name alone.
+    var foodCategory: String?
     var name: String
     var brand: String?
     var quantity: Double
@@ -34,6 +37,7 @@ final class LogEntry {
         self.date = date
         mealRaw = meal.rawValue
         foodSourceID = food.summary.sourceID
+        foodCategory = food.summary.category
         name = food.summary.name
         brand = food.summary.brand
         self.quantity = quantity
@@ -64,6 +68,7 @@ final class LogEntry {
         self.date = date
         mealRaw = meal.rawValue
         foodSourceID = other.foodSourceID
+        foodCategory = other.foodCategory
         name = other.name
         brand = other.brand
         quantity = other.quantity

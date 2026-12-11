@@ -18,6 +18,8 @@ struct FoodSummary: Identifiable, Hashable, Sendable {
     var score: Double = 0
     /// Listed under "Your foods": you've logged or scanned it and it matches the whole query.
     var personal = false
+    /// The database's category ("Beef Products", "Burgers", "Yogurt"), for the food's icon (see `FoodIcons`).
+    var category: String? = nil
     /// Checked against a second source (see `FoodDatabase.isVerified`): shows a check mark.
     var verified: Bool { FoodDatabase.isVerified(sourceID) }
 

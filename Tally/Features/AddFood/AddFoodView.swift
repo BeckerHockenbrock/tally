@@ -274,7 +274,7 @@ struct AddFoodView: View {
             ForEach(uses, id: \.sourceID) { use in
                 FoodCard(name: use.name, subtitle: subtitle(kcal: use.kcal, amount: use.amountDescription, brand: use.brand),
                          favorite: favoriteIDs.contains(use.sourceID), verified: FoodDatabase.isVerified(use.sourceID),
-                         logged: justLoggedIDs.contains(use.sourceID),
+                         logged: justLoggedIDs.contains(use.sourceID), icons: [use.icon], brand: use.brand,
                          onOpen: { path.append(.food(Selection(sourceID: use.sourceID, lastQuantity: use.quantity,
                                                                       lastUnit: use.unitLabel))) },
                          onLog: { quickLog(use.sourceID) })
@@ -342,7 +342,7 @@ struct AddFoodView: View {
     private func savedMealCard(_ saved: SavedMeal) -> some View {
         let key = "meal:\(saved.id.uuidString)"
         return FoodCard(name: saved.name, subtitle: saved.summary, badge: "Meal", badgeColor: .teal,
-                        logged: justLoggedIDs.contains(key),
+                        logged: justLoggedIDs.contains(key), icons: saved.items.map(\.icon),
                         onOpen: { path.append(.savedMeal(saved.id)) }, onLog: { quickLog(saved) })
             .accessibilityIdentifier("savedMeal.\(saved.name)")
     }
@@ -350,6 +350,7 @@ struct AddFoodView: View {
     private func savedFoodCard(_ food: UserFood) -> some View {
         FoodCard(name: food.name, subtitle: subtitle(for: food.detail.summary), favorite: food.favorite,
                  verified: FoodDatabase.isVerified(food.sourceID), logged: justLoggedIDs.contains(food.sourceID),
+                 icons: [food.detail.summary.icon], brand: food.brand,
                  onOpen: { select(food.sourceID) }, onLog: { quickLog(food.sourceID) })
     }
 
@@ -423,6 +424,7 @@ struct AddFoodView: View {
                 ForEach(online.foods, id: \.summary.sourceID) { food in
                     FoodCard(name: food.summary.name, subtitle: subtitle(for: food.summary),
                              logged: justLoggedIDs.contains(food.summary.sourceID),
+                             icons: [food.summary.icon], brand: food.summary.brand,
                              onOpen: { select(remembering: food) }, onLog: { quickLog(remembering: food) })
                         .accessibilityIdentifier("online.\(food.summary.sourceID)")
                 }
@@ -463,7 +465,7 @@ struct AddFoodView: View {
         ForEach(foods, id: \.sourceID) { food in
             FoodCard(name: food.name, subtitle: subtitle(for: food), badge: food.kind == "restaurant" ? "Restaurant" : nil,
                      favorite: favoriteIDs.contains(food.sourceID), verified: food.verified,
-                     logged: justLoggedIDs.contains(food.sourceID),
+                     logged: justLoggedIDs.contains(food.sourceID), icons: [food.icon], brand: food.brand,
                      onOpen: { select(food.sourceID) }, onLog: { quickLog(food.sourceID) })
                 .accessibilityIdentifier("result.\(food.sourceID)")
         }
@@ -711,32 +713,43 @@ private struct FoodCard: View {
     var favorite = false
     var verified = false
     var logged = false
+    /// The food's icon (see `FoodIcons`), or several for a saved meal.
+    var icons: [String] = []
+    /// The chain or brand, for a chain item's initial.
+    var brand: String? = nil
     let onOpen: () -> Void
     let onLog: () -> Void
 
     var body: some View {
         HStack(spacing: 12) {
             Button(action: onOpen) {
-                VStack(alignment: .leading, spacing: 4) {
-                    HStack(spacing: 6) {
-                        Text(name).font(.body).foregroundStyle(.primary).lineLimit(2)
-                        if verified { VerifiedBadge() }
-                        if favorite {
-                            Image(systemName: "star.fill").font(.caption).foregroundStyle(.yellow)
-                                .accessibilityLabel("Favorite")
+                HStack(spacing: 12) {
+                    if icons.count > 1 {
+                        FoodIconStack(keys: icons, size: 40)
+                    } else if let icon = icons.first {
+                        FoodIconView(key: icon, brand: brand, size: 40)
+                    }
+                    VStack(alignment: .leading, spacing: 4) {
+                        HStack(spacing: 6) {
+                            Text(name).font(.body).foregroundStyle(.primary).lineLimit(2)
+                            if verified { VerifiedBadge() }
+                            if favorite {
+                                Image(systemName: "star.fill").font(.caption).foregroundStyle(.yellow)
+                                    .accessibilityLabel("Favorite")
+                            }
+                        }
+                        HStack(spacing: 6) {
+                            Text(subtitle).font(.subheadline).foregroundStyle(.secondary).lineLimit(1)
+                            if let badge {
+                                Text(badge).font(.caption2.weight(.medium))
+                                    .padding(.horizontal, 6).padding(.vertical, 2)
+                                    .background(badgeColor.opacity(0.15), in: Capsule())
+                                    .foregroundStyle(badgeColor)
+                            }
                         }
                     }
-                    HStack(spacing: 6) {
-                        Text(subtitle).font(.subheadline).foregroundStyle(.secondary).lineLimit(1)
-                        if let badge {
-                            Text(badge).font(.caption2.weight(.medium))
-                                .padding(.horizontal, 6).padding(.vertical, 2)
-                                .background(badgeColor.opacity(0.15), in: Capsule())
-                                .foregroundStyle(badgeColor)
-                        }
-                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
                 }
-                .frame(maxWidth: .infinity, alignment: .leading)
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
@@ -753,7 +766,7 @@ private struct FoodCard: View {
             .disabled(logged)
             .accessibilityLabel(logged ? "Added" : "Add \(name)")
         }
-        .padding(.leading, 16).padding(.trailing, 10).padding(.vertical, 10)
+        .padding(.leading, 12).padding(.trailing, 10).padding(.vertical, 10)
         .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 16))
         .listRowSeparator(.hidden)
         .listRowBackground(Color.clear)

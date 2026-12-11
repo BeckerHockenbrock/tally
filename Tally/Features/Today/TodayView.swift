@@ -343,7 +343,8 @@ private struct LoggedMealRow: View {
 
     var body: some View {
         let t = meal.total
-        HStack(alignment: .firstTextBaseline) {
+        HStack(spacing: 12) {
+            FoodIconStack(keys: meal.entries.map(\.icon))
             VStack(alignment: .leading, spacing: 3) {
                 HStack(spacing: 6) {
                     Text(meal.name).lineLimit(2)
@@ -452,7 +453,8 @@ private struct EntryRow: View {
     let entry: LogEntry
 
     var body: some View {
-        HStack(alignment: .firstTextBaseline) {
+        HStack(spacing: 12) {
+            FoodIconView(key: entry.icon, brand: entry.brand)
             VStack(alignment: .leading, spacing: 3) {
                 Text(entry.name).lineLimit(2)
                 Text([entry.brand, entry.amountDescription].compactMap { $0 }.joined(separator: " · "))

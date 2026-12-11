@@ -20,6 +20,8 @@ struct FoodUsage: Sendable {
         let unitLabel: String
         let amountDescription: String
         let kcal: Double
+        /// The food's icon key (see `FoodIcons`).
+        var icon: String = FoodIcons.food
     }
 
     struct Stat: Sendable {
@@ -85,7 +87,7 @@ extension LogEntry {
     var use: FoodUsage.Use? {
         foodSourceID.map {
             FoodUsage.Use(sourceID: $0, date: date, meal: meal, name: name, brand: brand, quantity: quantity,
-                          unitLabel: unitLabel, amountDescription: amountDescription, kcal: kcal)
+                          unitLabel: unitLabel, amountDescription: amountDescription, kcal: kcal, icon: icon)
         }
     }
 }

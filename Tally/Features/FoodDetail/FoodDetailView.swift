@@ -66,13 +66,16 @@ struct FoodDetailView: View {
         let n = food.nutrition(grams: grams)
         return Form {
             Section {
-                VStack(alignment: .leading, spacing: 4) {
-                    HStack(alignment: .firstTextBaseline, spacing: 6) {
-                        Text(food.summary.name).font(.title3.weight(.semibold))
-                        if food.summary.verified { VerifiedBadge(size: .body) }
-                    }
-                    if let brand = food.summary.brand {
-                        Text(brand).foregroundStyle(.secondary)
+                HStack(spacing: 14) {
+                    FoodIconView(key: food.summary.icon, brand: food.summary.brand, size: 52)
+                    VStack(alignment: .leading, spacing: 4) {
+                        HStack(alignment: .firstTextBaseline, spacing: 6) {
+                            Text(food.summary.name).font(.title3.weight(.semibold))
+                            if food.summary.verified { VerifiedBadge(size: .body) }
+                        }
+                        if let brand = food.summary.brand {
+                            Text(brand).foregroundStyle(.secondary)
+                        }
                     }
                 }
                 .padding(.vertical, 4)

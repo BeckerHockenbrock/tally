@@ -106,7 +106,7 @@ actor FoodDatabase {
         f.id, f.source_id, f.display_name, f.brand, f.kind, f.source, f.kcal, f.protein, f.carbs, f.fat,
         (SELECT label FROM portion p WHERE p.food_id = f.id ORDER BY seq LIMIT 1),
         (SELECT grams FROM portion p WHERE p.food_id = f.id ORDER BY seq LIMIT 1),
-        f.niche, f.boost, f.serving_only, f.keywords, f.brand_aliases
+        f.niche, f.boost, f.serving_only, f.keywords, f.brand_aliases, f.category
         """
 
     /// Up to 2000 generic foods, 500 restaurant items and 500 grocery products, merged in bm25 order, so the
@@ -131,7 +131,7 @@ actor FoodDatabase {
                 (FoodSearch.Candidate(summary: Self.summary(stmt), niche: sqlite3_column_int(stmt, 12) != 0,
                                       boost: sqlite3_column_double(stmt, 13), keywords: Self.text(stmt, 15),
                                       brandAliases: Self.text(stmt, 16)),
-                 sqlite3_column_double(stmt, 17))
+                 sqlite3_column_double(stmt, 18))
             }
         }
         var pools = fetch(db, match, "AND f.kind != 'restaurant'", limit: FoodSearch.candidateLimit)
@@ -170,8 +170,8 @@ actor FoodDatabase {
     private func detail(on handle: OpaquePointer, where condition: String, _ value: String) -> FoodDetail? {
         let sql = "SELECT \(Self.summaryColumns), f.fiber, f.sugar, f.sodium, f.data_year FROM food f WHERE \(condition) LIMIT 1"
         guard let row = query(sql, on: handle, bind: [value], map: { stmt in
-            (Self.summary(stmt), Self.optionalDouble(stmt, 17), Self.optionalDouble(stmt, 18), Self.optionalDouble(stmt, 19),
-             Self.optionalDouble(stmt, 20).map(Int.init))
+            (Self.summary(stmt), Self.optionalDouble(stmt, 18), Self.optionalDouble(stmt, 19), Self.optionalDouble(stmt, 20),
+             Self.optionalDouble(stmt, 21).map(Int.init))
         }).first else { return nil }
         let portions = query("SELECT label, grams FROM portion WHERE food_id = ? ORDER BY seq", on: handle,
                              bind: [row.0.id]) { stmt in
@@ -224,7 +224,7 @@ actor FoodDatabase {
                            brand: text(stmt, 3), kind: text(stmt, 4) ?? "generic", source: text(stmt, 5) ?? "",
                            kcal: sqlite3_column_double(stmt, 6), protein: sqlite3_column_double(stmt, 7),
                            carbs: sqlite3_column_double(stmt, 8), fat: sqlite3_column_double(stmt, 9),
-                           defaultPortion: portion, servingOnly: sqlite3_column_int(stmt, 14) != 0)
+                           defaultPortion: portion, servingOnly: sqlite3_column_int(stmt, 14) != 0, category: text(stmt, 17))
     }
 
     private static func text(_ stmt: OpaquePointer, _ i: Int32) -> String? {
