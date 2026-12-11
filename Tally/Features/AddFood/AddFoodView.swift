@@ -17,7 +17,8 @@ struct AddFoodView: View {
     @State private var scanning = false
     /// `start` is applied once, not again when the sheet reappears from a pushed screen.
     @State private var startedFrom = false
-    /// Read from the diary each time the sheet opens. Not reloaded after a one-tap log, so rows don't jump.
+    /// Read from the diary each time the sheet opens, and again when a search is cleared (so foods logged from
+    /// search show up in History). Not reloaded after a one-tap log in History, so rows don't jump.
     @State private var usage = FoodUsage([])
     @State private var loaded = false
     /// Rows whose "+" just logged, showing a checkmark for a moment.
@@ -122,6 +123,9 @@ struct AddFoodView: View {
             .task(id: SearchKey(query: query, packInstalled: pack.state == .installed, loaded: loaded,
                                 favorites: favoriteIDs, revision: searchRevision)) {
                 await runSearch()
+            }
+            .onChange(of: query.isEmpty) { _, empty in
+                if empty, loaded { usage = FoodUsage.load(context) }
             }
             .onAppear {
                 loadUsage()
@@ -266,7 +270,7 @@ struct AddFoodView: View {
         let gone = Set(usage.stats.keys.filter { CustomFood.isCustom($0) && !saved.contains($0) })
         let usual = usage.recents(for: meal, excluding: gone)
         let others = usage.recents(excluding: gone.union(usual.map(\.sourceID)), limit: 25)
-        let uses = usual + others
+        let uses = FoodUsage.distinctByName(usual + others)
         if uses.isEmpty {
             emptyState("Nothing logged yet", "clock", "Search for a food or scan a barcode, and it shows up here.")
         } else {
@@ -660,6 +664,8 @@ struct AddFoodView: View {
 
     private func undo(_ b: Banner) {
         b.undo()
+        // An undone food leaves History again. Undo puts things back as they were, so rows don't jump.
+        if loaded { usage = FoodUsage.load(context) }
         withAnimation(.snappy) { banner = nil }
     }
 

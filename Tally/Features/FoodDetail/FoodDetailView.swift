@@ -121,9 +121,9 @@ struct FoodDetailView: View {
                 .contentTransition(.numericText())
                 .animation(.snappy, value: n.kcal)
                 HStack {
-                    MacroCell(name: "Protein", grams: n.protein, color: .pink)
-                    MacroCell(name: "Carbs", grams: n.carbs, color: .blue)
-                    MacroCell(name: "Fat", grams: n.fat, color: .yellow)
+                    MacroCell(name: "Protein", grams: n.protein, color: Theme.protein)
+                    MacroCell(name: "Carbs", grams: n.carbs, color: Theme.carbs)
+                    MacroCell(name: "Fat", grams: n.fat, color: Theme.fat)
                 }
                 if let fiber = n.fiber { row("Fiber", "\(format(fiber)) g") }
                 if let sugar = n.sugar { row("Sugar", "\(format(sugar)) g") }
@@ -236,7 +236,8 @@ struct FoodDetailView: View {
         }
         let unit: String? = if case .edit(let entry) = mode { entry.unitLabel } else { initialUnit }
         let q: Double? = if case .edit(let entry) = mode { entry.quantity } else { initialQuantity }
-        let start = detail.startingAmount(quantity: q, unit: unit)
+        let logged: Double? = if case .edit(let entry) = mode { entry.grams } else { nil }
+        let start = detail.startingAmount(quantity: q, unit: unit, grams: logged)
         portion = start.portion
         quantityText = start.quantity.formatted(.number.precision(.fractionLength(0...2)).grouping(.never))
         favorite = FoodLibrary.isFavorite(sourceID: sourceID, context: context)

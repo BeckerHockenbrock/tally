@@ -60,9 +60,22 @@ struct FoodDetail: Hashable, Sendable {
 
     /// What a food opens with, and what one-tap "+" logs: last time's amount when that unit still exists,
     /// else 1 of the food's first portion ("1 large"), else 100 g.
-    func startingAmount(quantity: Double? = nil, unit: String? = nil) -> (quantity: Double, portion: Portion) {
+    /// `grams`: the total weight of what was logged, for when `unit` no longer exists (a data refresh renamed
+    /// "1 serving" to "1 cup (240 ml)"). The same weight is kept, in a unit of the same size or in grams, so
+    /// editing an entry doesn't quietly change how much you ate.
+    func startingAmount(quantity: Double? = nil, unit: String? = nil,
+                        grams: Double? = nil) -> (quantity: Double, portion: Portion) {
+        let quantity = quantity.flatMap { $0 > 0 ? $0 : nil }
         if let unit, let match = portions.first(where: { $0.label == unit }) {
-            return (quantity.flatMap { $0 > 0 ? $0 : nil } ?? 1, match)
+            return (quantity ?? 1, match)
+        }
+        if let grams, grams > 0 {
+            if let quantity, let same = portions.first(where: { abs($0.grams * quantity - grams) <= grams * 0.005 }) {
+                return (quantity, same)
+            }
+            if portions.contains(.gram) { return ((grams * 10).rounded() / 10, .gram) }
+            // Serving-only foods have no grams: their weights are servings × 100.
+            if let first = portions.first, first.grams > 0 { return ((grams / first.grams * 100).rounded() / 100, first) }
         }
         if let first = portions.first, first != .gram { return (1, first) }
         return (100, .gram)

@@ -83,6 +83,18 @@ struct FoodUsage: Sendable {
     }
 }
 
+extension FoodUsage {
+    /// One row per food as you'd name it: the same product under two barcodes (two package sizes of one milk)
+    /// shows once, as its first (best-ranked) use.
+    static func distinctByName(_ uses: [Use]) -> [Use] {
+        var seen = Set<String>()
+        return uses.filter { use in
+            let key = [use.name, use.brand ?? ""].map { $0.lowercased().trimmingCharacters(in: .whitespaces) }
+            return seen.insert(key.joined(separator: "|")).inserted
+        }
+    }
+}
+
 extension LogEntry {
     var use: FoodUsage.Use? {
         foodSourceID.map {
