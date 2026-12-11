@@ -179,6 +179,8 @@ private struct DayLog<Top: View>: View {
     private var goals = GoalSettings()
     /// Calories burned on `day`, from Apple Health.
     @State private var burned: Burned?
+    @State private var showingNutrients = false
+    @AppStorage(Micronutrient.caffeineLimitKey) private var caffeineLimit = Micronutrient.defaultCaffeineLimit
 
     init(day: Date, addingTo: Binding<Meal?>, editing: Binding<LogEntry?>,
          copy: @escaping ([LogEntry], Date, Meal) -> Void, chooseCopyTarget: @escaping (TodayView.MealRef) -> Void,
@@ -210,9 +212,13 @@ private struct DayLog<Top: View>: View {
                 RingSummary(total: total, kcalGoal: goals.kcalGoal, goal: goal,
                             proteinGoal: (proteinGoal * scale).rounded(), carbsGoal: (carbsGoal * scale).rounded(),
                             fatGoal: (fatGoal * scale).rounded(),
-                            burned: burned, mode: goals.mode,
-                            microCoverage: MicronutrientCoverage(entries.map(\.micros)))
-                    .listRowInsets(EdgeInsets(top: 10, leading: 0, bottom: 10, trailing: 0))
+                            burned: burned, mode: goals.mode)
+                    .listRowInsets(EdgeInsets(top: 10, leading: 0, bottom: 6, trailing: 0))
+                let coverage = MicronutrientCoverage(entries.map(\.micros))
+                NutrientsCard(highlights: NutrientSummary.highlights(total, coverage: coverage,
+                                                                     caffeineLimit: caffeineLimit),
+                              coverage: coverage) { showingNutrients = true }
+                    .listRowInsets(EdgeInsets(top: 6, leading: 0, bottom: 10, trailing: 0))
                 Text("Meals")
                     .font(.title2.bold())
                     .foregroundStyle(.white)
@@ -256,6 +262,9 @@ private struct DayLog<Top: View>: View {
         .contentMargins(.top, 0, for: .scrollContent)
         .scrollContentBackground(.hidden)
         .background(Theme.background)
+        .sheet(isPresented: $showingNutrients) {
+            NutrientsSheet(day: day)
+        }
         .task(id: BurnedKey(start: day, health: goals.burnedKey)) {
             burned = await goals.burned(on: [day])[day]
         }
