@@ -1,7 +1,7 @@
 import SwiftUI
 
-/// The top of Today: energy rings (consumed, expenditure or target, remaining), macro rings,
-/// then a bar for each target.
+/// The top of Today: one ring for calories (left to eat, and eaten of the goal) beside a bar for protein,
+/// carbs and fat. Tap for the energy summary (what you burned, from Apple Health, and how the goal was set).
 struct RingSummary: View {
     let total: Nutrition
     /// The fixed goal from Goals, and the day's goal (which may come from Health).
@@ -12,281 +12,104 @@ struct RingSummary: View {
     var burned: Burned?
     var mode = CalorieGoal.Mode.fixed
 
-    @State private var page = 0
     @State private var showingEnergy = false
-    /// The middle energy ring shows the target instead of what Health says you burned.
-    @AppStorage("today.showTarget") private var showTarget = false
-
-    private enum Page: Int, CaseIterable {
-        case energy, macros, targets
-        var title: String {
-            switch self {
-            case .energy: "Energy summary"
-            case .macros: "Macros"
-            case .targets: "Targets"
-            }
-        }
-    }
 
     var body: some View {
-        VStack(spacing: 16) {
-            header
-            // The tallest page, hidden, sets the height, so every page fits at any text size.
-            ZStack { energyPage; targetsPage }
-                .hidden()
-                .accessibilityHidden(true)
-                .overlay {
-                    TabView(selection: $page) {
-                        energyPage.tag(Page.energy.rawValue)
-                        macroPage.tag(Page.macros.rawValue)
-                        targetsPage.tag(Page.targets.rawValue)
-                    }
-                    .tabViewStyle(.page(indexDisplayMode: .never))
+        Button { showingEnergy = true } label: {
+            HStack(spacing: 20) {
+                calories
+                VStack(spacing: 12) {
+                    MacroLine(name: "Protein", value: total.protein, goal: proteinGoal, color: Theme.protein)
+                    MacroLine(name: "Carbs", value: total.carbs, goal: carbsGoal, color: Theme.carbs)
+                    MacroLine(name: "Fat", value: total.fat, goal: fatGoal, color: Theme.fat)
                 }
-            pager
+            }
+            .padding(16)
+            .background(Theme.card, in: RoundedRectangle(cornerRadius: 24, style: .continuous))
+            .contentShape(Rectangle())
         }
-        .padding(.top, 16)
-        .padding(.bottom, 12)
-        .padding(.horizontal, 12)
-        .background(Theme.card, in: RoundedRectangle(cornerRadius: 24, style: .continuous))
+        .buttonStyle(.plain)
+        .accessibilityIdentifier("rings.energyDetails")
+        .accessibilityHint("Shows calories burned and how your goal is set")
         .sheet(isPresented: $showingEnergy) {
             EnergySummarySheet(total: total, kcalGoal: kcalGoal, goal: goal, burned: burned, mode: mode)
                 .presentationDetents([.medium, .large])
         }
     }
 
-    private var current: Page { Page(rawValue: page) ?? .energy }
-    private var expenditure: Double? { burned?.total.flatMap { $0 > 0 ? $0 : nil } }
-
-    // MARK: Header and pager
-
-    private var header: some View {
-        HStack {
-            if current == .energy {
-                Button { showingEnergy = true } label: {
-                    HStack(spacing: 6) {
-                        title(current.title)
-                        Image(systemName: "chevron.right").font(.footnote.weight(.bold)).foregroundStyle(.secondary)
-                    }
-                }
-                .buttonStyle(.plain)
-                .accessibilityIdentifier("rings.energyDetails")
-            } else {
-                title(current.title)
-            }
-            Spacer()
-            if current == .energy, expenditure != nil {
-                Button {
-                    withAnimation(.snappy) { showTarget.toggle() }
-                } label: {
-                    HStack(spacing: 6) {
-                        title(showTarget ? "Burned" : "Target")
-                        Image(systemName: "arrow.left.arrow.right").font(.footnote.weight(.bold)).foregroundStyle(.secondary)
-                    }
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel(showTarget ? "Show calories burned" : "Show calorie target")
-                .accessibilityIdentifier("rings.toggleTarget")
-            }
-        }
-        .padding(.horizontal, 8)
-        .animation(nil, value: page)
-    }
-
-    private func title(_ text: String) -> some View {
-        Text(text.uppercased())
-            .font(.subheadline.weight(.bold))
-            .tracking(0.6)
-            .foregroundStyle(.white)
-    }
-
-    private var pager: some View {
-        HStack(spacing: 22) {
-            Button { withAnimation(.snappy) { page = max(0, page - 1) } } label: {
-                Image(systemName: "chevron.left").frame(width: 32, height: 28).contentShape(Rectangle())
-            }
-            .disabled(page == 0)
-            .accessibilityLabel("Previous page")
-            HStack(spacing: 12) {
-                ForEach(Page.allCases, id: \.self) { p in
-                    Circle()
-                        .fill(p.rawValue == page ? Color.white : Theme.raised)
-                        .frame(width: 8, height: 8)
-                }
-            }
-            .accessibilityHidden(true)
-            Button { withAnimation(.snappy) { page = min(Page.allCases.count - 1, page + 1) } } label: {
-                Image(systemName: "chevron.right").frame(width: 32, height: 28).contentShape(Rectangle())
-            }
-            .disabled(page == Page.allCases.count - 1)
-            .accessibilityLabel("Next page")
-        }
-        .font(.subheadline.weight(.bold))
-        .foregroundStyle(.white)
-        .buttonStyle(.plain)
-    }
-
-    // MARK: Pages
-
-    private var energyPage: some View {
+    /// The ring: kcal left (or over) in the middle, "437 of 2,240" under it.
+    private var calories: some View {
         let eaten = total.kcal
         let isOver = eaten > goal
-        return HStack(spacing: 0) {
-            StatRing(segments: [.init(eaten / max(1, goal), isOver ? Theme.over : Theme.accent)],
-                     value: eaten.kcalText, unit: "kcal", label: "Consumed")
-                .accessibilityIdentifier("rings.consumed")
-            if let burned = expenditure, !showTarget {
-                let resting = self.burned?.resting ?? 0
-                StatRing(segments: [.init(resting / burned, Theme.neutral),
-                                    .init((burned - resting) / burned, Theme.active)],
-                         value: burned.kcalText, unit: "kcal", label: "Expenditure")
-                    .accessibilityLabel("Expenditure, \(burned.kcalText) kcal burned, \(self.burned?.active?.kcalText ?? "0") active, from Apple Health")
-                    .accessibilityIdentifier("rings.expenditure")
-            } else {
-                StatRing(segments: [.init(1, Theme.neutral)], value: goal.kcalText, unit: "kcal", label: "Target")
-                    .accessibilityIdentifier("rings.target")
+        let fraction = goal > 0 ? eaten / goal : 0
+        return VStack(spacing: 8) {
+            ZStack {
+                Circle().inset(by: 4.5).stroke(Theme.track, lineWidth: 9)
+                Circle()
+                    .inset(by: 4.5)
+                    .trim(from: 0, to: min(1, max(0, fraction)))
+                    .stroke(isOver ? Theme.over : Theme.accent, style: StrokeStyle(lineWidth: 9, lineCap: .round))
+                    .rotationEffect(.degrees(-90))
+                VStack(spacing: 0) {
+                    Text(abs(goal - eaten).kcalText)
+                        .font(.system(.title2, design: .rounded, weight: .bold))
+                        .monospacedDigit()
+                        .foregroundStyle(isOver ? Theme.over : .white)
+                        .contentTransition(.numericText())
+                    Text(isOver ? "kcal over" : "kcal left").font(.caption).foregroundStyle(.secondary)
+                }
+                .lineLimit(1)
+                .minimumScaleFactor(0.6)
+                .padding(.horizontal, 14)
             }
-            StatRing(segments: [.init(isOver ? 1 : 1 - eaten / max(1, goal), isOver ? Theme.over : Theme.neutral)],
-                     value: abs(goal - eaten).kcalText, unit: "kcal", label: isOver ? "Over" : "Remaining",
-                     valueColor: isOver ? Theme.over : .white)
-                .accessibilityIdentifier("today.goal")
+            .frame(width: 104, height: 104)
+            .animation(.smooth, value: fraction)
+            Text("\(eaten.kcalText) of \(goal.kcalText)")
+                .font(.caption).foregroundStyle(.secondary).monospacedDigit()
+                .lineLimit(1)
+                .minimumScaleFactor(0.7)
         }
-    }
-
-    private var macroPage: some View {
-        HStack(spacing: 0) {
-            macroRing("Protein", total.protein, proteinGoal, Theme.protein)
-            macroRing("Carbs", total.carbs, carbsGoal, Theme.carbs)
-            macroRing("Fat", total.fat, fatGoal, Theme.fat)
-        }
-    }
-
-    private func macroRing(_ name: String, _ grams: Double, _ goal: Double, _ color: Color) -> some View {
-        StatRing(segments: [.init(grams / max(1, goal), color)],
-                 value: "\(Int(grams.rounded()))", unit: "of \(Int(goal)) g", label: name, dot: color)
-            .accessibilityIdentifier("rings.\(name.lowercased())")
-    }
-
-    private var targetsPage: some View {
-        VStack(spacing: 12) {
-            TargetBar(name: "Energy", value: total.kcal, goal: goal, unit: "kcal",
-                      color: total.kcal > goal ? Theme.over : Theme.accent)
-            TargetBar(name: "Protein", value: total.protein, goal: proteinGoal, unit: "g", color: Theme.protein)
-            TargetBar(name: "Carbs", value: total.carbs, goal: carbsGoal, unit: "g", color: Theme.carbs)
-            TargetBar(name: "Fat", value: total.fat, goal: fatGoal, unit: "g", color: Theme.fat)
-        }
-        .padding(.horizontal, 8)
+        .frame(width: 104)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("\(abs(goal - eaten).kcalText) calories \(isOver ? "over" : "left"), \(eaten.kcalText) eaten of \(goal.kcalText)")
+        .accessibilityIdentifier("today.goal")
     }
 }
 
-/// "Protein – 82 / 150 g" with the percent, over a bar.
-private struct TargetBar: View {
+/// "● Protein   39 / 150 g" over a thin bar.
+private struct MacroLine: View {
     let name: String
     let value: Double
     let goal: Double
-    let unit: String
     let color: Color
 
     var body: some View {
         let fraction = goal > 0 ? value / goal : 0
         VStack(spacing: 6) {
-            HStack(alignment: .firstTextBaseline) {
-                (Text(name).font(.subheadline.weight(.bold))
-                 + Text("  \(Int(value.rounded()).formatted()) / \(Int(goal.rounded()).formatted()) \(unit)")
-                    .font(.subheadline).foregroundStyle(.secondary))
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.8)
-                Spacer(minLength: 8)
-                Text("\(Int((fraction * 100).rounded()))%")
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(fraction > 1 ? Theme.over : .white)
+            HStack(spacing: 6) {
+                Circle().fill(color).frame(width: 7, height: 7)
+                Text(name).font(.subheadline.weight(.semibold))
+                Spacer(minLength: 6)
+                (Text("\(Int(value.rounded()))").foregroundStyle(.white)
+                 + Text(" / \(Int(goal.rounded())) g").foregroundStyle(.secondary))
+                    .font(.subheadline)
+                    .monospacedDigit()
             }
-            .monospacedDigit()
+            .lineLimit(1)
+            .minimumScaleFactor(0.8)
             GeometryReader { geo in
                 ZStack(alignment: .leading) {
                     Capsule().fill(Theme.track)
                     Capsule().fill(color)
-                        .frame(width: fraction > 0 ? max(8, geo.size.width * min(1, fraction)) : 0)
+                        .frame(width: fraction > 0 ? max(5, geo.size.width * min(1, fraction)) : 0)
                 }
             }
-            .frame(height: 8)
+            .frame(height: 5)
             .animation(.smooth, value: fraction)
         }
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("\(name), \(Int(value.rounded())) of \(Int(goal.rounded())) \(unit), \(Int((fraction * 100).rounded())) percent")
-        .accessibilityIdentifier("rings.target.\(name.lowercased())")
-    }
-}
-
-/// A ring with a number in the middle and a label under it. Segments are drawn one after another from the top,
-/// clockwise; their fractions are of a full ring.
-struct StatRing: View {
-    struct Segment {
-        var fraction: Double
-        var color: Color
-        init(_ fraction: Double, _ color: Color) {
-            self.fraction = fraction.isFinite ? max(0, fraction) : 0
-            self.color = color
-        }
-    }
-
-    var segments: [Segment]
-    var value: String
-    var unit: String
-    var label: String
-    var dot: Color?
-    var valueColor: Color = .white
-    var size: CGFloat = 96
-    var lineWidth: CGFloat = 9
-
-    var body: some View {
-        VStack(spacing: 10) {
-            ZStack {
-                // Inset so the stroke stays inside the frame (the pager clips anything outside it).
-                Circle().inset(by: lineWidth / 2).stroke(Theme.track, lineWidth: lineWidth)
-                ForEach(Array(arcs.enumerated()), id: \.offset) { _, arc in
-                    Circle()
-                        .inset(by: lineWidth / 2)
-                        .trim(from: arc.from, to: arc.to)
-                        .stroke(arc.color, style: StrokeStyle(lineWidth: lineWidth, lineCap: segments.count > 1 ? .butt : .round))
-                        .rotationEffect(.degrees(-90))
-                }
-                VStack(spacing: 1) {
-                    Text(value)
-                        .font(.system(.title3, design: .rounded, weight: .bold))
-                        .monospacedDigit()
-                        .foregroundStyle(valueColor)
-                        .contentTransition(.numericText())
-                    Text(unit).font(.caption).foregroundStyle(.secondary)
-                }
-                .lineLimit(1)
-                .minimumScaleFactor(0.6)
-                .padding(.horizontal, lineWidth + 6)
-            }
-            .frame(width: size, height: size)
-            .animation(.smooth, value: segments.map(\.fraction))
-            HStack(spacing: 5) {
-                if let dot { Circle().fill(dot).frame(width: 7, height: 7) }
-                Text(label).font(.subheadline.weight(.semibold)).foregroundStyle(.white)
-            }
-            .lineLimit(1)
-        }
-        .frame(maxWidth: .infinity)
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel("\(label), \(value) \(unit)")
-    }
-
-    /// Where each segment starts and ends, with a small gap between segments.
-    private var arcs: [(from: Double, to: Double, color: Color)] {
-        let gap = segments.count > 1 ? 0.006 : 0
-        var start = 0.0
-        var out: [(Double, Double, Color)] = []
-        for s in segments where s.fraction > 0 {
-            let end = min(1, start + s.fraction)
-            if end - start > gap * 2 { out.append((start + gap, end - gap, s.color)) }
-            start = end
-        }
-        return out
+        .accessibilityLabel("\(name), \(Int(value.rounded())) of \(Int(goal.rounded())) grams")
+        .accessibilityIdentifier("rings.\(name.lowercased())")
     }
 }
 
