@@ -16,6 +16,11 @@ enum IntentEnvironment {
         await AppleHealth.shared.saveBody(id: entry.id, date: entry.date, weightKg: entry.weightKg, bodyFat: entry.bodyFat)
     }
 
+    /// Splits a sentence into foods (Apple Intelligence when available).
+    static var understand: @MainActor (String) async -> SpokenMeal = { await MealUnderstanding.parse($0) }
+    /// Whether to show what's about to be logged and wait for a yes (off in tests, which have no Siri).
+    static var confirms = true
+
     /// The diary writer, with the widget's queue brought in.
     static func ready() -> DiaryActions {
         let a = actions()
@@ -67,6 +72,7 @@ enum TallyIntentError: Error, CustomLocalizedStringResourceConvertible {
     case nothingToUndo
     case badWeight
     case nothingToAdd
+    case notUnderstood(String)
 
     var localizedStringResource: LocalizedStringResource {
         switch self {
@@ -75,6 +81,7 @@ enum TallyIntentError: Error, CustomLocalizedStringResourceConvertible {
         case .nothingToUndo: "There's nothing to undo."
         case .badWeight: "That doesn't look like a weight."
         case .nothingToAdd: "Say how many calories, or some protein, carbs or fat."
+        case .notUnderstood(let text): "I couldn't find \(text) in Tally. Try one food at a time, like \"a banana\"."
         }
     }
 }

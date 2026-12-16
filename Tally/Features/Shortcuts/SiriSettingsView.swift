@@ -4,7 +4,8 @@ import SwiftUI
 /// Siri & Shortcuts, opened from Goals: what you can say, and a link to Tally's actions in Shortcuts.
 struct SiriSettingsView: View {
     static let examples: [(phrase: String, icon: String)] = [
-        ("Log food to breakfast in Tally", "fork.knife"),
+        ("Log what I ate in Tally", "text.bubble"),
+        ("Log banana in Tally", "fork.knife"),
         ("Log my usual breakfast in Tally", "square.stack.3d.up"),
         ("Add calories to lunch in Tally", "bolt"),
         ("Log yesterday's lunch again in Tally", "doc.on.doc"),
@@ -28,7 +29,7 @@ struct SiriSettingsView: View {
             } header: {
                 Text("Say to Siri")
             } footer: {
-                Text("Siri logs last time's amount of a food, to the meal for the time of day unless you name one. Your saved meals work by name.")
+                Text("After \u{201C}Log what I ate\u{201D}, say it however you like: \u{201C}two eggs and toast with butter for breakfast\u{201D}. Tally shows what it found before logging. Foods you've logged before also work by name, at last time's amount.")
             }
             Section {
                 ShortcutsLink()

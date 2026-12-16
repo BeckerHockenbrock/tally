@@ -299,6 +299,12 @@ Today the UI writes `LogEntry` itself and widgets queue `PendingLog`s. Siri and 
 
 **To check on the phone:** say each phrase; "Log food to breakfast" → Siri asks which food; ambiguous name → pick from three; snippet Undo; Log my weight in lb and kg (and in Health); Today and the widgets update after a Siri log with Tally closed; a meal reminder disappears after logging that meal by Siri; saved meals appear in Spotlight.
 
+**Follow-up (2026-12-15): Siri didn't recognize anything on the phone.** The shortcuts were registered fine; no phrase named a food, so "Log a banana in Tally" or any normal sentence matched nothing. Now:
+- **Log What I Ate** (`DescribeMealIntent`) takes the generic phrases ("Log food in Tally", "Log what I ate in Tally", "Log breakfast in Tally"); Siri asks "What did you have?" and any sentence works. Apple Intelligence's on-device model splits it into foods when available (`MealUnderstanding`), else `MealParser`'s rules ("two eggs and toast with butter for breakfast", "a cup of rice", "150 g chicken", "half an avocado", "one and a half cups"). A dish named by the whole group ("mac and cheese") beats its parts. Anything but one clear food is shown to confirm first; it logs as one undoable batch.
+- **Log Food** phrases now name the food: "Log banana in Tally", "I had a latte in Tally", for your favorites and the foods you usually log (`FoodEntityQuery.suggestedEntities`, 40).
+- A spoken amount with no unit used to be dropped (the one-tap rule only knows unit labels); `SpokenAmount` handles numbers, weights and portion words ("cup" → 2 × "1/2 cup").
+- 10 App Shortcuts (the limit). Tests: 23 in `SiriIntentsTests`.
+
 #### Phase C: Apple Intelligence (1½ days, needs decision 1 and 2)
 - **"Log what I ate":** `DescribeMealIntent(text: String, meal: MealSlot?)`, phrase "Tell Tally what I ate". Foundation Models (`LanguageModelSession` with a `@Generable` `[ParsedItem { name, quantity, unit }]`) splits "two eggs, toast with butter and a coffee" into items; each goes through `FoodSearch` + `PortionParser` (cups/slices/large/grams). A confirmation snippet lists matches with amounts and kcal; you confirm, edit in the app, or cancel. Not available (older phone, AI off) → the intent opens Add Food with the text in the search box.
 - **On-screen awareness:** Food Detail and Today publish an `NSUserActivity` with the entity identifier, so "log this to dinner" or "how much protein is in this" works while looking at a food.

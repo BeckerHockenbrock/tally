@@ -30,6 +30,8 @@ final class SiriIntentsTests {
         IntentEnvironment.afterWrite = { _ in }
         IntentEnvironment.burnedToday = { (nil, false) }
         IntentEnvironment.saveWeightToHealth = { _ in }
+        IntentEnvironment.understand = { MealParser.parse($0) }
+        IntentEnvironment.confirms = false
     }
 
     deinit { UserDefaults().removePersistentDomain(forName: suite) }
@@ -212,6 +214,89 @@ final class SiriIntentsTests {
         await #expect(throws: TallyIntentError.self) { try await intent.perform() }
     }
 
+    // MARK: Sentences
+
+    @Test func parsesEverydaySentences() {
+        let m = MealParser.parse("I had two eggs and toast with butter for breakfast")
+        #expect(m.meal == .breakfast)
+        #expect(m.items == [SpokenItem(name: "eggs", quantity: 2, unit: nil),
+                            SpokenItem(name: "toast", quantity: nil, unit: nil),
+                            SpokenItem(name: "butter", quantity: nil, unit: nil)])
+        #expect(m.groups.count == 1)
+
+        let lunch = MealParser.parse("Log a cup of rice, 150 grams of chicken breast and half an avocado to my lunch")
+        #expect(lunch.meal == .lunch)
+        #expect(lunch.items == [SpokenItem(name: "rice", quantity: 1, unit: "cup"),
+                                SpokenItem(name: "chicken breast", quantity: 150, unit: "g"),
+                                SpokenItem(name: "avocado", quantity: 0.5, unit: nil)])
+
+        #expect(MealParser.parse("one and a half cups of oatmeal").items
+                == [SpokenItem(name: "oatmeal", quantity: 1.5, unit: "cup")])
+        #expect(MealParser.parse("a couple of slices of pizza").items
+                == [SpokenItem(name: "pizza", quantity: 2, unit: "slice")])
+        #expect(MealParser.parse("100g greek yogurt").items
+                == [SpokenItem(name: "greek yogurt", quantity: 100, unit: "g")])
+        #expect(MealParser.parse("a banana as a snack") == SpokenMeal(groups: [[SpokenItem(name: "banana", quantity: 1, unit: nil)]], meal: .snacks))
+        #expect(MealParser.parse("Breakfast was a coffee and a croissant.").meal == .breakfast)
+        // "Breakfast burrito" is a food, not the meal.
+        #expect(MealParser.parse("a breakfast burrito").items.map(\.name) == ["breakfast burrito"])
+        #expect(MealParser.parse("I just had a large latte today").items == [SpokenItem(name: "latte", quantity: 1, unit: "large")])
+    }
+
+    @Test func spokenAmountsUseTheFoodsPortions() {
+        let rice = FoodDetail(
+            summary: FoodSummary(id: 0, sourceID: "t:rice", name: "Rice", brand: nil, kind: "", source: "",
+                                 kcal: 130, protein: 2, carbs: 28, fat: 0, defaultPortion: nil),
+            fiber: nil, sugar: nil, sodium: nil,
+            portions: [Portion(label: "1/2 cup", grams: 90), Portion(label: "1 large", grams: 200), .gram, .ounce])
+        func amount(_ q: Double?, _ u: String?, last: (Double, String)? = nil) -> (Double, String) {
+            let a = SpokenAmount.resolve(rice, quantity: q, unit: u, last: last)
+            return (a.quantity, a.portion.label)
+        }
+        #expect(amount(1, "cup") == (2, "1/2 cup"))
+        #expect(amount(150, "g") == (150, "g"))
+        #expect(amount(3, "oz") == (3, "oz"))
+        #expect(amount(nil, "large") == (1, "1 large"))
+        #expect(amount(2, nil) == (2, "1/2 cup"))
+        #expect(amount(nil, nil, last: (3, "1 large")) == (3, "1 large"))
+        // A unit the food doesn't have: that many of its first portion.
+        #expect(amount(2, "slice") == (2, "1/2 cup"))
+    }
+
+    @Test func logsASentenceAsOneUndoableBatch() async throws {
+        let shake = customFood("Protein shake", kcalPer100: 300)
+        let bar = customFood("Granola bar", kcalPer100: 450)
+        _ = (shake, bar)
+        _ = try await DescribeMealIntent(text: "I had 2 scoops of protein shake and a granola bar for breakfast").perform()
+        let logged = todays()
+        #expect(logged.map(\.name) == ["Protein shake", "Granola bar"])
+        #expect(logged.allSatisfy { $0.meal == .breakfast })
+        #expect(logged.first?.quantity == 2)
+        #expect(actions.lastLogged?.name == "Protein shake & Granola bar")
+
+        _ = try await UndoLastLogIntent().perform()
+        #expect(entries().isEmpty)
+    }
+
+    @Test func aSentenceWithNothingKnownSaysSo() async {
+        await #expect(throws: TallyIntentError.self) {
+            try await DescribeMealIntent(text: "zzqx blorp").perform()
+        }
+    }
+
+    @Test func realSentencesResolveFromTheDatabase() async throws {
+        try #require(FoodDatabase.shared != nil)
+        let meal = MealParser.parse("two eggs, toast with butter and a coffee for breakfast")
+        let r = await MealResolver.resolve(meal, context: context, now: now)
+        #expect(r.missing.isEmpty)
+        #expect(r.found.count == 4, "\(r.found.map(\.name))")
+        #expect(r.found.first?.quantity == 2)
+        #expect(r.found.first.map { $0.name.lowercased().contains("egg") } == true)
+
+        let dish = await MealResolver.resolve(MealParser.parse("mac and cheese"), context: context, now: now)
+        #expect(dish.found.count == 1, "\(dish.found.map(\.name))")
+    }
+
     // MARK: Speech
 
     @Test func whatSiriSays() {
@@ -237,7 +322,7 @@ final class SiriIntentsTests {
     @Test func appShortcutsStayWithinLimits() {
         let shortcuts = TallyShortcuts.appShortcuts
         #expect(shortcuts.count <= 10)
-        #expect(shortcuts.count == 9)
+        #expect(shortcuts.count == 10)
         #expect(SiriSettingsView.examples.count == shortcuts.count)
     }
 }

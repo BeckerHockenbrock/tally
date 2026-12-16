@@ -117,7 +117,7 @@ enum FoodLookup {
     }
 
     /// Favorites, then foods usually had at `meal`, then other recent foods. At most `limit`.
-    static func suggested(context: ModelContext, meal: Meal, now: Date, limit: Int = 12) -> [FoodSummary] {
+    static func suggested(context: ModelContext, meal: Meal, now: Date, limit: Int = 40) -> [FoodSummary] {
         let saved = (try? context.fetch(FetchDescriptor<UserFood>())) ?? []
         let byID = Dictionary(saved.map { ($0.sourceID, $0) }, uniquingKeysWith: { a, _ in a })
         let usage = FoodUsage.load(context, now: now)

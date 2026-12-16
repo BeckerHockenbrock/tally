@@ -75,6 +75,45 @@ struct DaySnippet: View {
     }
 }
 
+/// Before logging a sentence's foods: each match with its amount and calories, and what wasn't found.
+struct MealPreviewSnippet: View {
+    let foods: [ResolvedFood]
+    let missing: [String]
+    let meal: Meal
+
+    var body: some View {
+        SnippetCard {
+            Label(meal.title, systemImage: meal.icon)
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(Palette.gray)
+            ForEach(Array(foods.enumerated()), id: \.offset) { _, food in
+                HStack(alignment: .firstTextBaseline) {
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text(food.name).foregroundStyle(Palette.white).lineLimit(2)
+                        Text(food.amount).font(.caption).foregroundStyle(Palette.gray)
+                    }
+                    Spacer(minLength: 8)
+                    Text("\(Nutrition.labelKcal(food.kcal).kcalText) kcal")
+                        .foregroundStyle(Palette.white).monospacedDigit()
+                }
+                .font(.subheadline)
+            }
+            if !missing.isEmpty {
+                Text("Not found: \(missing.joined(separator: ", "))")
+                    .font(.caption).foregroundStyle(Palette.orange)
+            }
+            Divider().overlay(Palette.line)
+            HStack {
+                Text("Total").foregroundStyle(Palette.gray)
+                Spacer()
+                Text("\(Nutrition.labelKcal(foods.reduce(0) { $0 + $1.kcal }).kcalText) kcal")
+                    .foregroundStyle(Palette.white).monospacedDigit()
+            }
+            .font(.subheadline.weight(.semibold))
+        }
+    }
+}
+
 // MARK: Pieces
 
 private struct SnippetCard<Content: View>: View {

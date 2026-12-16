@@ -8,11 +8,31 @@ struct TallyShortcuts: AppShortcutsProvider {
     static let shortcutTileColor: ShortcutTileColor = .grayBlue
 
     static var appShortcuts: [AppShortcut] {
-        AppShortcut(intent: LogFoodIntent(), phrases: [
+        AppShortcut(intent: DescribeMealIntent(), phrases: [
+            "Log what I ate in \(.applicationName)",
+            "Tell \(.applicationName) what I ate",
             "Log food in \(.applicationName)",
-            "Log food to \(\.$meal) in \(.applicationName)",
+            "Log food with \(.applicationName)",
             "Add food to \(.applicationName)",
-            "Add to my \(\.$meal) in \(.applicationName)",
+            "Log a meal in \(.applicationName)",
+            "Track food in \(.applicationName)",
+            "Log \(\.$meal) in \(.applicationName)",
+            "Log my \(\.$meal) in \(.applicationName)",
+            "Add to \(\.$meal) in \(.applicationName)",
+            "I ate something in \(.applicationName)",
+        ], shortTitle: "Log What I Ate", systemImageName: "text.bubble")
+
+        // Your own foods by name ("Log banana in Tally"); Siri learns them from `FoodEntityQuery.suggestedEntities`.
+        AppShortcut(intent: LogFoodIntent(), phrases: [
+            "Log \(\.$food) in \(.applicationName)",
+            "Log a \(\.$food) in \(.applicationName)",
+            "Log an \(\.$food) in \(.applicationName)",
+            "Add \(\.$food) to \(.applicationName)",
+            "Add a \(\.$food) to \(.applicationName)",
+            "Log \(\.$food) with \(.applicationName)",
+            "Track \(\.$food) in \(.applicationName)",
+            "I had \(\.$food) in \(.applicationName)",
+            "I had a \(\.$food) in \(.applicationName)",
         ], shortTitle: "Log Food", systemImageName: "fork.knife")
 
         AppShortcut(intent: LogSavedMealIntent(), phrases: [

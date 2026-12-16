@@ -35,9 +35,56 @@ struct LogFoodIntent: AppIntent {
     @MainActor
     func perform() async throws -> some IntentResult & ProvidesDialog & ShowsSnippetView {
         let actions = IntentEnvironment.ready()
-        guard let logged = await actions.logFood(sourceID: food.id, quantity: quantity, unit: unit,
-                                                 meal: meal.meal(at: actions.now(), calendar: actions.calendar))
-        else { throw TallyIntentError.foodNotFound }
+        guard let detail = await FoodLibrary.detail(sourceID: food.id, context: actions.context) else {
+            throw TallyIntentError.foodNotFound
+        }
+        let spokenUnit = unit.map { MealParser.units[$0.lowercased()] ?? $0.lowercased() }
+        let last = FoodUsage.load(actions.context, now: actions.now()).last(food.id).map { ($0.quantity, $0.unitLabel) }
+        let amount = SpokenAmount.resolve(detail, quantity: quantity, unit: spokenUnit, last: last)
+        let logged = actions.log(detail, quantity: amount.quantity, portion: amount.portion,
+                                 meal: meal.meal(at: actions.now(), calendar: actions.calendar))
+        return try await answer(logged, actions)
+    }
+}
+
+/// "I had two eggs, toast with butter and a coffee for breakfast": each food is matched to Tally's database
+/// (Apple Intelligence or plain rules split the sentence; the numbers always come from Tally). Anything less than
+/// a clear single food is shown first to confirm.
+struct DescribeMealIntent: AppIntent {
+    static let title: LocalizedStringResource = "Log What I Ate"
+    static let description = IntentDescription(
+        "Logs foods from a sentence, like \"two eggs, toast with butter and a coffee for breakfast\". Tally finds each in its food database, with the amount you said or last time's.",
+        categoryName: "Logging", searchKeywords: ["ate", "had", "eat", "food", "meal", "log", "track", "diary", "drink"])
+
+    @Parameter(title: "What you had", requestValueDialog: "What did you have?") var text: String
+    @Parameter(title: "Meal", description: "Leave empty to use the meal you said, or the one at this time of day.")
+    var meal: MealSlot?
+
+    static var parameterSummary: some ParameterSummary { Summary("Log \(\.$text) to \(\.$meal)") }
+
+    init() {}
+    init(text: String, meal: MealSlot? = nil) {
+        self.text = text
+        self.meal = meal
+    }
+
+    @MainActor
+    func perform() async throws -> some IntentResult & ProvidesDialog & ShowsSnippetView {
+        let actions = IntentEnvironment.ready()
+        let spoken = await IntentEnvironment.understand(text)
+        let result = await MealResolver.resolve(spoken, context: actions.context, now: actions.now())
+        guard !result.found.isEmpty else { throw TallyIntentError.notUnderstood(text) }
+        let target = meal?.meal ?? spoken.meal ?? actions.currentMeal
+        if !(result.allClear && result.found.count == 1) {
+            if IntentEnvironment.confirms {
+                try await requestConfirmation(
+                    result: .result(dialog: "\(IntentSpeech.confirm(result, meal: target))",
+                                    view: MealPreviewSnippet(foods: result.found, missing: result.missing, meal: target)),
+                    confirmationActionName: .add)
+            }
+        }
+        let items = result.found.map { (food: $0.food, quantity: $0.quantity, portion: $0.portion) }
+        guard let logged = actions.logFoods(items, meal: target) else { throw TallyIntentError.notUnderstood(text) }
         return try await answer(logged, actions)
     }
 }
@@ -291,6 +338,16 @@ enum IntentSpeech {
         let total = eaten.reduce(0) { $0 + $1.kcal }
         return "So far today: \(total.kcalText) calories. \(list). "
             + "\(Int(p.eaten.protein.rounded())) of \(Int(p.goals.protein.rounded())) grams of protein."
+    }
+
+    /// "Log 2 × 1 large Egg and 1 slice Toast to breakfast? 230 calories. I couldn't find unicorn."
+    static func confirm(_ r: MealResolver.Result, meal: Meal) -> String {
+        let list = r.found.map { "\($0.amount) \($0.name)" }
+        let joined = list.count == 1 ? list[0] : list.dropLast().joined(separator: ", ") + " and " + list.last!
+        let kcal = Nutrition.labelKcal(r.found.reduce(0) { $0 + $1.kcal })
+        var text = "Log \(joined) to \(meal == .snacks ? "snacks" : meal.rawValue)? \(kcal.kcalText) calories."
+        if !r.missing.isEmpty { text += " I couldn't find \(r.missing.joined(separator: " or "))." }
+        return text
     }
 
     /// "Logged 182.4 lb."

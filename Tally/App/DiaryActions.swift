@@ -49,6 +49,29 @@ struct DiaryActions {
         return finish([entry], name: entry.name)
     }
 
+    /// Logs several foods at once ("two eggs and toast"), a second apart so they stay in order. One undo removes
+    /// them all. `name` defaults to "Egg & toast" style.
+    @discardableResult
+    func logFoods(_ items: [(food: FoodDetail, quantity: Double, portion: Portion)], meal: Meal? = nil,
+                  day: Date? = nil, name: String? = nil) -> Logged? {
+        guard !items.isEmpty else { return nil }
+        let entries = items.enumerated().map { i, item in
+            FoodLibrary.log(item.food, quantity: item.quantity, portion: item.portion, meal: meal ?? currentMeal,
+                            day: day ?? today, context: context, now: now().addingTimeInterval(Double(i)),
+                            calendar: calendar)
+        }
+        return finish(entries, name: name ?? Self.listName(entries.map(\.name)))
+    }
+
+    /// "Egg", "Egg & toast", "Egg, toast & coffee"
+    static func listName(_ names: [String]) -> String {
+        switch names.count {
+        case 0: ""
+        case 1: names[0]
+        default: names.dropLast().joined(separator: ", ") + " & " + names.last!
+        }
+    }
+
     /// Logs every food of a saved meal. Without a meal it goes to the meal for the time of day.
     @discardableResult
     func logSavedMeal(_ saved: SavedMeal, meal: Meal? = nil, day: Date? = nil) -> Logged? {
