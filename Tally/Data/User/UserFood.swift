@@ -103,9 +103,10 @@ enum FoodLibrary {
     /// Logs a food (and keeps a copy of it, so it reopens from recents even without its database).
     @discardableResult
     static func log(_ food: FoodDetail, quantity: Double, portion: Portion, meal: Meal, day: Date,
-                    context: ModelContext) -> LogEntry {
+                    context: ModelContext, now: Date = .now, calendar: Calendar = .current) -> LogEntry {
         remember(food, context: context)
-        let entry = LogEntry(date: LogEntry.timestamp(on: day), meal: meal, food: food, quantity: quantity, portion: portion)
+        let entry = LogEntry(date: LogEntry.timestamp(on: day, now: now, calendar: calendar), meal: meal, food: food,
+                             quantity: quantity, portion: portion)
         context.insert(entry)
         return entry
     }

@@ -42,10 +42,10 @@ struct RootView: View {
             if let screen = url.host().flatMap(TallyScreen.init(rawValue:)) { open(screen) }
         }
         .onReceive(NotificationCenter.default.publisher(for: AppRoute.notification)) { _ in
-            if let screen = AppRoute.take() { open(screen) }
+            if let route = AppRoute.take() { open(route.screen, meal: route.meal) }
         }
         .onChange(of: phase, initial: true) { _, new in
-            if new == .active, let screen = AppRoute.take() { open(screen) }
+            if new == .active, let route = AppRoute.take() { open(route.screen, meal: route.meal) }
         }
         .sheet(item: $addingTo, onDismiss: { addStart = .browse }) { meal in
             Group {
@@ -72,19 +72,21 @@ struct RootView: View {
     }
 
     /// Goes to a screen a widget or control asked for, on today.
-    private func open(_ screen: TallyScreen) {
+    private func open(_ screen: TallyScreen, meal: Meal? = nil) {
         withAnimation(.snappy) { day = Calendar.current.startOfDay(for: .now) }
         switch screen {
         case .today:
             tab = .today
         case .week:
             tab = .progress
+        case .plan:
+            tab = .plan
         case .addFood, .search, .scan:
             // Already adding food: leave it as it is rather than reopening the sheet.
             guard addingTo == nil else { return }
             tab = .today
             addStart = screen == .scan ? .scan : screen == .search ? .search : .browse
-            addingTo = Meal.current()
+            addingTo = meal ?? Meal.current()
         }
     }
 }

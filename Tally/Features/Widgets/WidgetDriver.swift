@@ -38,14 +38,27 @@ enum WidgetSync {
     static func importPending(into context: ModelContext, defaults: UserDefaults = AppGroup.defaults) {
         let pending = QuickLog.pending(in: defaults)
         guard !pending.isEmpty else { return }
+        let lastAdded = QuickLog.lastAdded(in: defaults)
+        var batches: [UUID: [LogEntry]] = [:]
+        var order: [UUID] = []
         for log in pending {
-            context.insert(LogEntry(quick: log.entry, date: log.date, meal: log.meal))
+            let entry = LogEntry(quick: log.entry, date: log.date, meal: log.meal)
+            context.insert(entry)
+            if batches[log.batch] == nil { order.append(log.batch) }
+            batches[log.batch, default: []].append(entry)
         }
         do {
             try context.save()
             QuickLog.finished(Set(pending.map(\.id)), defaults: defaults)
         } catch {
             print("WidgetSync: couldn't save widget logs: \(error)")
+            return
+        }
+        // The newest widget tap becomes the last log, so "undo my last log" reaches it.
+        if let newest = order.last, let entries = batches[newest] {
+            let name = lastAdded.flatMap { $0.batch == newest ? $0.name : nil }
+                ?? (entries.count == 1 ? entries[0].name : "\(entries.count) foods")
+            DiaryActions(context: context).recordLogged(entries, name: name)
         }
     }
 

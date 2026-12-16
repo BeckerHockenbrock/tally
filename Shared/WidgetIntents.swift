@@ -4,11 +4,11 @@ import WidgetKit
 
 /// Screens the widgets and controls open Tally to.
 enum TallyScreen: String, AppEnum {
-    case today, addFood, search, scan, week
+    case today, addFood, search, scan, week, plan
 
     static let typeDisplayRepresentation: TypeDisplayRepresentation = "Screen"
     static let caseDisplayRepresentations: [TallyScreen: DisplayRepresentation] = [
-        .today: "Today", .addFood: "Add food", .search: "Search foods", .scan: "Scan barcode", .week: "Week",
+        .today: "Today", .addFood: "Add food", .search: "Search foods", .scan: "Scan barcode", .week: "Week", .plan: "Plan",
     ]
 }
 
@@ -35,16 +35,22 @@ enum AppRoute {
     static let key = "route.request"
     static let notification = Notification.Name("TallyOpenScreen")
 
-    static func request(_ screen: TallyScreen, defaults: UserDefaults = AppGroup.defaults) {
+    static let mealKey = "route.meal"
+
+    /// `meal`: which meal Add Food opens on (a meal reminder's), instead of the one for the time of day.
+    static func request(_ screen: TallyScreen, meal: Meal? = nil, defaults: UserDefaults = AppGroup.defaults) {
         defaults.set(screen.rawValue, forKey: key)
+        if let meal { defaults.set(meal.rawValue, forKey: mealKey) } else { defaults.removeObject(forKey: mealKey) }
         NotificationCenter.default.post(name: notification, object: nil)
     }
 
     /// The waiting request, cleared so it's handled once.
-    static func take(defaults: UserDefaults = AppGroup.defaults) -> TallyScreen? {
-        guard let raw = defaults.string(forKey: key) else { return nil }
+    static func take(defaults: UserDefaults = AppGroup.defaults) -> (screen: TallyScreen, meal: Meal?)? {
+        guard let raw = defaults.string(forKey: key), let screen = TallyScreen(rawValue: raw) else { return nil }
+        let meal = defaults.string(forKey: mealKey).flatMap(Meal.init(rawValue:))
         defaults.removeObject(forKey: key)
-        return TallyScreen(rawValue: raw)
+        defaults.removeObject(forKey: mealKey)
+        return (screen, meal)
     }
 }
 

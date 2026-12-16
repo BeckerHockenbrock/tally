@@ -16,6 +16,7 @@ _Written 2026-12-03, updated the same day for restaurant foods and a 512 MB data
 | M7 Food data quality | 🟡 **Phases 1 and 3 done; Phase 2 five passes and Phase 4 two passes done:** data checks, a green check mark in the app, and **1,571 verified foods** (1,367 generic, 204 chain), with clean names, portions and first-place ranking. 100% of verified searches have the right numbers on top (was 76%); golden top-1 100%. Phase 3: duplicate foods left out of search, duplicate grocery listings merged, at most two brands on generic searches, a named brand's plain product first, real portions on rows. Phase 4: fresh results right after launch, gap foods (jasmine and basmati rice, deli meats), "Search online" via Open Food Facts, 2026 numbers for 30 Chick-fil-A, McDonald's and Taco Bell items, and grocery pack `branded-2026-10-29.3` (sizes of one product merged, adult servings, servings from older records). Phase 4 second pass: a named chain's menu before its groceries, a brand's own products first ("pringles"), 2026 numbers for Taco Bell's core menu and Chipotle's ingredients. The ~1,500 goal is met. Next: hand-check servings of unverified foods. See M7 below. |
 | Apple Health | ✅ Goals → **Apple Health** connects. Logged food goes to Health as dietary samples (calories, protein, carbs, fat, plus fiber, sugar and sodium when known), each tagged with its entry's ID and a version of its numbers. A sync after every diary change (and when the app comes to the front) compares the last 30 days with what Tally saved: new entries are written, edited ones replaced, deleted ones removed, so copies, undo and edits all reach Health without duplicates. Today shows the day's **active calories burned** under the goal, and **Add exercise to calorie goal** (off by default) raises the day's goal by that amount. **Use calories burned as maintenance** (off by default) makes each day's goal what Health says was burned, resting plus active; today counts a full day of resting calories (the average of the last 7 days that have data) plus active so far, and in percent mode the macro goals scale with it. A **Daily goal** stepper moves it from maintenance in 50 kcal steps (up to 1,000 under to lose weight or over to gain), so Today reads e.g. "Goal 2,050 kcal · 🔥 2,550 burned − 500". Days without resting calories (no Apple Watch) fall back to the fixed goal, unadjusted. Today, the week strip, the Week screen (a goal mark per day, and the average goal of the logged days) and the month calendar all use each day's goal. **Remove food Tally sent to Health** deletes only Tally's samples. Checked on the simulator (connect, first send, relaunch with no duplicates, edit, delete); the burned line and the maintenance goal were checked with stand-in values because the simulator had no activity data. |
 | Plan tab | 🟡 **v2 done (2026-12-07): adaptive expenditure and weekly check-ins.** **Weigh-ins:** weight and optional body fat, logged in Tally (sent to Apple Health, tagged so edits and deletes follow) or read from Health (a smart scale), last 365 days. **You:** sex, age and height, filled in from Health when allowed or typed in the plan. **Now:** trend weight (EMA, 10% a day), last weigh-in, 30-day change, body fat (two-week average, ignored after 90 days) with lean and fat mass. Without a body fat reading it's estimated from BMI, age and sex (Deurenberg) and marked "est.". **Goal:** a body fat % (goal weight = lean mass ÷ (1 − goal)) or a weight, and a pace of 0.25–1% of body weight a week. The finish date compounds (the weekly change shrinks as you get lighter). **Energy per kg** follows body composition (Forbes/Hall: lean share = 10.4 ÷ (10.4 + fat kg); 1,816 kcal/kg lean, 9,441 kcal/kg fat), so a lean person's loss costs fewer kcal per kg than a heavier person's. **Expenditure** starts from a formula (Katch-McArdle with body fat, Mifflin-St Jeor with height/age/sex, × activity 1.2–1.725) or a typed number, then is learned from data: each 28-day block gives intake − weight slope × energy per kg (slope is least squares over the block's daily weights, with its standard error). Blocks need 10+ logged days (days under half the estimate are left out as partly logged) and 4+ weigh-in days spread over 10+ days. A Kalman filter combines up to 8 blocks, starting at ±350 kcal, letting the true value drift ±100 a block, and weighting each block by its noise. The card shows the estimate ± its uncertainty, a 12-week chart with the band, and the latest block's intake, weight change and stored energy, or what's missing. **Weekly check-in:** every 7 days (or after a plan edit, or with **Check in now**) the targets are set for the week: kcal = expenditure ± the pace's energy (never under 1,200), protein 1.6–3.0 g (default 2.2) per kg of lean mass (at most 40% of kcal), fat at least 20% of kcal, carbs the rest in the plan's carb/fat split. With **Set my goals** on they're written as fixed goals (Health maintenance and add-exercise turn off, since the learned expenditure already counts activity); the last 26 check-ins are kept. Checked on the simulator with 60 days of sample weigh-ins and food (learned 2,640 ± 90 vs a 2,480 formula start); unit tests cover the math and the filter converging on a known expenditure. **Left:** a check-in history view; reading weigh-ins from Health on a real phone with a smart scale. |
+| Siri and notifications | 🟡 **Phases A and D done (2026-12-15).** iOS 26 minimum. **A:** `DiaryActions` is the one writer for one-tap logs, Quick Add, weigh-ins, widget imports and (next) Siri: log a food by ID with last time's amount, saved meals, quick add, copy a meal, undo the last log from anywhere, and what's left of the day's goals worked out like Today. **D:** local notifications planned by a pure `NotificationPlanner` (a rolling week, at most 60): meal reminders only while the meal is empty (at learned usual times, never 21:30–7:00, or set times), evening wrap-up with kcal and protein left (passive), protein nudge and missed-day nudge (off by default), weigh-in and weekly check-in with a Plan. Re-planned on every diary change and when the app opens; logging a meal removes its delivered reminder. Buttons: Log usual (top saved meal), Copy yesterday's, Add food (opens on that meal), Log weight (typed reply). Settings under Goals → Notifications; permission is asked on first use. Checked on the simulator: permission, a dinner reminder delivered and opening Add Food on Dinner, logging it clearing the reminder, and the wrap-up showing the new numbers. **Left:** Log usual, Copy yesterday's and Log weight buttons on a device (unit-tested, not tapped); a background refresh so reminders re-plan when the app isn't opened for days; a grocery-pack-update notification; Phases B (Siri) and C (Apple Intelligence). |
 
 Rebuild the DB: `scripts/fetch_usda.sh` and `scripts/fetch_menustat.sh`, then `python3 -I scripts/build_core_db.py`. Grocery pack: `scripts/fetch_branded.sh`, then `python3 -I scripts/build_branded_db.py` (about 2 minutes, writes `data/build/branded.sqlite` and `Tally/Resources/branded_pack.json`; upload the file as release `branded-<release>`). Check search: `python3 -I scripts/eval_search.py` (or add a query to try it ad hoc). Install on your iPhone: `scripts/install_iphone.sh` (Release build, about 40 s; with a free Apple ID re-run it every 7 days, which keeps your data).
 
@@ -247,8 +248,86 @@ Phases:
 - **Qualifiers after a bar removed** from serving labels: "11 chips | about" → "11 chips" (4,274 labels).
 - **App:** the grocery card keeps saying "update available", with an Update button, while an update downloads or after it fails (it switched to "Add grocery brands" mid-download).
 
+### M8: Siri and notifications (planned 2026-12-15)
+
+**Where it starts.** No notifications at all yet. App Intents exist only for widgets and controls (`Shared/WidgetIntents.swift`: `OpenTallyIntent`, plus the hidden `LogQuickItemIntent` / `UndoQuickLogIntent`), and there's no `AppShortcutsProvider`, so Siri and Shortcuts know almost nothing about Tally. Everything below is on-device and free: local notifications (no push server, which a free Apple ID can't sign anyway) and App Intents (no SiriKit entitlement needed).
+
+**Decisions needed before starting**
+1. **Deployment target 18 → 26.** Foundation Models (on-device language model), interactive snippets and the newer Siri context APIs need iOS 26. Raising the target is simpler than `@available` checks everywhere; keeping 18 means Phase C sits behind availability checks and does nothing on older phones.
+2. **Plain-English logging.** "Non-goals for v1" says no AI parsing. Phase C reverses that, but only for Siri/Shortcuts, on-device, always matching against Tally's own database (the model splits the sentence into foods and amounts; it never makes up nutrition numbers), and it always confirms before logging.
+
+#### Phase A: One place that writes the diary (½ day) ✅
+Today the UI writes `LogEntry` itself and widgets queue `PendingLog`s. Siri and notification actions add two more writers, so first:
+- `Tally/App/DiaryActions.swift`: `log(food:amount:meal:date:)`, `logSavedMeal`, `quickAdd(kcal:macros:meal:)`, `copyMeal(from:to:)`, `undo(batch:)`, `logWeight`, plus read helpers `dayTotals(date)` and `remaining(date)` that use the same per-day goal as Today (Health maintenance, exercise, plan targets).
+- Intents defined in the **app target** run in the app's process (launched in the background), so they write SwiftData directly through `DiaryActions`. Widget-extension intents keep using the `PendingLog` queue.
+- Move the existing screens' save paths onto it where it's a straight swap; don't refactor UI beyond that.
+- Tests: `DiaryActionsTests` (log, saved meal, quick add, undo removes a whole batch, remaining matches Today's numbers).
+
+#### Phase B: Siri and Shortcuts (2 days)
+**Entities** (`Tally/Intents/Entities/`)
+- `FoodEntity`: id is the food's key (`core:`, `branded:`, `custom:`, `userfood:`). `EntityStringQuery` runs the real `FoodSearch` (Your foods first, so "log my protein shake" finds what you actually eat); `suggestedEntities` = favorites + usual for the current meal.
+- `SavedMealEntity` (query by name), `MealSlot` AppEnum wrapping `Meal` ("breakfast", "lunch", "dinner", "snack"/"snacks"); meal defaults to the one for the time of day, as Add Food does.
+- `IndexedEntity` on foods you've logged and saved meals so they show up in Spotlight and Siri can resolve them by name.
+
+**Intents** (`Tally/Intents/`), each with a short spoken `dialog` and a small SwiftUI snippet in the app's slate look:
+| Intent | Example | Notes |
+|---|---|---|
+| `LogFoodIntent` | "Log a banana to breakfast in Tally" | Amount defaults to last time's (as the one-tap +). Ambiguous name → `requestDisambiguation` with the top 3. |
+| `LogSavedMealIntent` | "Log my usual breakfast in Tally" | |
+| `QuickAddIntent` | "Add 400 calories to lunch in Tally" | Optional protein/carbs/fat. |
+| `CopyMealIntent` | "Log yesterday's lunch again in Tally" | |
+| `CaloriesLeftIntent` | "How many calories do I have left in Tally?" | Read-only. Snippet: ring + P/C/F left. |
+| `DaySummaryIntent` | "What have I eaten today in Tally?" | Totals per meal, protein vs goal. |
+| `LogWeightIntent` | "Log my weight, 82.4 kilos, in Tally" | Writes the weigh-in like `WeighInView` (and Health). |
+| `UndoLastLogIntent` | "Undo my last Tally log" | Removes the last batch from Siri, a widget or a notification. |
+| `OpenTallyIntent` | already exists | Add to shortcuts: "Scan a barcode in Tally". |
+
+- `TallyShortcuts: AppShortcutsProvider` (max 10) with 2–4 phrases each and `\(.applicationName)`; parameterized phrases for saved meals and meal slots, `updateAppShortcutParameters()` called when saved meals change.
+- Every logging intent returns `.result(dialog:view:)` with an Undo button in the snippet (iOS 26 interactive snippet; plain dialog + "say undo" before that).
+- After a write: reload widget timelines, Health sync runs through the existing driver the next time the diary query changes.
+- Show the Siri tip (`SiriTipView`) once on Today and in Add Food's empty state; a **Siri & Shortcuts** row in Goals that opens `ShortcutsLink`.
+- Tests: intent `perform()` against an in-memory container (food resolves, default meal by time, disambiguation list, undo), `AppShortcuts` phrase count ≤ limits.
+
+#### Phase C: Apple Intelligence (1½ days, needs decision 1 and 2)
+- **"Log what I ate":** `DescribeMealIntent(text: String, meal: MealSlot?)`, phrase "Tell Tally what I ate". Foundation Models (`LanguageModelSession` with a `@Generable` `[ParsedItem { name, quantity, unit }]`) splits "two eggs, toast with butter and a coffee" into items; each goes through `FoodSearch` + `PortionParser` (cups/slices/large/grams). A confirmation snippet lists matches with amounts and kcal; you confirm, edit in the app, or cancel. Not available (older phone, AI off) → the intent opens Add Food with the text in the search box.
+- **On-screen awareness:** Food Detail and Today publish an `NSUserActivity` with the entity identifier, so "log this to dinner" or "how much protein is in this" works while looking at a food.
+- **Better Siri matching:** clear `IntentDescription`s, parameter summaries and synonyms on every intent and entity; Siri's language model uses these to route paraphrases ("put a coffee on my breakfast") without exact phrases.
+- Tests: parser with a stubbed model output (multi-item, units, "a couple", unknown food), fallback path when the model is unavailable.
+
+#### Phase D: Notifications (2 days) ✅ (except background refresh and the grocery-pack notification)
+**Infrastructure**
+- `Tally/Notifications/NotificationPlanner.swift`: a pure function `plan(settings, diary facts, plan, now) -> [PlannedNotification]` (id, date, title, body, category, interruption level). All the logic is here, so it's unit-tested without a device.
+- `NotificationScheduler`: diffs the plan against pending requests and adds/removes. iOS keeps at most 64 pending, so it plans a rolling 7 days.
+- `NotificationDriver` (same pattern as `HealthSyncDriver`): re-plans on diary changes and when the app becomes active. A `BGAppRefreshTask` re-plans if the app isn't opened for days (Info.plist: background modes + task identifier).
+- `UNUserNotificationCenterDelegate` in the app: taps route through `AppRoute`; background actions call `DiaryActions`. Categories with actions, `threadIdentifier` per kind, `.passive` for summaries, `.active` for reminders.
+- Permission is asked the first time you turn a notification on, never at launch. Denied → the settings row says so with a button to Settings.
+
+**Notifications** (settings screen under Goals → **Notifications**, each with its own toggle and time)
+| Kind | Default | When | Actions |
+|---|---|---|---|
+| Meal reminders | on (B/L/D) | Your usual time for each meal (median log time over 30 days, else 8:00 / 12:30 / 18:30), only if that meal is still empty; logging the meal cancels today's reminder | **Log usual** (top saved meal or usual foods, in the background), **Copy yesterday's**, **Add food** |
+| Evening wrap-up | on, 20:00 | "650 kcal and 40 g protein left" or "You're 120 over"; re-planned on every diary change so the numbers are current | **Add food**, **Quick add** |
+| Protein nudge | off | Afternoon, if protein is under X% of goal | **Add food** |
+| Missed-day nudge | off | Next morning after a day with nothing logged; at most one, then quiet | **Open Today** |
+| Weigh-in reminder | on if a Plan exists | Morning on chosen days; skipped if you already weighed in (Tally or Health) | **Log weight** (text input action → `logWeight`) |
+| Weekly check-in | on if a Plan exists | When the 7-day check-in is due: "Your check-in is ready" (new targets are computed when you open it, since that needs the latest Health data) | **Open Plan** |
+| Grocery pack update | on | When `FoodRefresh` finds a new pack in the background | **Open** |
+
+- Widget logs (still in the `PendingLog` queue) count as logged for "meal still empty" checks, so a widget tap also silences the reminder.
+- Quiet hours: nothing between 21:30 and 7:00 unless you set a time there yourself.
+- Tests: `NotificationPlannerTests` (meal logged → no reminder; usual-time learning; wrap-up text for under/over; 64 cap; missed-day fires once; weigh-in skipped after a weigh-in; quiet hours; time zone and DST change).
+
+#### Phase E (optional): Live Activity
+A Lock Screen / Dynamic Island "calories left today" that updates as you log. Widgets already cover most of this; revisit after D.
+
+#### How it gets checked
+- **Without the simulator UI:** `xcodebuild build` and `xcodebuild test` run headless on the iPhone 18 Pro simulator, so every phase ends with the unit tests above passing. That covers the planner, `DiaryActions`, intent `perform()` logic and the parser.
+- **Needs you, on the phone** (`scripts/install_iphone.sh`): saying each Siri phrase, the confirmation snippet, notification delivery and timing, background actions (Log usual from the Lock Screen), and that Health and widgets update after a Siri log. Each phase adds its checklist here.
+
+**Order:** A → D → B → C. Notifications don't depend on the AI decisions and are the most testable headless; Siri's basic intents come next; Apple Intelligence last.
+
 ### Later (not v1)
-Recipes with a per-serving calculator, a full micronutrient screen, widgets and Live Activity, and AI plain-English logging.
+Recipes with a per-serving calculator, a full micronutrient screen, and Live Activity (AI plain-English logging moved to M8 Phase C).
 
 ---
 

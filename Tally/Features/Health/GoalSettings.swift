@@ -22,7 +22,7 @@ struct GoalSettings: DynamicProperty {
 
     /// Macros set as % of calories follow the day's calorie goal; grams stay put.
     func macroScale(goal: Double) -> Double {
-        macroMode == .percent && kcalGoal > 0 ? goal / kcalGoal : 1
+        DayGoals.macroScale(percent: macroMode == .percent, goal: goal, fixed: kcalGoal)
     }
 
     /// Changes when Health's calories burned may have: use as a `.task` id and read `burned(on:)` again.

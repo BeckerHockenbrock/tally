@@ -87,6 +87,12 @@ struct GoalsView: View {
                         }
                     }
                     .accessibilityIdentifier("goals.health")
+                    NavigationLink {
+                        NotificationSettingsView()
+                    } label: {
+                        Label("Notifications", systemImage: "bell.fill")
+                    }
+                    .accessibilityIdentifier("goals.notifications")
                 }
             }
             .navigationTitle("Goals")

@@ -599,10 +599,10 @@ struct AddFoodView: View {
                 let id = picker.add(item)
                 show(Banner(text: pickedText(item, picker), undo: { picker.remove(id) }))
             } else {
-                let entry = FoodLibrary.log(food, quantity: start.quantity, portion: start.portion, meal: meal,
-                                            day: day, context: context)
-                show(Banner(text: "Added \(entry.name) to \(meal.title) · \(Int(entry.nutrition.kcal)) kcal",
-                            undo: { context.delete(entry) }))
+                let actions = DiaryActions(context: context)
+                let logged = actions.log(food, quantity: start.quantity, portion: start.portion, meal: meal, day: day)
+                show(Banner(text: "Added \(logged.name) to \(meal.title) · \(Int(logged.kcal)) kcal",
+                            undo: { actions.undo(logged) }))
             }
             try? await Task.sleep(for: .seconds(1.5))
             justLoggedIDs.remove(sourceID)
@@ -653,12 +653,11 @@ struct AddFoodView: View {
     /// "+" on a saved meal: logs all its foods to the chosen meal.
     private func quickLog(_ saved: SavedMeal) {
         let key = "meal:\(saved.id.uuidString)"
-        let entries = SavedMeals.log(saved, to: day, meal: meal, context: context)
-        guard !entries.isEmpty else { return }
-        let kcal = Int(entries.reduce(0) { $0 + $1.nutrition.kcal })
+        let actions = DiaryActions(context: context)
+        guard let logged = actions.logSavedMeal(saved, meal: meal, day: day) else { return }
         justLoggedIDs.insert(key)
-        show(Banner(text: "Added \(saved.name) to \(meal.title) · \(kcal) kcal",
-                    undo: { for entry in entries { context.delete(entry) } }))
+        show(Banner(text: "Added \(saved.name) to \(meal.title) · \(Int(logged.kcal)) kcal",
+                    undo: { actions.undo(logged) }))
         Task {
             try? await Task.sleep(for: .seconds(1.5))
             justLoggedIDs.remove(key)

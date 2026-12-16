@@ -3,8 +3,9 @@ import SwiftData
 
 @main
 struct TallyApp: App {
-    @State private var health = AppleHealth()
-    private let diary = DiaryStore.container()
+    @UIApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
+    @State private var health = AppleHealth.shared
+    private let diary = DiaryStore.shared
 
     var body: some Scene {
         WindowGroup {
@@ -14,6 +15,7 @@ struct TallyApp: App {
                 .background {
                     HealthSyncDriver()
                     WidgetDriver()
+                    NotificationDriver()
                     FoodRefreshDriver()
                 }
                 .environment(health)
