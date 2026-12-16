@@ -25,10 +25,10 @@ struct RingSummary: View {
                 }
             }
             .padding(16)
-            .background(Theme.card, in: RoundedRectangle(cornerRadius: 24, style: .continuous))
+            .cardBackground(radius: 24)
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.card)
         .accessibilityIdentifier("rings.energyDetails")
         .accessibilityHint("Shows calories burned and how your goal is set")
         .sheet(isPresented: $showingEnergy) {
@@ -50,12 +50,14 @@ struct RingSummary: View {
                     Circle()
                         .inset(by: 4.5)
                         .trim(from: 0, to: min(1, fraction))
-                        .stroke(isOver ? Theme.over : Theme.accent, style: StrokeStyle(lineWidth: 9, lineCap: .round))
+                        .stroke(isOver ? AnyShapeStyle(Theme.over) : AnyShapeStyle(Theme.accentGradient),
+                                style: StrokeStyle(lineWidth: 9, lineCap: .round))
                         .rotationEffect(.degrees(-90))
                 }
                 VStack(spacing: 0) {
                     Text(abs(goal - eaten).kcalText)
                         .font(.system(.title2, design: .rounded, weight: .bold))
+                        .tracking(-0.4)
                         .monospacedDigit()
                         .foregroundStyle(isOver ? Theme.over : .white)
                         .contentTransition(.numericText())

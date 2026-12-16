@@ -32,10 +32,10 @@ struct NutrientsCard: View {
                 }
             }
             .padding(16)
-            .background(Theme.card, in: RoundedRectangle(cornerRadius: 24, style: .continuous))
+            .cardBackground(radius: 24)
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.card)
         .accessibilityElement(children: .combine)
         .accessibilityHint("Shows all vitamins and minerals")
         .accessibilityIdentifier("nutrientsCard")

@@ -762,7 +762,7 @@ private struct FoodCard: View {
             Button(action: onLog) {
                 Image(systemName: logged ? "checkmark" : "plus")
                     .font(.title3.weight(.semibold))
-                    .foregroundStyle(logged ? Color.green : Theme.accent)
+                    .foregroundStyle(logged ? Color.secondary : Theme.accent)
                     .frame(width: 44, height: 44)
                     .background(Color(.tertiarySystemFill), in: Circle())
                     .contentTransition(.symbolEffect(.replace))
