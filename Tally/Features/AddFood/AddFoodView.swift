@@ -1,3 +1,4 @@
+import AppIntents
 import SwiftUI
 import SwiftData
 
@@ -30,6 +31,7 @@ struct AddFoodView: View {
     @State private var online = Online()
     /// Your logged, scanned and starred foods, for "Your foods" in search and the tabs.
     @Query private var savedFoods: [UserFood]
+    @AppStorage(SiriTips.addFoodKey) private var showSiriTip = true
     @Query(filter: #Predicate<UserFood> { $0.favorite }, sort: \UserFood.name) private var favorites: [UserFood]
     @Query private var savedMeals: [SavedMeal]
     private var pack = BrandedPack.shared
@@ -273,6 +275,13 @@ struct AddFoodView: View {
         let uses = FoodUsage.distinctByName(usual + others)
         if uses.isEmpty {
             emptyState("Nothing logged yet", "clock", "Search for a food or scan a barcode, and it shows up here.")
+            if showSiriTip {
+                SiriTipView(intent: LogFoodIntent(), isVisible: $showSiriTip)
+                    .siriTipViewStyle(.dark)
+                    .listRowSeparator(.hidden)
+                    .listRowBackground(Color.clear)
+                    .accessibilityIdentifier("addFood.siriTip")
+            }
         } else {
             listHeader("Recently logged")
             ForEach(uses, id: \.sourceID) { use in

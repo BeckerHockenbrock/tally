@@ -1,3 +1,4 @@
+import AppIntents
 import SwiftUI
 import SwiftData
 
@@ -181,6 +182,7 @@ private struct DayLog<Top: View>: View {
     @State private var burned: Burned?
     @State private var showingNutrients = false
     @AppStorage(Micronutrient.caffeineLimitKey) private var caffeineLimit = Micronutrient.defaultCaffeineLimit
+    @AppStorage(SiriTips.todayKey) private var showSiriTip = true
 
     init(day: Date, addingTo: Binding<Meal?>, editing: Binding<LogEntry?>,
          copy: @escaping ([LogEntry], Date, Meal) -> Void, chooseCopyTarget: @escaping (TodayView.MealRef) -> Void,
@@ -219,6 +221,12 @@ private struct DayLog<Top: View>: View {
                                                                      caffeineLimit: caffeineLimit),
                               coverage: coverage) { showingNutrients = true }
                     .listRowInsets(EdgeInsets(top: 6, leading: 0, bottom: 10, trailing: 0))
+                if showSiriTip, Calendar.current.isDateInToday(day) {
+                    SiriTipView(intent: CaloriesLeftIntent(), isVisible: $showSiriTip)
+                        .siriTipViewStyle(.dark)
+                        .listRowInsets(EdgeInsets(top: 4, leading: 0, bottom: 10, trailing: 0))
+                        .accessibilityIdentifier("today.siriTip")
+                }
                 Text("Meals")
                     .font(.title2.bold())
                     .foregroundStyle(.white)

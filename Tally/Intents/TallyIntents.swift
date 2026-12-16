@@ -1,0 +1,303 @@
+import AppIntents
+import Foundation
+import SwiftData
+
+// Siri and Shortcuts actions. Each runs in the app's process and writes through `DiaryActions`, then answers with
+// a short spoken line and a snippet. Phrases are in `TallyShortcuts`.
+
+// MARK: Logging
+
+struct LogFoodIntent: AppIntent {
+    static let title: LocalizedStringResource = "Log Food"
+    static let description = IntentDescription(
+        "Logs a food to a meal in Tally. Without an amount it's what you had last time, or one serving.",
+        categoryName: "Logging", searchKeywords: ["add", "eat", "ate", "food", "diary", "track"])
+
+    @Parameter(title: "Food", requestValueDialog: "Which food?") var food: FoodEntity
+    @Parameter(title: "Meal", description: "Leave empty for the meal at this time of day.") var meal: MealSlot?
+    @Parameter(title: "Amount", description: "How many of the unit. Leave empty for last time's amount.")
+    var quantity: Double?
+    @Parameter(title: "Unit", description: "A portion such as \"1 cup\", \"slice\" or \"g\".") var unit: String?
+
+    static var parameterSummary: some ParameterSummary {
+        Summary("Log \(\.$food) to \(\.$meal)") {
+            \.$quantity
+            \.$unit
+        }
+    }
+
+    init() {}
+    init(food: FoodEntity, meal: MealSlot? = nil) {
+        self.food = food
+        self.meal = meal
+    }
+
+    @MainActor
+    func perform() async throws -> some IntentResult & ProvidesDialog & ShowsSnippetView {
+        let actions = IntentEnvironment.ready()
+        guard let logged = await actions.logFood(sourceID: food.id, quantity: quantity, unit: unit,
+                                                 meal: meal.meal(at: actions.now(), calendar: actions.calendar))
+        else { throw TallyIntentError.foodNotFound }
+        return try await answer(logged, actions)
+    }
+}
+
+struct LogSavedMealIntent: AppIntent {
+    static let title: LocalizedStringResource = "Log Saved Meal"
+    static let description = IntentDescription("Logs every food of one of your saved meals.",
+                                               categoryName: "Logging", searchKeywords: ["usual", "meal", "add"])
+
+    @Parameter(title: "Saved meal", requestValueDialog: "Which saved meal?") var savedMeal: SavedMealEntity
+    @Parameter(title: "Meal", description: "Leave empty for the meal at this time of day.") var meal: MealSlot?
+
+    static var parameterSummary: some ParameterSummary { Summary("Log \(\.$savedMeal) to \(\.$meal)") }
+
+    init() {}
+    init(savedMeal: SavedMealEntity, meal: MealSlot? = nil) {
+        self.savedMeal = savedMeal
+        self.meal = meal
+    }
+
+    @MainActor
+    func perform() async throws -> some IntentResult & ProvidesDialog & ShowsSnippetView {
+        let actions = IntentEnvironment.ready()
+        guard let saved = SavedMealLookup.find(savedMeal.id, context: actions.context),
+              let logged = actions.logSavedMeal(saved, meal: meal.meal(at: actions.now(), calendar: actions.calendar))
+        else { throw TallyIntentError.foodNotFound }
+        return try await answer(logged, actions)
+    }
+}
+
+struct QuickAddIntent: AppIntent {
+    static let title: LocalizedStringResource = "Quick Add Calories"
+    static let description = IntentDescription(
+        "Adds calories, and optionally protein, carbs and fat, with no food behind them.",
+        categoryName: "Logging", searchKeywords: ["calories", "kcal", "macros", "quick"])
+
+    @Parameter(title: "Calories", inclusiveRange: (0, 10_000),
+               requestValueDialog: "How many calories?") var calories: Double
+    @Parameter(title: "Meal", description: "Leave empty for the meal at this time of day.") var meal: MealSlot?
+    @Parameter(title: "Protein (g)") var protein: Double?
+    @Parameter(title: "Carbs (g)") var carbs: Double?
+    @Parameter(title: "Fat (g)") var fat: Double?
+    @Parameter(title: "Name") var name: String?
+
+    static var parameterSummary: some ParameterSummary {
+        Summary("Add \(\.$calories) calories to \(\.$meal)") {
+            \.$protein
+            \.$carbs
+            \.$fat
+            \.$name
+        }
+    }
+
+    init() {}
+
+    @MainActor
+    func perform() async throws -> some IntentResult & ProvidesDialog & ShowsSnippetView {
+        let actions = IntentEnvironment.ready()
+        let n = Nutrition(kcal: calories, protein: protein ?? 0, carbs: carbs ?? 0, fat: fat ?? 0)
+        guard let logged = actions.quickAdd(n, name: name, meal: meal.meal(at: actions.now(), calendar: actions.calendar))
+        else { throw TallyIntentError.nothingToAdd }
+        return try await answer(logged, actions)
+    }
+}
+
+struct CopyMealIntent: AppIntent {
+    static let title: LocalizedStringResource = "Copy a Meal"
+    static let description = IntentDescription(
+        "Logs a meal from another day again, today. Without a day it's yesterday's.",
+        categoryName: "Logging", searchKeywords: ["again", "repeat", "same", "yesterday", "copy"])
+
+    @Parameter(title: "Meal", requestValueDialog: "Which meal?") var meal: MealSlot
+    @Parameter(title: "From", description: "Leave empty for yesterday.") var day: Date?
+    @Parameter(title: "To", description: "Leave empty for the same meal.") var target: MealSlot?
+
+    static var parameterSummary: some ParameterSummary {
+        Summary("Copy \(\.$meal) from \(\.$day)") { \.$target }
+    }
+
+    init() {}
+    init(meal: MealSlot) { self.meal = meal }
+
+    @MainActor
+    func perform() async throws -> some IntentResult & ProvidesDialog & ShowsSnippetView {
+        let actions = IntentEnvironment.ready()
+        let source = day.map { actions.calendar.startOfDay(for: $0) }
+            ?? actions.calendar.date(byAdding: .day, value: -1, to: actions.today)!
+        guard let logged = actions.copyMeal(meal.meal, from: source, to: target?.meal) else {
+            throw TallyIntentError.nothingToCopy(DiaryActions.copyName(meal.meal, from: source, now: actions.now(),
+                                                                       calendar: actions.calendar).lowercased())
+        }
+        return try await answer(logged, actions)
+    }
+}
+
+struct LogWeightIntent: AppIntent {
+    static let title: LocalizedStringResource = "Log Weight"
+    static let description = IntentDescription("Saves a weigh-in in Tally and Apple Health.",
+                                               categoryName: "Body", searchKeywords: ["weigh", "weight", "scale"])
+
+    @Parameter(title: "Weight", requestValueDialog: "What do you weigh?") var weight: Measurement<UnitMass>
+
+    static var parameterSummary: some ParameterSummary { Summary("Log weight of \(\.$weight)") }
+
+    init() {}
+
+    @MainActor
+    func perform() async throws -> some IntentResult & ProvidesDialog {
+        let actions = IntentEnvironment.ready()
+        let kg = weight.converted(to: .kilograms).value
+        guard let entry = actions.logWeight(kg: kg) else { throw TallyIntentError.badWeight }
+        await IntentEnvironment.saveWeightToHealth(entry)
+        await IntentEnvironment.afterWrite(actions)
+        return .result(dialog: "\(IntentSpeech.weightLogged(kg))")
+    }
+}
+
+struct UndoLastLogIntent: AppIntent {
+    static let title: LocalizedStringResource = "Undo Last Log"
+    static let description = IntentDescription(
+        "Removes the last thing logged from Siri, Shortcuts, a widget, a notification or a one-tap log.",
+        categoryName: "Logging", searchKeywords: ["undo", "remove", "delete", "oops"])
+
+    init() {}
+
+    @MainActor
+    func perform() async throws -> some IntentResult & ProvidesDialog {
+        let actions = IntentEnvironment.ready()
+        guard let undone = actions.undoLast() else { throw TallyIntentError.nothingToUndo }
+        await IntentEnvironment.afterWrite(actions)
+        return .result(dialog: "\(IntentSpeech.undone(undone))")
+    }
+}
+
+/// The Undo button in a logging snippet: removes exactly what that log added.
+struct UndoLogIntent: AppIntent {
+    static let title: LocalizedStringResource = "Undo Log"
+    static let isDiscoverable = false
+
+    @Parameter(title: "Entries") var entryIDs: String
+    @Parameter(title: "Name") var name: String
+    @Parameter(title: "Meal") var meal: MealSlot
+
+    init() {}
+    init(_ logged: DiaryActions.Logged) {
+        entryIDs = logged.entryIDs.map(\.uuidString).joined(separator: ",")
+        name = logged.name
+        meal = MealSlot(logged.meal)
+    }
+
+    @MainActor
+    func perform() async throws -> some IntentResult & ProvidesDialog {
+        let actions = IntentEnvironment.ready()
+        let ids = entryIDs.split(separator: ",").compactMap { UUID(uuidString: String($0)) }
+        let logged = DiaryActions.Logged(entryIDs: ids, name: name, meal: meal.meal, kcal: 0, date: actions.now())
+        guard actions.undo(logged) > 0 else { throw TallyIntentError.nothingToUndo }
+        await IntentEnvironment.afterWrite(actions)
+        return .result(dialog: "\(IntentSpeech.undone(logged))")
+    }
+}
+
+// MARK: Reading
+
+struct CaloriesLeftIntent: AppIntent {
+    static let title: LocalizedStringResource = "Calories Left Today"
+    static let description = IntentDescription("Says how many calories and how much protein, carbs and fat are left today.",
+                                               categoryName: "Today", searchKeywords: ["remaining", "left", "budget", "macros"])
+
+    init() {}
+
+    @MainActor
+    func perform() async throws -> some IntentResult & ReturnsValue<Int> & ProvidesDialog & ShowsSnippetView {
+        let actions = IntentEnvironment.ready()
+        let progress = await IntentEnvironment.progress(actions)
+        return .result(value: Int(progress.kcalLeft.rounded()), dialog: "\(IntentSpeech.left(progress))",
+                       view: LeftSnippet(progress: progress))
+    }
+}
+
+struct DaySummaryIntent: AppIntent {
+    static let title: LocalizedStringResource = "Today's Summary"
+    static let description = IntentDescription("Says what you've eaten today, by meal, and your protein against its goal.",
+                                               categoryName: "Today", searchKeywords: ["eaten", "today", "summary", "total"])
+
+    init() {}
+
+    @MainActor
+    func perform() async throws -> some IntentResult & ProvidesDialog & ShowsSnippetView {
+        let actions = IntentEnvironment.ready()
+        let progress = await IntentEnvironment.progress(actions)
+        let meals = IntentSpeech.mealTotals(actions)
+        return .result(dialog: "\(IntentSpeech.summary(meals, progress))",
+                       view: DaySnippet(meals: meals, progress: progress))
+    }
+}
+
+// MARK: Shared
+
+/// After a log: catch up widgets and notifications, then say what was added with an Undo snippet.
+@MainActor
+private func answer(_ logged: DiaryActions.Logged, _ actions: DiaryActions) async throws
+    -> some IntentResult & ProvidesDialog & ShowsSnippetView {
+    await IntentEnvironment.afterWrite(actions)
+    let progress = await IntentEnvironment.progress(actions)
+    return .result(dialog: "\(IntentSpeech.logged(logged, progress))",
+                   view: LoggedSnippet(logged: logged, progress: progress))
+}
+
+/// What Siri says. Kept apart from the intents so it's tested on its own.
+@MainActor
+enum IntentSpeech {
+    /// "Added Banana to breakfast, 105 calories. 1,240 left."
+    static func logged(_ logged: DiaryActions.Logged, _ progress: DayProgress) -> String {
+        let meal = logged.meal == .snacks ? "snacks" : logged.meal.rawValue
+        let kcal = Nutrition.labelKcal(logged.kcal)
+        let left = progress.kcalLeft < 0 ? "\(abs(progress.kcalLeft).kcalText) over today."
+                                         : "\(progress.kcalLeft.kcalText) left."
+        return "Added \(logged.name) to \(meal), \(kcal.kcalText) \(kcal == 1 ? "calorie" : "calories"). \(left)"
+    }
+
+    /// "You have 650 calories and 40 grams of protein left." / "You're 120 calories over today."
+    static func left(_ p: DayProgress) -> String {
+        if p.kcalLeft < 0 { return "You're \(abs(p.kcalLeft).kcalText) calories over today." }
+        let protein = Int(p.proteinLeft.rounded())
+        guard protein > 0 else { return "You have \(p.kcalLeft.kcalText) calories left, and you've hit your protein." }
+        return "You have \(p.kcalLeft.kcalText) calories and \(protein) grams of protein left."
+    }
+
+    /// "650 kcal left" / "120 kcal over"
+    static func kcalLeftShort(_ p: DayProgress) -> String {
+        "\(abs(p.kcalLeft).kcalText) kcal \(p.kcalLeft < 0 ? "over" : "left")"
+    }
+
+    static func mealTotals(_ actions: DiaryActions) -> [(meal: Meal, kcal: Double)] {
+        let entries = (try? actions.context.fetch(LogEntry.day(actions.today, calendar: actions.calendar))) ?? []
+        return Meal.allCases.map { meal in
+            (meal, entries.filter { $0.meal == meal }.reduce(0) { $0 + $1.nutrition.kcal })
+        }
+    }
+
+    /// "So far today: 1,420 calories. Breakfast 400, lunch 620 and snacks 400. 96 of 150 grams of protein."
+    static func summary(_ meals: [(meal: Meal, kcal: Double)], _ p: DayProgress) -> String {
+        let eaten = meals.filter { $0.kcal > 0 }
+        guard !eaten.isEmpty else { return "You haven't logged anything today." }
+        let parts = eaten.enumerated().map { i, row in
+            let name = row.meal == .snacks ? "snacks" : row.meal.rawValue
+            return "\(i == 0 ? name.capitalized : name) \(row.kcal.kcalText)"
+        }
+        let list = parts.count == 1 ? parts[0]
+            : parts.dropLast().joined(separator: ", ") + " and " + parts.last!
+        let total = eaten.reduce(0) { $0 + $1.kcal }
+        return "So far today: \(total.kcalText) calories. \(list). "
+            + "\(Int(p.eaten.protein.rounded())) of \(Int(p.goals.protein.rounded())) grams of protein."
+    }
+
+    /// "Logged 182.4 lb."
+    static func weightLogged(_ kg: Double) -> String { "Logged \(BodyUnit.text(kg))." }
+
+    /// "Removed Banana from breakfast."
+    static func undone(_ logged: DiaryActions.Logged) -> String {
+        "Removed \(logged.name) from \(logged.meal == .snacks ? "snacks" : logged.meal.rawValue)."
+    }
+}

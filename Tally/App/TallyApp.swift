@@ -16,6 +16,7 @@ struct TallyApp: App {
                     HealthSyncDriver()
                     WidgetDriver()
                     NotificationDriver()
+                    ShortcutsDriver()
                     FoodRefreshDriver()
                 }
                 .environment(health)

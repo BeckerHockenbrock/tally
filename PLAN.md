@@ -263,7 +263,7 @@ Today the UI writes `LogEntry` itself and widgets queue `PendingLog`s. Siri and 
 - Move the existing screens' save paths onto it where it's a straight swap; don't refactor UI beyond that.
 - Tests: `DiaryActionsTests` (log, saved meal, quick add, undo removes a whole batch, remaining matches Today's numbers).
 
-#### Phase B: Siri and Shortcuts (2 days)
+#### Phase B: Siri and Shortcuts (2 days) ✅
 **Entities** (`Tally/Intents/Entities/`)
 - `FoodEntity`: id is the food's key (`core:`, `branded:`, `custom:`, `userfood:`). `EntityStringQuery` runs the real `FoodSearch` (Your foods first, so "log my protein shake" finds what you actually eat); `suggestedEntities` = favorites + usual for the current meal.
 - `SavedMealEntity` (query by name), `MealSlot` AppEnum wrapping `Meal` ("breakfast", "lunch", "dinner", "snack"/"snacks"); meal defaults to the one for the time of day, as Add Food does.
@@ -287,6 +287,17 @@ Today the UI writes `LogEntry` itself and widgets queue `PendingLog`s. Siri and 
 - After a write: reload widget timelines, Health sync runs through the existing driver the next time the diary query changes.
 - Show the Siri tip (`SiriTipView`) once on Today and in Add Food's empty state; a **Siri & Shortcuts** row in Goals that opens `ShortcutsLink`.
 - Tests: intent `perform()` against an in-memory container (food resolves, default meal by time, disambiguation list, undo), `AppShortcuts` phrase count ≤ limits.
+
+**As built (2026-12-15).** `Tally/Intents/`: `FoodEntity`, `SavedMealEntity`, `MealSlot`; nine App Shortcuts in `TallyShortcuts` (the eight intents above plus Scan barcode); a hidden `UndoLogIntent` behind each snippet's Undo button, which removes exactly that log.
+- Siri answers in plain words: spoken filler ("a", "my", "some") is dropped. A food comes back alone when it's clearly the one meant: the only match, named exactly what was said, or one of your foods or a verified food whose name contains every word said. Otherwise Siri gets the top three to ask about ("chicken sandwich").
+- "My usual breakfast" with no saved meal by that name finds the saved meal you usually have at breakfast.
+- Before reading or undoing, intents bring in the Quick log widget's queue. After a write they update the widget snapshot's totals (no screen is running `WidgetDriver`) and re-plan notifications, so a Siri log also cancels that meal's reminder.
+- Snippets are plain `ShowsSnippetView` with `Button(intent:)` (interactive since iOS 17), not iOS 26 `SnippetIntent`s.
+- `ShortcutsDriver` updates the saved-meal parameters and re-indexes your foods and saved meals in Spotlight when they change.
+- Siri tips: Calories left on Today, Log food in Add Food's empty History; each stays hidden once dismissed. Goals → **Siri & Shortcuts** lists the phrases and links to Shortcuts.
+- Tests: `SiriIntentsTests` (17).
+
+**To check on the phone:** say each phrase; "Log food to breakfast" → Siri asks which food; ambiguous name → pick from three; snippet Undo; Log my weight in lb and kg (and in Health); Today and the widgets update after a Siri log with Tally closed; a meal reminder disappears after logging that meal by Siri; saved meals appear in Spotlight.
 
 #### Phase C: Apple Intelligence (1½ days, needs decision 1 and 2)
 - **"Log what I ate":** `DescribeMealIntent(text: String, meal: MealSlot?)`, phrase "Tell Tally what I ate". Foundation Models (`LanguageModelSession` with a `@Generable` `[ParsedItem { name, quantity, unit }]`) splits "two eggs, toast with butter and a coffee" into items; each goes through `FoodSearch` + `PortionParser` (cups/slices/large/grams). A confirmation snippet lists matches with amounts and kcal; you confirm, edit in the app, or cancel. Not available (older phone, AI off) → the intent opens Add Food with the text in the search box.
