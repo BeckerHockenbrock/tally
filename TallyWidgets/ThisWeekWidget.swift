@@ -6,8 +6,7 @@ struct ThisWeekWidget: Widget {
     var body: some WidgetConfiguration {
         StaticConfiguration(kind: WeekSnapshot.kind, provider: WeekProvider()) { entry in
             WeekWidgetView(week: entry.week)
-                .environment(\.colorScheme, .dark)
-                .containerBackground(Palette.slate, for: .widget)
+                .containerBackground(.background, for: .widget)
                 .widgetURL(URL(string: "tally://week"))
         }
         .configurationDisplayName("This week")
@@ -79,7 +78,7 @@ struct WeekWidgetView: View {
                             Capsule().fill(.quaternary.opacity(0.6))
                             if day.kcal > 0 {
                                 RoundedRectangle(cornerRadius: 5)
-                                    .fill(day.kcal > day.goal ? Palette.orange : Palette.white)
+                                    .fill(day.kcal > day.goal ? Color.orange : Color.accentColor)
                                     .frame(height: max(4, h * day.kcal / scale))
                             }
                             // The day's goal.

@@ -16,7 +16,7 @@ struct NotificationSettingsView: View {
     }
 
     var body: some View {
-        FlatForm {
+        Form {
             permission
 
             Section {

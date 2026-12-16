@@ -26,7 +26,7 @@ struct CopyMealView: View {
 
     var body: some View {
         NavigationStack {
-            FlatForm {
+            Form {
                 Section {
                     ForEach(entries) { e in
                         HStack(alignment: .firstTextBaseline) {
@@ -66,7 +66,7 @@ struct CopyMealView: View {
                 .buttonStyle(.primary)
                 .disabled(entries.isEmpty || isSameMeal)
                 .padding(.horizontal).padding(.vertical, 8)
-                .background(Theme.background)
+                .background(Color(.systemGroupedBackground))
                 .accessibilityIdentifier("copyMeal.copy")
             }
             .onAppear {

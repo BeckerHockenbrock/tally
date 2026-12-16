@@ -76,24 +76,9 @@ struct PlanView: View {
             guard foodLoaded && healthLoaded else { return }
             checkIn(force: false)
         }
-        .sheet(isPresented: $weighingIn) {
-            Group {
-                WeighInView(entry: nil, lastKg: snapshot.status?.latestKg)
-            }
-            .presentationBackground(Theme.background)
-        }
-        .sheet(item: $editingEntry) { entry in
-            Group {
-                WeighInView(entry: entry)
-            }
-            .presentationBackground(Theme.background)
-        }
-        .sheet(isPresented: $editingPlan) {
-            Group {
-                PlanEditorView(readings: readings)
-            }
-            .presentationBackground(Theme.background)
-        }
+        .sheet(isPresented: $weighingIn) { WeighInView(entry: nil, lastKg: snapshot.status?.latestKg) }
+        .sheet(item: $editingEntry) { entry in WeighInView(entry: entry) }
+        .sheet(isPresented: $editingPlan) { PlanEditorView(readings: readings) }
     }
 
     private struct HealthKey: Hashable { let connected: Bool; let revision: Int }
@@ -157,7 +142,7 @@ struct PlanView: View {
 
     private var titleRow: some View {
         HStack {
-            Text("Plan").font(.largeTitle.bold())
+            Text("Plan").font(.system(size: 34, weight: .bold))
             Spacer()
             Button { weighingIn = true } label: {
                 Label("Weigh in", systemImage: "scalemass.fill")
@@ -186,7 +171,7 @@ struct PlanView: View {
         VStack(spacing: 12) {
             Image(systemName: "scalemass")
                 .font(.system(size: 40, weight: .semibold))
-                .foregroundStyle(Palette.gray)
+                .foregroundStyle(Color(white: 0.45))
                 .padding(.top, 8)
             Text("Start with a weigh-in").font(.title3.bold())
             Text("Your weight, and body fat if your scale shows it. Then set a goal, and Tally learns what you really burn from your food and weigh-ins.")
@@ -360,7 +345,7 @@ private struct GoalCard: View {
                 .accessibilityIdentifier("plan.pace")
             if plan.target == .bodyFat && status.bodyFatForMath == nil {
                 Text("Add a weigh-in with body fat, or your height, age and sex, to work out your goal weight.")
-                    .font(.footnote).foregroundStyle(Theme.over)
+                    .font(.footnote).foregroundStyle(.orange)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -530,7 +515,7 @@ private struct ExpenditureCard: View {
                          "\(abs(b.storedKcalPerDay).kcalText) kcal", detail: "per day")
                 }
             } else if let why = e.shortfall {
-                Text(shortfallText(why)).font(.footnote).foregroundStyle(Theme.over)
+                Text(shortfallText(why)).font(.footnote).foregroundStyle(.orange)
             }
             Text(footnote).font(.footnote).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
         }
@@ -643,12 +628,12 @@ private struct TrendCard: View {
                     ForEach(points, id: \.date) { p in
                         PointMark(x: .value("Day", p.date, unit: .day), y: .value("Weight", BodyUnit.display(p.value)))
                             .symbolSize(18)
-                            .foregroundStyle(Palette.gray)
+                            .foregroundStyle(Color(white: 0.45))
                     }
                     ForEach(trend, id: \.date) { p in
                         LineMark(x: .value("Day", p.date, unit: .day), y: .value("Weight", BodyUnit.display(p.value)),
                                  series: .value("Line", "Trend"))
-                            .foregroundStyle(Palette.white)
+                            .foregroundStyle(.white)
                             .interpolationMethod(.monotone)
                             .lineStyle(StrokeStyle(lineWidth: 2.5, lineCap: .round))
                     }
@@ -683,7 +668,7 @@ private struct TrendCard: View {
                 .frame(height: 190)
                 .accessibilityLabel("Weight trend over the last \(Self.days) days")
                 HStack(spacing: 14) {
-                    legend(Palette.gray, "Weigh-ins", dot: true)
+                    legend(Color(white: 0.45), "Weigh-ins", dot: true)
                     legend(.white, "Trend")
                     if !projection.isEmpty { legend(Theme.accent, "Plan") }
                 }
@@ -778,7 +763,7 @@ private struct WeighInRow: View {
                     Image(systemName: "heart.fill").font(.caption).foregroundStyle(.pink)
                         .accessibilityLabel("From Apple Health")
                 } else {
-                    Image(systemName: "chevron.right").font(.caption.weight(.semibold)).foregroundStyle(.tertiary)
+                    Image(systemName: "chevron.right").font(.caption.weight(.semibold)).foregroundStyle(Color(white: 0.4))
                 }
             }
             .padding(.vertical, 6)
@@ -809,7 +794,7 @@ private struct CardHeader: View {
     init(_ text: String) { self.text = text }
 
     var body: some View {
-        Text(text).font(.title3.bold()).foregroundStyle(Palette.white)
+        Text(text).font(.subheadline.weight(.semibold)).foregroundStyle(.secondary)
             .accessibilityAddTraits(.isHeader)
     }
 }

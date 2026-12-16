@@ -32,7 +32,7 @@ struct MonthCalendarView: View {
                 }
                 .padding()
             }
-            .background(Theme.background)
+            .background(Color(.systemGroupedBackground))
             .navigationTitle("Calendar")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -78,7 +78,7 @@ struct MonthCalendarView: View {
             ForEach(days) { d in dayCell(d) }
         }
         .padding(12)
-        .background(Theme.card, in: RoundedRectangle(cornerRadius: 16))
+        .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 16))
         .gesture(
             DragGesture(minimumDistance: 24).onEnded { g in
                 guard abs(g.translation.width) > abs(g.translation.height), abs(g.translation.width) > 40 else { return }
@@ -97,9 +97,9 @@ struct MonthCalendarView: View {
                 Text(d.date.formatted(.dateTime.day()))
                     .font(.subheadline.weight(isSelected || isToday ? .bold : .regular))
                     .monospacedDigit()
-                    .foregroundStyle(isSelected ? Theme.background : isToday ? Theme.accent : future ? .secondary : .primary)
+                    .foregroundStyle(isSelected ? Color.black : isToday ? Theme.accent : future ? .secondary : .primary)
                     .frame(width: 30, height: 30)
-                    .background(isSelected ? Palette.white : .clear, in: Circle())
+                    .background(isSelected ? Color.white : .clear, in: Circle())
             }
             .frame(width: 40, height: 40)
             .frame(maxWidth: .infinity)

@@ -24,7 +24,7 @@ struct PlanEditorView: View {
 
     var body: some View {
         NavigationStack {
-            FlatForm {
+            Form {
                 if let status {
                     youSection
                     goalSection(status)
@@ -162,7 +162,7 @@ struct PlanEditorView: View {
                 Text("At \(BodyUnit.percent(draft.goalBodyFat ?? 0)) you'd weigh about \(BodyUnit.text(goal)), keeping your \(BodyUnit.text(lean)) of lean mass. You're at \(BodyUnit.percent(now)) now\(measured).")
             } else {
                 Text("Add a weigh-in with body fat, or fill in You, to work out the weight for this goal.")
-                    .foregroundStyle(Theme.over)
+                    .foregroundStyle(.orange)
             }
         case .weight:
             if let fat = o.goalBodyFat, let goal = o.goalWeightKg {

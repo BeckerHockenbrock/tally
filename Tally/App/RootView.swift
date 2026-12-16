@@ -107,11 +107,11 @@ private struct TabBar: View {
                             Image(systemName: t.icon).font(.system(size: 18, weight: .semibold))
                             Text(t.title).font(.caption2.weight(.medium))
                         }
-                        .foregroundStyle(tab == t ? Palette.white : Palette.gray)
+                        .foregroundStyle(tab == t ? Color.white : Color(white: 0.55))
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, 8)
                         .background {
-                            if tab == t { Capsule().fill(Palette.barSelected) }
+                            if tab == t { Capsule().fill(Theme.raised) }
                         }
                         .contentShape(Capsule())
                     }
@@ -121,29 +121,28 @@ private struct TabBar: View {
                 }
             }
             .padding(5)
-            .background(Palette.bar, in: Capsule())
+            .background(Color(white: 0.1).opacity(0.94), in: Capsule())
             .overlay(Capsule().strokeBorder(Theme.hairline, lineWidth: 0.5))
 
             Button(action: add) {
                 Image(systemName: "plus")
                     .font(.system(size: 24, weight: .semibold))
-                    .foregroundStyle(Theme.background)
+                    .foregroundStyle(.black)
                     .frame(width: 60, height: 60)
-                    .background(Palette.white, in: Circle())
+                    .background(.white, in: Circle())
             }
             .buttonStyle(.plain)
             .accessibilityLabel("Add food")
             .accessibilityIdentifier("addFood")
         }
         .sensoryFeedback(.selection, trigger: tab)
-        .shadow(color: .black.opacity(0.35), radius: 14, y: 4)
+        .shadow(color: .black.opacity(0.7), radius: 14, y: 4)
         .padding(.horizontal, 16)
         .padding(.top, 8)
         .padding(.bottom, 2)
         .background(alignment: .bottom) {
             // Fades the content out under the bar.
-            LinearGradient(colors: [Theme.background.opacity(0), Theme.background.opacity(0.95)],
-                           startPoint: .top, endPoint: .bottom)
+            LinearGradient(colors: [.black.opacity(0), .black.opacity(0.9)], startPoint: .top, endPoint: .bottom)
                 .ignoresSafeArea()
                 .allowsHitTesting(false)
         }
@@ -167,7 +166,7 @@ private struct ComingSoonView: View {
         VStack(spacing: 14) {
             Image(systemName: tab.icon)
                 .font(.system(size: 40, weight: .semibold))
-                .foregroundStyle(Palette.gray)
+                .foregroundStyle(Color(white: 0.4))
             Text(tab.title).font(.title2.bold())
             Text(text).font(.subheadline).foregroundStyle(.secondary).multilineTextAlignment(.center)
             Text("Coming soon")

@@ -24,19 +24,16 @@ struct RingSummary: View {
                     MacroLine(name: "Fat", value: total.fat, goal: fatGoal, color: Theme.fat)
                 }
             }
-            .padding(.vertical, 14)
-            .padding(.horizontal, 4)
+            .padding(16)
+            .background(Theme.card, in: RoundedRectangle(cornerRadius: 24, style: .continuous))
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .accessibilityIdentifier("rings.energyDetails")
         .accessibilityHint("Shows calories burned and how your goal is set")
         .sheet(isPresented: $showingEnergy) {
-            Group {
-                EnergySummarySheet(total: total, kcalGoal: kcalGoal, goal: goal, burned: burned, mode: mode)
-                    .presentationDetents([.medium, .large])
-            }
-            .presentationBackground(Theme.background)
+            EnergySummarySheet(total: total, kcalGoal: kcalGoal, goal: goal, burned: burned, mode: mode)
+                .presentationDetents([.medium, .large])
         }
     }
 
@@ -60,7 +57,7 @@ struct RingSummary: View {
                     Text(abs(goal - eaten).kcalText)
                         .font(.system(.title2, design: .rounded, weight: .bold))
                         .monospacedDigit()
-                        .foregroundStyle(isOver ? Theme.over : Palette.white)
+                        .foregroundStyle(isOver ? Theme.over : .white)
                         .contentTransition(.numericText())
                     Text(isOver ? "kcal over" : "kcal left").font(.caption).foregroundStyle(.secondary)
                 }
@@ -98,7 +95,7 @@ private struct MacroLine: View {
                 Circle().fill(color).frame(width: 7, height: 7)
                 Text(name).font(.subheadline.weight(.semibold))
                 Spacer(minLength: 6)
-                (Text("\(Int(value.rounded()))").foregroundStyle(Palette.white)
+                (Text("\(Int(value.rounded()))").foregroundStyle(.white)
                  + Text(" / \(Int(goal.rounded())) g").foregroundStyle(.secondary))
                     .font(.subheadline)
                     .monospacedDigit()
@@ -133,7 +130,7 @@ private struct EnergySummarySheet: View {
 
     var body: some View {
         NavigationStack {
-            FlatList {
+            List {
                 Section {
                     row("Eaten", total.kcal)
                     row("Goal", goal)

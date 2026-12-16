@@ -60,37 +60,20 @@ struct TodayView: View {
             .sensoryFeedback(.success, trigger: banner?.id)
         }
         .sheet(item: $editing) { entry in
-            Group {
-                NavigationStack { EditEntryView(entry: entry) }
-            }
-            .presentationBackground(Theme.background)
+            NavigationStack { EditEntryView(entry: entry) }
         }
-        .sheet(isPresented: $showingGoals) {
-            Group {
-                GoalsView()
-            }
-            .presentationBackground(Theme.background)
-        }
+        .sheet(isPresented: $showingGoals) { GoalsView() }
         .sheet(isPresented: $showingCalendar) {
-            Group {
-                MonthCalendarView(selected: day) { picked in day = picked }
-            }
-            .presentationBackground(Theme.background)
+            MonthCalendarView(selected: day) { picked in day = picked }
         }
         .sheet(item: $savingMeal) { ref in
-            Group {
-                SaveMealView(from: ref)
-            }
-            .presentationBackground(Theme.background)
+            SaveMealView(from: ref)
         }
         .sheet(item: $copyingMeal) { from in
-            Group {
-                CopyMealView(from: from) { copies, to in
-                    copyingMeal = nil
-                    copied(copies, to: to)
-                }
+            CopyMealView(from: from) { copies, to in
+                copyingMeal = nil
+                copied(copies, to: to)
             }
-            .presentationBackground(Theme.background)
         }
     }
 
@@ -100,14 +83,14 @@ struct TodayView: View {
             Button { showingCalendar = true } label: {
                 HStack(spacing: 8) {
                     Text(title)
-                        .font(.largeTitle.bold())
+                        .font(.system(size: 34, weight: .bold))
                         .lineLimit(1)
                         .minimumScaleFactor(0.7)
                     Image(systemName: "chevron.down")
                         .font(.system(size: 15, weight: .bold))
                         .foregroundStyle(.secondary)
                 }
-                .foregroundStyle(Palette.white)
+                .foregroundStyle(.white)
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
@@ -120,12 +103,11 @@ struct TodayView: View {
                     .accessibilityIdentifier("todayButton")
             }
             Button { showingGoals = true } label: {
-                Image(systemName: "person.crop.circle")
-                    .font(.system(size: 24, weight: .regular))
-                    .foregroundStyle(Palette.white)
+                Image(systemName: "person.fill")
+                    .font(.system(size: 18, weight: .semibold))
+                    .foregroundStyle(.white)
                     .frame(width: 44, height: 44)
-                    // The outline icon is mostly empty: make the whole frame tappable.
-                    .contentShape(Rectangle())
+                    .background(Theme.card, in: Circle())
             }
             .buttonStyle(.plain)
             .accessibilityLabel("Goals and settings")
@@ -239,7 +221,7 @@ private struct DayLog<Top: View>: View {
                     .listRowInsets(EdgeInsets(top: 6, leading: 0, bottom: 10, trailing: 0))
                 Text("Meals")
                     .font(.title2.bold())
-                    .foregroundStyle(Palette.white)
+                    .foregroundStyle(.white)
                     .listRowInsets(EdgeInsets(top: 14, leading: 4, bottom: 0, trailing: 4))
                 if entries.isEmpty {
                     Text(Calendar.current.isDateInToday(day) || day > .now
@@ -280,22 +262,17 @@ private struct DayLog<Top: View>: View {
                         copyFromDayBeforeRow(meal, before)
                     }
                 }
-                .listRowBackground(Color.clear)
+                .listRowBackground(Theme.card)
                 .listRowSeparatorTint(Theme.hairline)
-                // Flush with the summary above rather than inset like a card.
-                .listRowInsets(EdgeInsets(top: 10, leading: 4, bottom: 10, trailing: 4))
             }
         }
         .listStyle(.insetGrouped)
-        .listSectionSpacing(6)
+        .listSectionSpacing(12)
         .contentMargins(.top, 0, for: .scrollContent)
         .scrollContentBackground(.hidden)
         .background(Theme.background)
         .sheet(isPresented: $showingNutrients) {
-            Group {
-                NutrientsSheet(day: day)
-            }
-            .presentationBackground(Theme.background)
+            NutrientsSheet(day: day)
         }
         // A tap you can feel whenever food lands in the day, however it was logged.
         .sensoryFeedback(.success, trigger: entries.count) { old, new in new > old }
@@ -309,7 +286,7 @@ private struct DayLog<Top: View>: View {
         HStack(spacing: 12) {
             Image(systemName: meal.icon)
                 .font(.body)
-                .foregroundStyle(Palette.gray)
+                .foregroundStyle(Color(white: 0.6))
                 .frame(width: 32)
             VStack(alignment: .leading, spacing: 2) {
                 Text(meal.title).font(.headline)
@@ -331,7 +308,7 @@ private struct DayLog<Top: View>: View {
             Button { addingTo = meal } label: {
                 Image(systemName: "plus")
                     .font(.subheadline.weight(.bold))
-                    .foregroundStyle(Palette.white)
+                    .foregroundStyle(.white)
                     .frame(width: 32, height: 32)
                     .background(Theme.raised, in: Circle())
             }
@@ -384,7 +361,7 @@ private struct DayLog<Top: View>: View {
         } label: {
             Image(systemName: "ellipsis")
                 .font(.body.weight(.bold))
-                .foregroundStyle(Palette.gray)
+                .foregroundStyle(Color(white: 0.55))
                 .frame(width: 32, height: 32)
                 .contentShape(Rectangle())
         }
@@ -447,7 +424,7 @@ private struct LoggedMealView: View {
                 }
                 .accessibilityElement(children: .combine)
             }
-            .listRowBackground(Color.clear)
+            .listRowBackground(Theme.card)
             Section {
                 ForEach(items) { entry in
                     Button { editing = entry } label: { EntryRow(entry: entry) }
@@ -461,7 +438,7 @@ private struct LoggedMealView: View {
                     Text("Logged to \(meal.title.lowercased()) as one meal.")
                 }
             }
-            .listRowBackground(Color.clear)
+            .listRowBackground(Theme.card)
             .listRowSeparatorTint(Theme.hairline)
         }
         .listStyle(.insetGrouped)

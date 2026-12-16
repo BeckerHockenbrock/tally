@@ -11,7 +11,7 @@ struct UndoBanner: View {
 
     var body: some View {
         HStack {
-            Image(systemName: "checkmark.circle.fill").foregroundStyle(Theme.accent)
+            Image(systemName: "checkmark.circle.fill").foregroundStyle(.green)
             Text(text).font(.subheadline).lineLimit(2)
             Spacer(minLength: 8)
             Button("Undo", action: undo)

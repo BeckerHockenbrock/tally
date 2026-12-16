@@ -82,7 +82,7 @@ struct CustomFoodView: View {
     private var isEditing: Bool { editingID != nil }
 
     var body: some View {
-        FlatForm {
+        Form {
             Section {
                 TextField("Name", text: $name)
                     .focused($focused, equals: .name)
@@ -203,7 +203,7 @@ struct CustomFoodView: View {
             .disabled(!canSave)
             .accessibilityIdentifier("customFood.save")
             .padding(.horizontal).padding(.vertical, 8)
-            .background(Theme.background)
+            .background(Color(.systemGroupedBackground))
         }
     }
 

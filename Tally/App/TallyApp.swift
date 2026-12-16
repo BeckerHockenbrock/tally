@@ -11,7 +11,7 @@ struct TallyApp: App {
         WindowGroup {
             RootView()
                 .preferredColorScheme(.dark)
-                .tint(Palette.white)
+                .tint(.white)
                 .background {
                     HealthSyncDriver()
                     WidgetDriver()

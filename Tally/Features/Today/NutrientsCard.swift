@@ -31,10 +31,8 @@ struct NutrientsCard: View {
                     }
                 }
             }
-            .padding(.vertical, 14)
-            .padding(.horizontal, 4)
-            .overlay(alignment: .top) { Hairline() }
-            .overlay(alignment: .bottom) { Hairline() }
+            .padding(16)
+            .background(Theme.card, in: RoundedRectangle(cornerRadius: 24, style: .continuous))
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)

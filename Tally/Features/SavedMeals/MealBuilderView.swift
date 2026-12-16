@@ -18,7 +18,7 @@ struct MealBuilderView: View {
     @State private var picking = false
 
     var body: some View {
-        FlatForm {
+        Form {
             Section {
                 TextField(SavedMeals.suggestedName(items: rows.map(\.item)).nilIfEmpty ?? "e.g. My Chipotle bowl",
                           text: $name)
@@ -37,14 +37,11 @@ struct MealBuilderView: View {
             .buttonStyle(.primary)
             .disabled(rows.isEmpty || finalName.isEmpty)
             .padding(.horizontal).padding(.vertical, 8)
-            .background(Theme.background)
+            .background(Color(.systemGroupedBackground))
             .accessibilityIdentifier("mealBuilder.save")
         }
         .sheet(isPresented: $picking) {
-            Group {
-                AddFoodView(picking: MealRows.picker(name: SavedMeals.cleanName(name), rows: $rows))
-            }
-            .presentationBackground(Theme.background)
+            AddFoodView(picking: MealRows.picker(name: SavedMeals.cleanName(name), rows: $rows))
         }
     }
 

@@ -50,7 +50,7 @@ struct QuickAddView: View {
     static let defaultName = "Quick add"
 
     var body: some View {
-        FlatForm {
+        Form {
             Section {
                 TextField("Name (optional)", text: $name)
                     .focused($focused, equals: .name)
@@ -100,7 +100,7 @@ struct QuickAddView: View {
             .accessibilityIdentifier("quickAdd.save")
             .padding(.horizontal).padding(.vertical, 8)
             // Opaque, so form rows scrolling underneath don't show through the dimmed (disabled) button.
-            .background(Theme.background)
+            .background(Color(.systemGroupedBackground))
         }
     }
 

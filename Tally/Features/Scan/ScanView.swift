@@ -70,7 +70,7 @@ struct ScanView: View {
     }
 
     private var manualEntry: some View {
-        FlatForm {
+        Form {
             Section {
                 TextField("Barcode number", text: $typed)
                     .keyboardType(.numberPad)

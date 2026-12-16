@@ -8,7 +8,7 @@ struct VerifiedBadge: View {
     var body: some View {
         Image(systemName: "checkmark.seal.fill")
             .font(size)
-            .foregroundStyle(Theme.accent)
+            .foregroundStyle(.green)
             .accessibilityLabel("Verified")
     }
 }
