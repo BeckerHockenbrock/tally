@@ -14,7 +14,7 @@ struct GoalsView: View {
 
     var body: some View {
         NavigationStack {
-            Form {
+            FlatForm {
                 if plan.value != nil {
                     Section {
                         Toggle(isOn: planSetsGoals) {
@@ -122,7 +122,7 @@ struct GoalsView: View {
             if total == 100 {
                 Text("Adds up to 100%.")
             } else {
-                Text("Adds up to \(total)%. Aim for 100%.").foregroundStyle(.orange)
+                Text("Adds up to \(total)%. Aim for 100%.").foregroundStyle(Theme.over)
             }
         }
     }

@@ -21,7 +21,7 @@ struct WeighInView: View {
 
     var body: some View {
         NavigationStack {
-            Form {
+            FlatForm {
                 Section {
                     HStack {
                         Text("Weight")
@@ -48,7 +48,7 @@ struct WeighInView: View {
                     DatePicker("When", selection: $date, in: ...Date.now)
                 } footer: {
                     if let problem {
-                        Text(problem).foregroundStyle(.orange)
+                        Text(problem).foregroundStyle(Theme.over)
                     } else {
                         Text("Weigh in at the same time each day, ideally in the morning before eating. Tally follows the trend, so daily ups and downs don't move your plan.")
                     }

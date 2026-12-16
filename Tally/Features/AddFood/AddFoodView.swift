@@ -88,7 +88,7 @@ struct AddFoodView: View {
             List {
                 if FoodDatabase.shared == nil {
                     Label("The food database couldn't be opened. Rebuild the app.", systemImage: "exclamationmark.triangle")
-                        .foregroundStyle(.orange)
+                        .foregroundStyle(Theme.over)
                 }
                 if isSearching {
                     resultsSection
@@ -98,7 +98,7 @@ struct AddFoodView: View {
             }
             .listStyle(.plain)
             .scrollContentBackground(.hidden)
-            .background(Color(.systemGroupedBackground))
+            .background(Theme.background)
             .navigationBarTitleDisplayMode(.inline)
             .searchable(text: $query, isPresented: $searchFocused,
                         placement: .navigationBarDrawer(displayMode: .always), prompt: "Search foods and brands")
@@ -140,13 +140,16 @@ struct AddFoodView: View {
             .safeAreaInset(edge: .bottom) { bannerView }
             .sensoryFeedback(.success, trigger: picker == nil ? nil : banner?.id)
             .sheet(isPresented: $scanning) {
-                ScanView(onFound: { id in
-                    select(id)
-                }, onSearchByName: {
-                    searchFocused = true
-                }, onCreate: { code in
-                    path.append(.createFood(name: "", barcode: code))
-                })
+                Group {
+                    ScanView(onFound: { id in
+                        select(id)
+                    }, onSearchByName: {
+                        searchFocused = true
+                    }, onCreate: { code in
+                        path.append(.createFood(name: "", barcode: code))
+                    })
+                }
+                .presentationBackground(Theme.background)
             }
             .navigationDestination(for: Route.self) { route in
                 switch route {
@@ -710,12 +713,12 @@ struct AddFoodView: View {
     }
 }
 
-/// A food as a card: tap to open it, "+" to log it straight away.
+/// A food as a flat row: tap to open it, "+" to log it straight away.
 private struct FoodCard: View {
     let name: String
     let subtitle: String
     var badge: String?
-    var badgeColor: Color = .orange
+    var badgeColor: Color = Theme.over
     var favorite = false
     var verified = false
     var logged = false
@@ -740,7 +743,7 @@ private struct FoodCard: View {
                             Text(name).font(.body).foregroundStyle(.primary).lineLimit(2)
                             if verified { VerifiedBadge() }
                             if favorite {
-                                Image(systemName: "star.fill").font(.caption).foregroundStyle(.yellow)
+                                Image(systemName: "star.fill").font(.caption).foregroundStyle(Palette.yellow)
                                     .accessibilityLabel("Favorite")
                             }
                         }
@@ -763,20 +766,20 @@ private struct FoodCard: View {
             Button(action: onLog) {
                 Image(systemName: logged ? "checkmark" : "plus")
                     .font(.title3.weight(.semibold))
-                    .foregroundStyle(logged ? Color.green : Theme.accent)
+                    .foregroundStyle(Theme.accent)
                     .frame(width: 44, height: 44)
-                    .background(Color(.tertiarySystemFill), in: Circle())
+                    .background(Theme.raised, in: Circle())
                     .contentTransition(.symbolEffect(.replace))
             }
             .buttonStyle(.plain)
             .disabled(logged)
             .accessibilityLabel(logged ? "Added" : "Add \(name)")
         }
-        .padding(.leading, 12).padding(.trailing, 10).padding(.vertical, 10)
-        .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 16))
+        .padding(.vertical, 12)
+        .overlay(alignment: .bottom) { Hairline().padding(.leading, icons.isEmpty ? 0 : 52) }
         .listRowSeparator(.hidden)
         .listRowBackground(Color.clear)
-        .listRowInsets(EdgeInsets(top: 4, leading: 16, bottom: 4, trailing: 16))
+        .listRowInsets(EdgeInsets(top: 0, leading: 16, bottom: 0, trailing: 16))
     }
 }
 
@@ -795,7 +798,7 @@ private struct ActionTile: View {
             .foregroundStyle(Theme.accent)
             .frame(maxWidth: .infinity)
             .padding(.vertical, 14)
-            .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 14))
+            .background(Theme.card, in: RoundedRectangle(cornerRadius: 14))
         }
         .buttonStyle(.plain)
     }
@@ -822,7 +825,7 @@ private struct BrandedPackCard: View {
             case .verifying:
                 ProgressView { Text("Checking the download…").font(.caption) }
             case .failed(let message):
-                Text(message).font(.caption).foregroundStyle(.orange)
+                Text(message).font(.caption).foregroundStyle(Theme.over)
                 Button(pack.isUpdate ? "Update" : "Download") { pack.download() }.buttonStyle(.bordered)
             case .notInstalled, .installed:
                 Button(pack.isUpdate ? "Update" : "Download") { pack.download() }

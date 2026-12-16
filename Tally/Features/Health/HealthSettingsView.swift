@@ -13,7 +13,7 @@ struct HealthSettingsView: View {
 
     var body: some View {
         @Bindable var health = health
-        Form {
+        FlatForm {
             Section {
                 HStack(alignment: .top, spacing: 12) {
                     Image(systemName: "heart.fill").font(.title2).foregroundStyle(.pink)
@@ -74,7 +74,7 @@ struct HealthSettingsView: View {
                     if health.sendsFood {
                         if !health.canWriteFood {
                             Text("Tally isn't allowed to write to Health. In the Health app, open your profile → Apps → Tally and turn on the nutrition types.")
-                                .font(.footnote).foregroundStyle(.orange)
+                                .font(.footnote).foregroundStyle(Theme.over)
                         } else if let error = health.syncError {
                             Text(error).font(.footnote).foregroundStyle(.red)
                         } else if let last = health.lastSync {

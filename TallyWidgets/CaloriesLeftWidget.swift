@@ -7,7 +7,8 @@ struct CaloriesLeftWidget: Widget {
     var body: some WidgetConfiguration {
         StaticConfiguration(kind: WidgetSnapshot.kind, provider: Provider()) { entry in
             CaloriesLeftView(snapshot: entry.snapshot)
-                .containerBackground(.background, for: .widget)
+                .environment(\.colorScheme, .dark)
+                .containerBackground(Palette.slate, for: .widget)
                 .widgetURL(URL(string: "tally://today"))
         }
         .configurationDisplayName("Calories left")
@@ -21,7 +22,8 @@ struct CaloriesMacrosWidget: Widget {
     var body: some WidgetConfiguration {
         StaticConfiguration(kind: WidgetSnapshot.macrosKind, provider: Provider()) { entry in
             CaloriesLeftView(snapshot: entry.snapshot, showsMacros: true)
-                .containerBackground(.background, for: .widget)
+                .environment(\.colorScheme, .dark)
+                .containerBackground(Palette.slate, for: .widget)
                 .widgetURL(URL(string: "tally://today"))
         }
         .configurationDisplayName("Calories & macros")
@@ -77,7 +79,7 @@ struct CaloriesLeftView: View {
         }
     }
 
-    private var ringColor: Color { snapshot.isOver ? .orange : .accentColor }
+    private var ringColor: Color { snapshot.isOver ? Palette.orange : Palette.white }
     private var leftText: String { abs(snapshot.left).kcalText }
     private var leftLabel: String { snapshot.isOver ? "over" : "left" }
 
@@ -104,7 +106,7 @@ struct CaloriesLeftView: View {
                         .background(.fill.tertiary, in: Circle())
                 }
                 .buttonStyle(.plain)
-                .foregroundStyle(Color.accentColor)
+                .foregroundStyle(Palette.white)
                 .accessibilityLabel("Add food")
             }
             Spacer(minLength: 6)
@@ -162,7 +164,7 @@ struct CaloriesLeftView: View {
             VStack(spacing: -2) {
                 Text(leftText)
                     .font(font.weight(.bold)).fontDesign(.rounded).monospacedDigit()
-                    .foregroundStyle(snapshot.isOver ? Color.orange : .primary)
+                    .foregroundStyle(snapshot.isOver ? Palette.orange : .primary)
                     .lineLimit(1).minimumScaleFactor(0.6)
                 Text(leftLabel).font(.caption2).foregroundStyle(.secondary)
             }

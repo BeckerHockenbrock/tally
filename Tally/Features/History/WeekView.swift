@@ -31,7 +31,7 @@ struct WeekView: View {
     var body: some View {
         let avg = DiaryStats.average(days)
         NavigationStack {
-            List {
+            FlatList {
                 Section {
                     header
                     chart
@@ -160,7 +160,7 @@ struct WeekView: View {
                     Spacer()
                     Text(abs(diff) < 1 ? "On goal" : diff < 0 ? "\(Int(-diff.rounded())) under" : "\(Int(diff.rounded())) over")
                         .font(.headline).monospacedDigit()
-                        .foregroundStyle(diff > avgGoal * 0.05 ? Color.orange : .primary)
+                        .foregroundStyle(diff > avgGoal * 0.05 ? Theme.over : .primary)
                 }
                 HStack(spacing: 12) {
                     MacroBar(name: "Protein", value: avg.average.protein, goal: (proteinGoal * scale).rounded(), color: Theme.protein)

@@ -78,19 +78,19 @@ private struct WeekRow: View {
                             .frame(width: 4, height: 4)
                         Text(d.date.formatted(.dateTime.weekday(.narrow)))
                             .font(.footnote.weight(.semibold))
-                            .foregroundStyle(selected ? Color.white : Color(white: 0.55))
+                            .foregroundStyle(selected ? Palette.white : Palette.gray)
                         ZStack {
                             if selected { Circle().fill(Theme.raised) }
                             if isToday && !d.isLogged {
                                 // Today, nothing logged yet.
-                                Circle().stroke(Color(white: 0.5), style: StrokeStyle(lineWidth: 2, dash: [3, 3.5]))
+                                Circle().stroke(Palette.gray, style: StrokeStyle(lineWidth: 2, dash: [3, 3.5]))
                             } else {
                                 DayRing(kcal: d.total.kcal, goal: goal(d.date), lineWidth: 3)
                             }
                             Text(d.date.formatted(.dateTime.day()))
                                 .font(.caption2.weight(selected ? .bold : .medium))
                                 .monospacedDigit()
-                                .foregroundStyle(selected ? Color.white : Color(white: 0.5))
+                                .foregroundStyle(selected ? Palette.white : Palette.gray)
                         }
                         .frame(width: 34, height: 34)
                     }
@@ -167,14 +167,14 @@ struct StreakFlame: View {
         ZStack(alignment: .bottom) {
             Image(systemName: "flame.fill")
                 .font(.system(size: 34))
-                .foregroundStyle(n > 0 ? Theme.over : Color(white: 0.3))
+                .foregroundStyle(n > 0 ? Theme.over : Palette.gray)
                 .padding(.bottom, 8)
             Text(n > 365 ? "365+" : "\(n)")
                 .font(.caption2.weight(.bold)).monospacedDigit()
-                .foregroundStyle(.white)
+                .foregroundStyle(Palette.white)
                 .padding(.horizontal, 5)
                 .frame(minWidth: 20, minHeight: 20)
-                .background(Color.black, in: Capsule())
+                .background(Theme.background, in: Capsule())
                 .overlay(Capsule().strokeBorder(Theme.hairline, lineWidth: 0.5))
         }
         .frame(width: 44)

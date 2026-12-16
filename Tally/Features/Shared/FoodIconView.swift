@@ -15,12 +15,12 @@ struct FoodIconView: View {
             if key == FoodIcons.chain, let initial = brand?.first(where: { $0.isLetter || $0.isNumber }) {
                 Text(String(initial).uppercased())
                     .font(.system(size: size * 0.44, weight: .semibold, design: .rounded))
-                    .foregroundStyle(.white)
+                    .foregroundStyle(Palette.white)
             } else {
                 Image("food.\(key == FoodIcons.chain ? FoodIcons.food : key)")
                     .resizable()
                     .scaledToFit()
-                    .foregroundStyle(.white)
+                    .foregroundStyle(Palette.white)
                     .padding(size * 0.2)
             }
         }

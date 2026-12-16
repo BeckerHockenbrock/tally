@@ -19,7 +19,7 @@ struct MacroChips: View {
     private func chip(_ grams: Double, _ color: Color) -> some View {
         HStack(spacing: 4) {
             Circle().fill(color).frame(width: 6, height: 6)
-            Text("\(Int(grams.rounded()))g").foregroundStyle(Color(white: 0.75))
+            Text("\(Int(grams.rounded()))g").foregroundStyle(Palette.white.opacity(0.8))
                 .contentTransition(.numericText())
                 .animation(.snappy, value: grams)
         }

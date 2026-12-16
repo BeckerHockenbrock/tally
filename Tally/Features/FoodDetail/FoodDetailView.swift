@@ -64,7 +64,7 @@ struct FoodDetailView: View {
     private func form(_ food: FoodDetail) -> some View {
         let grams = (quantity ?? 0) * portion.grams
         let n = food.nutrition(grams: grams).labelRounded
-        return Form {
+        return FlatForm {
             Section {
                 HStack(spacing: 14) {
                     FoodIconView(key: food.summary.icon, brand: food.summary.brand, size: 52)
@@ -159,19 +159,22 @@ struct FoodDetailView: View {
             }
         }
         .sheet(isPresented: $editingFood) {
-            NavigationStack {
-                CustomFoodView(editing: food, barcode: FoodLibrary.saved(sourceID: sourceID, context: context)?.barcode,
-                               onSaved: { saved in
-                                   editingFood = false
-                                   reload(saved)
-                               }, onDeleted: {
-                                   editingFood = false
-                                   dismiss()
-                               })
-                .toolbar {
-                    ToolbarItem(placement: .cancellationAction) { Button("Cancel") { editingFood = false } }
+            Group {
+                NavigationStack {
+                    CustomFoodView(editing: food, barcode: FoodLibrary.saved(sourceID: sourceID, context: context)?.barcode,
+                                   onSaved: { saved in
+                                       editingFood = false
+                                       reload(saved)
+                                   }, onDeleted: {
+                                       editingFood = false
+                                       dismiss()
+                                   })
+                    .toolbar {
+                        ToolbarItem(placement: .cancellationAction) { Button("Cancel") { editingFood = false } }
+                    }
                 }
             }
+            .presentationBackground(Theme.background)
         }
         .toolbar {
             if CustomFood.isCustom(sourceID) {
@@ -188,7 +191,7 @@ struct FoodDetailView: View {
                     Label(favorite ? "Remove from favorites" : "Add to favorites",
                           systemImage: favorite ? "star.fill" : "star")
                 }
-                .tint(favorite ? .yellow : nil)
+                .tint(favorite ? Palette.yellow : nil)
                 .sensoryFeedback(.selection, trigger: favorite)
                 .accessibilityIdentifier("favorite")
             }

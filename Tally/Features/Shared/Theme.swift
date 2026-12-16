@@ -1,41 +1,52 @@
 import SwiftUI
 
-/// Tally's look: black and grays, with color only where it carries meaning (rings, macro dots, the streak flame).
+/// Tally's look: flat dark slate, with thin lines between sections instead of cards. Colors come from `Palette`,
+/// which the widgets share; color only where it carries meaning (macros, going over).
 enum Theme {
-    // MARK: Grays
+    // MARK: Surfaces
 
-    static let background = Color.black
-    /// Cards on the black background (iOS dark mode's grouped cell gray).
-    static let card = Color(white: 0.11)
-    /// Pills and buttons sitting on a card.
-    static let raised = Color(white: 0.18)
-    /// The empty part of a ring.
-    static let track = Color(white: 0.2)
-    static let hairline = Color(white: 0.22)
+    static let background = Palette.slate
+    /// Small things sitting on the background: icon tiles, chips.
+    static let card = Palette.raised
+    /// Buttons and pills.
+    static let raised = Palette.raised
+    /// The empty part of a ring or bar.
+    static let track = Palette.track
+    static let hairline = Palette.line
 
     // MARK: Color
 
     /// Calories eaten: rings, the week strip.
-    static let accent = Color(red: 0.78, green: 0.96, blue: 0.29)
-    static let protein = Color(red: 1.0, green: 0.78, blue: 0.24)
-    static let carbs = Color(red: 0.31, green: 0.82, blue: 0.77)
-    static let fat = Color(red: 0.72, green: 0.55, blue: 1.0)
+    static let accent = Palette.white
+    static let protein = Palette.yellow
+    static let carbs = Palette.blue
+    static let fat = Palette.pink
     /// Over the goal, active calories and the streak flame.
-    static let over = Color(red: 1.0, green: 0.54, blue: 0.24)
+    static let over = Palette.orange
     static let active = over
     /// Resting calories in the Expenditure ring, and a goal shown as a ring.
-    static let neutral = Color(white: 0.85)
+    static let neutral = Palette.gray
 }
 
-extension View {
-    /// A rounded dark-gray card.
-    func card(padding: CGFloat = 16, radius: CGFloat = 22) -> some View {
-        self.padding(padding)
-            .background(Theme.card, in: RoundedRectangle(cornerRadius: radius, style: .continuous))
+/// A thin line between sections, like a list separator.
+struct Hairline: View {
+    var body: some View {
+        Theme.hairline
+            .frame(height: 0.5)
+            .accessibilityHidden(true)
     }
 }
 
-/// The main action on a screen: a white pill with black text.
+extension View {
+    /// A section of a screen: flat, with a thin line under it.
+    func card(padding: CGFloat = 16) -> some View {
+        self.padding(.vertical, padding)
+            .padding(.horizontal, 4)
+            .overlay(alignment: .bottom) { Hairline() }
+    }
+}
+
+/// The main action on a screen: a white pill with slate text.
 struct PrimaryButtonStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         Label(configuration: configuration)
@@ -48,11 +59,12 @@ struct PrimaryButtonStyle: ButtonStyle {
         var body: some View {
             configuration.label
                 .font(.headline)
-                .foregroundStyle(isEnabled ? Color.black : Color(white: 0.45))
+                .foregroundStyle(isEnabled ? Theme.background : Palette.gray)
                 .padding(.horizontal, 16)
                 .padding(.vertical, 8)
-                .background(isEnabled ? Color.white : Theme.raised, in: Capsule())
+                .background(isEnabled ? Palette.white : Theme.raised, in: Capsule())
                 .opacity(configuration.isPressed ? 0.75 : 1)
+                .scaleEffect(configuration.isPressed ? 0.97 : 1)
                 .animation(.easeOut(duration: 0.12), value: configuration.isPressed)
         }
     }
@@ -62,19 +74,51 @@ extension ButtonStyle where Self == PrimaryButtonStyle {
     static var primary: PrimaryButtonStyle { PrimaryButtonStyle() }
 }
 
-/// A small gray capsule, like Log on a meal card.
+/// A small gray capsule.
 struct PillButtonStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .font(.subheadline.weight(.semibold))
-            .foregroundStyle(.white)
+            .foregroundStyle(Palette.white)
             .padding(.horizontal, 16)
             .padding(.vertical, 8)
             .background(Theme.raised, in: Capsule())
             .opacity(configuration.isPressed ? 0.6 : 1)
+            .scaleEffect(configuration.isPressed ? 0.97 : 1)
+            .animation(.easeOut(duration: 0.12), value: configuration.isPressed)
     }
 }
 
 extension ButtonStyle where Self == PillButtonStyle {
     static var pill: PillButtonStyle { PillButtonStyle() }
+}
+
+/// A Form on the app's background: no gray rows behind the content. Use in place of `Form`.
+struct FlatForm<Content: View>: View {
+    @ViewBuilder var content: Content
+
+    var body: some View {
+        Form {
+            Group { content }
+                .listRowBackground(Color.clear)
+                .listRowSeparatorTint(Theme.hairline)
+        }
+        .scrollContentBackground(.hidden)
+        .background(Theme.background)
+    }
+}
+
+/// A List on the app's background, like `FlatForm`.
+struct FlatList<Content: View>: View {
+    @ViewBuilder var content: Content
+
+    var body: some View {
+        List {
+            Group { content }
+                .listRowBackground(Color.clear)
+                .listRowSeparatorTint(Theme.hairline)
+        }
+        .scrollContentBackground(.hidden)
+        .background(Theme.background)
+    }
 }

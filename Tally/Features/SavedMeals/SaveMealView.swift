@@ -14,7 +14,7 @@ struct SaveMealView: View {
 
     var body: some View {
         NavigationStack {
-            Form {
+            FlatForm {
                 Section {
                     TextField(SavedMeals.suggestedName(chosen).nilIfEmpty ?? "Meal name", text: $name)
                         .focused($nameFocused)

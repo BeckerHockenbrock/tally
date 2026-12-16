@@ -18,7 +18,7 @@ struct SavedMealView: View {
     @State private var confirmingDelete = false
 
     var body: some View {
-        Form {
+        FlatForm {
             Section("Name") {
                 TextField("Meal name", text: $name)
                     .onSubmit(commitName)
@@ -46,12 +46,15 @@ struct SavedMealView: View {
             .buttonStyle(.primary)
             .disabled(rows.isEmpty)
             .padding(.horizontal).padding(.vertical, 8)
-            .background(Color(.systemGroupedBackground))
+            .background(Theme.background)
             .accessibilityIdentifier("savedMeal.log")
         }
         .sheet(isPresented: $picking) {
-            AddFoodView(picking: MealRows.picker(name: name.isEmpty ? saved.name : name, rows: $rows,
-                                                 changed: commitItems))
+            Group {
+                AddFoodView(picking: MealRows.picker(name: name.isEmpty ? saved.name : name, rows: $rows,
+                                                     changed: commitItems))
+            }
+            .presentationBackground(Theme.background)
         }
         .confirmationDialog("Delete “\(saved.name)”?", isPresented: $confirmingDelete, titleVisibility: .visible) {
             Button("Delete meal", role: .destructive) {

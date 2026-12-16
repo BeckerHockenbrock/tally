@@ -7,7 +7,8 @@ struct QuickLogWidget: Widget {
     var body: some WidgetConfiguration {
         StaticConfiguration(kind: QuickLists.kind, provider: QuickLogProvider()) { entry in
             QuickLogView(entry: entry)
-                .containerBackground(.background, for: .widget)
+                .environment(\.colorScheme, .dark)
+                .containerBackground(Palette.slate, for: .widget)
         }
         .configurationDisplayName("Quick log")
         .description("Log what you usually have at this meal in one tap, or jump to search or the barcode scanner.")
@@ -93,7 +94,7 @@ struct QuickLogView: View {
     @ViewBuilder private var header: some View {
         HStack(spacing: 6) {
             if let last = entry.lastAdded {
-                Image(systemName: "checkmark.circle.fill").foregroundStyle(.green)
+                Image(systemName: "checkmark.circle.fill").foregroundStyle(Palette.white)
                 Text("Added \(last.name)")
                     .font(.subheadline.weight(.semibold)).lineLimit(1)
                 Spacer(minLength: 4)
@@ -101,13 +102,13 @@ struct QuickLogView: View {
                     Text("Undo").font(.subheadline.weight(.semibold))
                 }
                 .buttonStyle(.plain)
-                .foregroundStyle(Color.accentColor)
+                .foregroundStyle(Palette.white)
             } else {
                 Label(entry.meal.title, systemImage: entry.meal.icon)
                     .font(.subheadline.weight(.semibold))
                     .lineLimit(1)
                 Text(leftText)
-                    .font(.caption).foregroundStyle(entry.today.isOver ? Color.orange : .secondary)
+                    .font(.caption).foregroundStyle(entry.today.isOver ? Palette.orange : .secondary)
                     .monospacedDigit().lineLimit(1)
                 Spacer(minLength: 4)
                 openButton(.search, "magnifyingglass", "Search foods")
@@ -128,7 +129,7 @@ struct QuickLogView: View {
                 .background(.fill.tertiary, in: Capsule())
         }
         .buttonStyle(.plain)
-        .foregroundStyle(Color.accentColor)
+        .foregroundStyle(Palette.white)
         .accessibilityLabel(label)
     }
 
@@ -144,7 +145,7 @@ struct QuickLogView: View {
                 Spacer(minLength: 0)
                 Image(systemName: "plus.circle.fill")
                     .font(.title3)
-                    .foregroundStyle(Color.accentColor)
+                    .foregroundStyle(Palette.white)
             }
             .padding(.horizontal, 10)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)

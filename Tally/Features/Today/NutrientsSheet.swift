@@ -29,7 +29,7 @@ struct NutrientsSheet: View {
         // The coverage most nutrients share is said once, under the picker; rows only note a different one.
         let common = Self.mostCommon(Micronutrient.allCases.map { coverage.label($0, whose: whose) })
         NavigationStack {
-            List {
+            FlatList {
                 Section {
                     Picker("Period", selection: $span) {
                         Text(Calendar.current.isDateInToday(day) ? "Today" : day.formatted(.dateTime.month(.abbreviated).day()))

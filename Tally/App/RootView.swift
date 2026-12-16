@@ -48,7 +48,10 @@ struct RootView: View {
             if new == .active, let screen = AppRoute.take() { open(screen) }
         }
         .sheet(item: $addingTo, onDismiss: { addStart = .browse }) { meal in
-            AddFoodView(day: day, meal: meal, start: addStart)
+            Group {
+                AddFoodView(day: day, meal: meal, start: addStart)
+            }
+            .presentationBackground(Theme.background)
         }
     }
 
@@ -102,11 +105,11 @@ private struct TabBar: View {
                             Image(systemName: t.icon).font(.system(size: 18, weight: .semibold))
                             Text(t.title).font(.caption2.weight(.medium))
                         }
-                        .foregroundStyle(tab == t ? Color.white : Color(white: 0.55))
+                        .foregroundStyle(tab == t ? Palette.white : Palette.gray)
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, 8)
                         .background {
-                            if tab == t { Capsule().fill(Theme.raised) }
+                            if tab == t { Capsule().fill(Palette.barSelected) }
                         }
                         .contentShape(Capsule())
                     }
@@ -116,28 +119,29 @@ private struct TabBar: View {
                 }
             }
             .padding(5)
-            .background(Color(white: 0.1).opacity(0.94), in: Capsule())
+            .background(Palette.bar, in: Capsule())
             .overlay(Capsule().strokeBorder(Theme.hairline, lineWidth: 0.5))
 
             Button(action: add) {
                 Image(systemName: "plus")
                     .font(.system(size: 24, weight: .semibold))
-                    .foregroundStyle(.black)
+                    .foregroundStyle(Theme.background)
                     .frame(width: 60, height: 60)
-                    .background(.white, in: Circle())
+                    .background(Palette.white, in: Circle())
             }
             .buttonStyle(.plain)
             .accessibilityLabel("Add food")
             .accessibilityIdentifier("addFood")
         }
         .sensoryFeedback(.selection, trigger: tab)
-        .shadow(color: .black.opacity(0.7), radius: 14, y: 4)
+        .shadow(color: .black.opacity(0.35), radius: 14, y: 4)
         .padding(.horizontal, 16)
         .padding(.top, 8)
         .padding(.bottom, 2)
         .background(alignment: .bottom) {
             // Fades the content out under the bar.
-            LinearGradient(colors: [.black.opacity(0), .black.opacity(0.9)], startPoint: .top, endPoint: .bottom)
+            LinearGradient(colors: [Theme.background.opacity(0), Theme.background.opacity(0.95)],
+                           startPoint: .top, endPoint: .bottom)
                 .ignoresSafeArea()
                 .allowsHitTesting(false)
         }
@@ -161,7 +165,7 @@ private struct ComingSoonView: View {
         VStack(spacing: 14) {
             Image(systemName: tab.icon)
                 .font(.system(size: 40, weight: .semibold))
-                .foregroundStyle(Color(white: 0.4))
+                .foregroundStyle(Palette.gray)
             Text(tab.title).font(.title2.bold())
             Text(text).font(.subheadline).foregroundStyle(.secondary).multilineTextAlignment(.center)
             Text("Coming soon")
