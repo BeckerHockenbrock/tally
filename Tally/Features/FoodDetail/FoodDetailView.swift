@@ -1,3 +1,4 @@
+import AppIntents
 import SwiftUI
 import SwiftData
 
@@ -52,6 +53,10 @@ struct FoodDetailView: View {
         .navigationTitle(isEditing ? "Edit entry" : isPicking ? "Add to meal" : "Add food")
         .navigationBarTitleDisplayMode(.inline)
         .task { await load() }
+        // Siri can act on the food you're looking at: "log this to dinner", "how much protein is in this".
+        .userActivity("com.tally.food", element: food?.summary) { summary, activity in
+            FoodEntity.activity(activity, for: summary)
+        }
     }
 
     private var isEditing: Bool { if case .edit = mode { true } else { false } }

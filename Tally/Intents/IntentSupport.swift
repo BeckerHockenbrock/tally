@@ -20,6 +20,8 @@ enum IntentEnvironment {
     static var understand: @MainActor (String) async -> SpokenMeal = { await MealUnderstanding.parse($0) }
     /// Whether to show what's about to be logged and wait for a yes (off in tests, which have no Siri).
     static var confirms = true
+    /// Whether an intent may bring Tally to the front (off in tests).
+    static var canOpenApp = true
 
     /// The diary writer, with the widget's queue brought in.
     static func ready() -> DiaryActions {

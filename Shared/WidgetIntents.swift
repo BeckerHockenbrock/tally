@@ -36,21 +36,25 @@ enum AppRoute {
     static let notification = Notification.Name("TallyOpenScreen")
 
     static let mealKey = "route.meal"
+    static let queryKey = "route.query"
 
     /// `meal`: which meal Add Food opens on (a meal reminder's), instead of the one for the time of day.
-    static func request(_ screen: TallyScreen, meal: Meal? = nil, defaults: UserDefaults = AppGroup.defaults) {
+    /// `query`: words to search for in Add Food (what Siri couldn't find).
+    static func request(_ screen: TallyScreen, meal: Meal? = nil, query: String? = nil,
+                        defaults: UserDefaults = AppGroup.defaults) {
         defaults.set(screen.rawValue, forKey: key)
         if let meal { defaults.set(meal.rawValue, forKey: mealKey) } else { defaults.removeObject(forKey: mealKey) }
+        if let query { defaults.set(query, forKey: queryKey) } else { defaults.removeObject(forKey: queryKey) }
         NotificationCenter.default.post(name: notification, object: nil)
     }
 
     /// The waiting request, cleared so it's handled once.
-    static func take(defaults: UserDefaults = AppGroup.defaults) -> (screen: TallyScreen, meal: Meal?)? {
+    static func take(defaults: UserDefaults = AppGroup.defaults) -> (screen: TallyScreen, meal: Meal?, query: String?)? {
         guard let raw = defaults.string(forKey: key), let screen = TallyScreen(rawValue: raw) else { return nil }
         let meal = defaults.string(forKey: mealKey).flatMap(Meal.init(rawValue:))
-        defaults.removeObject(forKey: key)
-        defaults.removeObject(forKey: mealKey)
-        return (screen, meal)
+        let query = defaults.string(forKey: queryKey)
+        for k in [key, mealKey, queryKey] { defaults.removeObject(forKey: k) }
+        return (screen, meal, query)
     }
 }
 

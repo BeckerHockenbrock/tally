@@ -42,11 +42,12 @@ struct AddFoodView: View {
     enum Start { case browse, search, scan }
     private var start = Start.browse
 
-    init(day: Date, meal: Meal, start: Start = .browse) {
+    init(day: Date, meal: Meal, start: Start = .browse, query: String = "") {
         self.day = day
         picker = nil
         self.start = start
         _meal = State(initialValue: meal)
+        _query = State(initialValue: query)
     }
 
     /// Picks foods for a saved meal: "+" and Food Detail add to it, and nothing is logged.

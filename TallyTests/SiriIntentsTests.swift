@@ -32,6 +32,7 @@ final class SiriIntentsTests {
         IntentEnvironment.saveWeightToHealth = { _ in }
         IntentEnvironment.understand = { MealParser.parse($0) }
         IntentEnvironment.confirms = false
+        IntentEnvironment.canOpenApp = false
     }
 
     deinit { UserDefaults().removePersistentDomain(forName: suite) }
@@ -295,6 +296,52 @@ final class SiriIntentsTests {
 
         let dish = await MealResolver.resolve(MealParser.parse("mac and cheese"), context: context, now: now)
         #expect(dish.found.count == 1, "\(dish.found.map(\.name))")
+    }
+
+    // MARK: Apple Intelligence and the screen
+
+    @Test func modelOutputKeepsOnlyFoodsThatWereSaid() {
+        let generated = GeneratedMeal(meal: "Breakfast", items: [
+            GeneratedItem(name: "Egg", quantity: 2, unit: ""),
+            GeneratedItem(name: "toast", quantity: 0, unit: "slices"),
+            // Made up: nothing like it was said.
+            GeneratedItem(name: "orange juice", quantity: 1, unit: "glass"),
+        ])
+        let meal = MealUnderstanding.spokenMeal(generated, said: "two eggs and some toast for breakfast")
+        #expect(meal.meal == .breakfast)
+        #expect(meal.items == [SpokenItem(name: "egg", quantity: 2, unit: nil),
+                               SpokenItem(name: "toast", quantity: nil, unit: "slice")])
+        #expect(meal.groups.count == 2)
+        #expect(MealUnderstanding.spokenMeal(GeneratedMeal(meal: "snack", items: []), said: "x").meal == .snacks)
+    }
+
+    @Test func nothingFoundOpensAddFoodSearching() async throws {
+        await #expect(throws: TallyIntentError.self) {
+            try await DescribeMealIntent(text: "a zzqx blorp").perform()
+        }
+        let defaults = UserDefaults(suiteName: suite)!
+        AppRoute.request(.search, meal: .dinner, query: "zzqx blorp", defaults: defaults)
+        let route = try #require(AppRoute.take(defaults: defaults))
+        #expect(route.screen == .search)
+        #expect(route.meal == .dinner)
+        #expect(route.query == "zzqx blorp")
+        #expect(AppRoute.take(defaults: defaults) == nil)
+    }
+
+    @Test func aFoodOnScreenKnowsItsServing() {
+        let summary = FoodSummary(id: 0, sourceID: "t:banana", name: "Banana", brand: nil, kind: "", source: "",
+                                  kcal: 89, protein: 1.1, carbs: 22.8, fat: 0.3,
+                                  defaultPortion: Portion(label: "1 medium", grams: 118))
+        let food = FoodEntity(summary)
+        #expect(food.serving == "1 medium")
+        #expect(food.calories == 110)
+        #expect(food.protein == 1.3)
+        #expect(IntentSpeech.nutrition(food)
+                == "Banana, 1 medium: 110 calories, 1.3 grams of protein, 26.9 grams of carbs and 0.4 grams of fat.")
+
+        let activity = NSUserActivity(activityType: "com.tally.food")
+        FoodEntity.activity(activity, for: summary)
+        #expect(activity.appEntityIdentifier == EntityIdentifier(for: FoodEntity.self, identifier: "t:banana"))
     }
 
     // MARK: Speech

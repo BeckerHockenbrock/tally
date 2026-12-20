@@ -14,12 +14,32 @@ struct FoodEntity: AppEntity, IndexedEntity {
     var brand: String?
     /// "1 medium · 105 kcal", as Add Food lists it.
     var detail: String
+    /// The numbers for one serving (the food's first portion, else 100 g), so Siri can answer
+    /// "how much protein is in this" about a food on screen.
+    @Property(title: "Serving") var serving: String
+    @Property(title: "Calories") var calories: Int
+    @Property(title: "Protein (g)") var protein: Double
+    @Property(title: "Carbs (g)") var carbs: Double
+    @Property(title: "Fat (g)") var fat: Double
 
     init(_ summary: FoodSummary) {
         id = summary.sourceID
         brand = summary.brand
         detail = summary.subtitle
         name = summary.name
+        let portion = summary.defaultPortion ?? Portion(label: "100 g", grams: 100)
+        let f = portion.grams / 100
+        serving = portion.label
+        calories = Int(Nutrition.labelKcal(summary.kcal * f))
+        protein = (summary.protein * f * 10).rounded() / 10
+        carbs = (summary.carbs * f * 10).rounded() / 10
+        fat = (summary.fat * f * 10).rounded() / 10
+    }
+
+    /// Siri and Shortcuts can refer to the food Food Detail is showing ("log this to dinner").
+    static func activity(_ activity: NSUserActivity, for summary: FoodSummary) {
+        activity.title = summary.name
+        activity.appEntityIdentifier = EntityIdentifier(for: FoodEntity.self, identifier: summary.sourceID)
     }
 
     var displayRepresentation: DisplayRepresentation {

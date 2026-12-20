@@ -51,6 +51,7 @@ struct LogFoodIntent: AppIntent {
 /// (Apple Intelligence or plain rules split the sentence; the numbers always come from Tally). Anything less than
 /// a clear single food is shown first to confirm.
 struct DescribeMealIntent: AppIntent {
+    static let supportedModes: IntentModes = [.background, .foreground(.dynamic)]
     static let title: LocalizedStringResource = "Log What I Ate"
     static let description = IntentDescription(
         "Logs foods from a sentence, like \"two eggs, toast with butter and a coffee for breakfast\". Tally finds each in its food database, with the amount you said or last time's.",
@@ -73,7 +74,15 @@ struct DescribeMealIntent: AppIntent {
         let actions = IntentEnvironment.ready()
         let spoken = await IntentEnvironment.understand(text)
         let result = await MealResolver.resolve(spoken, context: actions.context, now: actions.now())
-        guard !result.found.isEmpty else { throw TallyIntentError.notUnderstood(text) }
+        guard !result.found.isEmpty else {
+            // Nothing matched: open Add Food searching for what was said, to pick or create it there.
+            guard IntentEnvironment.canOpenApp else { throw TallyIntentError.notUnderstood(text) }
+            let query = spoken.items.first?.name ?? text
+            AppRoute.request(.search, meal: meal?.meal ?? spoken.meal, query: query)
+            try await continueInForeground("I couldn't find \(query). Opening Tally to search for it.",
+                                           alwaysConfirm: false)
+            throw TallyIntentError.notUnderstood(text)
+        }
         let target = meal?.meal ?? spoken.meal ?? actions.currentMeal
         if !(result.allClear && result.found.count == 1) {
             if IntentEnvironment.confirms {
@@ -248,6 +257,26 @@ struct UndoLogIntent: AppIntent {
 
 // MARK: Reading
 
+/// "How much protein is in this?" about the food on screen, or any food.
+struct FoodNutritionIntent: AppIntent {
+    static let title: LocalizedStringResource = "Food Nutrition"
+    static let description = IntentDescription(
+        "Says the calories, protein, carbs and fat in a serving of a food.",
+        categoryName: "Foods", searchKeywords: ["protein", "calories", "carbs", "fat", "macros", "nutrition", "how much"])
+
+    @Parameter(title: "Food", requestValueDialog: "Which food?") var food: FoodEntity
+
+    static var parameterSummary: some ParameterSummary { Summary("Nutrition of \(\.$food)") }
+
+    init() {}
+    init(food: FoodEntity) { self.food = food }
+
+    @MainActor
+    func perform() async throws -> some IntentResult & ReturnsValue<FoodEntity> & ProvidesDialog {
+        .result(value: food, dialog: "\(IntentSpeech.nutrition(food))")
+    }
+}
+
 struct CaloriesLeftIntent: AppIntent {
     static let title: LocalizedStringResource = "Calories Left Today"
     static let description = IntentDescription("Says how many calories and how much protein, carbs and fat are left today.",
@@ -348,6 +377,13 @@ enum IntentSpeech {
         var text = "Log \(joined) to \(meal == .snacks ? "snacks" : meal.rawValue)? \(kcal.kcalText) calories."
         if !r.missing.isEmpty { text += " I couldn't find \(r.missing.joined(separator: " or "))." }
         return text
+    }
+
+    /// "Banana, 1 medium: 110 calories, 1.3 grams of protein, 27 grams of carbs and 0.4 grams of fat."
+    static func nutrition(_ f: FoodEntity) -> String {
+        func g(_ v: Double) -> String { v.formatted(.number.precision(.fractionLength(0...1))) }
+        return "\(f.name), \(f.serving): \(f.calories) calories, \(g(f.protein)) grams of protein, "
+            + "\(g(f.carbs)) grams of carbs and \(g(f.fat)) grams of fat."
     }
 
     /// "Logged 182.4 lb."

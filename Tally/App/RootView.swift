@@ -21,6 +21,8 @@ struct RootView: View {
     @State private var addingTo: Meal?
     /// What Add Food opens to: set by the widgets and controls (search, scanner).
     @State private var addStart = AddFoodView.Start.browse
+    /// Words Add Food opens searching for (from Siri).
+    @State private var addQuery = ""
     @Environment(\.scenePhase) private var phase
 
     var body: some View {
@@ -42,14 +44,14 @@ struct RootView: View {
             if let screen = url.host().flatMap(TallyScreen.init(rawValue:)) { open(screen) }
         }
         .onReceive(NotificationCenter.default.publisher(for: AppRoute.notification)) { _ in
-            if let route = AppRoute.take() { open(route.screen, meal: route.meal) }
+            if let route = AppRoute.take() { open(route.screen, meal: route.meal, query: route.query) }
         }
         .onChange(of: phase, initial: true) { _, new in
-            if new == .active, let route = AppRoute.take() { open(route.screen, meal: route.meal) }
+            if new == .active, let route = AppRoute.take() { open(route.screen, meal: route.meal, query: route.query) }
         }
-        .sheet(item: $addingTo, onDismiss: { addStart = .browse }) { meal in
+        .sheet(item: $addingTo, onDismiss: { addStart = .browse; addQuery = "" }) { meal in
             Group {
-                AddFoodView(day: day, meal: meal, start: addStart)
+                AddFoodView(day: day, meal: meal, start: addStart, query: addQuery)
             }
             .presentationBackground(Theme.background)
         }
@@ -72,7 +74,7 @@ struct RootView: View {
     }
 
     /// Goes to a screen a widget or control asked for, on today.
-    private func open(_ screen: TallyScreen, meal: Meal? = nil) {
+    private func open(_ screen: TallyScreen, meal: Meal? = nil, query: String? = nil) {
         withAnimation(.snappy) { day = Calendar.current.startOfDay(for: .now) }
         switch screen {
         case .today:
@@ -86,6 +88,7 @@ struct RootView: View {
             guard addingTo == nil else { return }
             tab = .today
             addStart = screen == .scan ? .scan : screen == .search ? .search : .browse
+            addQuery = query ?? ""
             addingTo = meal ?? Meal.current()
         }
     }

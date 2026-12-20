@@ -305,11 +305,19 @@ Today the UI writes `LogEntry` itself and widgets queue `PendingLog`s. Siri and 
 - A spoken amount with no unit used to be dropped (the one-tap rule only knows unit labels); `SpokenAmount` handles numbers, weights and portion words ("cup" → 2 × "1/2 cup").
 - 10 App Shortcuts (the limit). Tests: 23 in `SiriIntentsTests`.
 
-#### Phase C: Apple Intelligence (1½ days, needs decision 1 and 2)
+#### Phase C: Apple Intelligence (1½ days, needs decision 1 and 2) ✅ (on-screen awareness on Food Detail only)
 - **"Log what I ate":** `DescribeMealIntent(text: String, meal: MealSlot?)`, phrase "Tell Tally what I ate". Foundation Models (`LanguageModelSession` with a `@Generable` `[ParsedItem { name, quantity, unit }]`) splits "two eggs, toast with butter and a coffee" into items; each goes through `FoodSearch` + `PortionParser` (cups/slices/large/grams). A confirmation snippet lists matches with amounts and kcal; you confirm, edit in the app, or cancel. Not available (older phone, AI off) → the intent opens Add Food with the text in the search box.
 - **On-screen awareness:** Food Detail and Today publish an `NSUserActivity` with the entity identifier, so "log this to dinner" or "how much protein is in this" works while looking at a food.
 - **Better Siri matching:** clear `IntentDescription`s, parameter summaries and synonyms on every intent and entity; Siri's language model uses these to route paraphrases ("put a coffee on my breakfast") without exact phrases.
 - Tests: parser with a stubbed model output (multi-item, units, "a couple", unknown food), fallback path when the model is unavailable.
+
+**As built (2026-12-16).** "Log what I ate" shipped with the Siri fix above. The rest:
+- **Nothing found** → Tally comes to the front (`continueInForeground`, `supportedModes` background + dynamic foreground) with Add Food searching for the first food said, on the meal said. `AppRoute` carries the query.
+- **On-screen awareness:** Food Detail publishes an `NSUserActivity` with the food's `appEntityIdentifier`, so "log this to dinner" fills `LogFoodIntent` and "how much protein is in this" runs the new `FoodNutritionIntent` (not an App Shortcut: the 10 are taken; Siri reaches it through its description and the entity). `FoodEntity` now has serving, calories, protein, carbs and fat as properties. Today has no entity to publish (a day isn't one), so it's left out.
+- **Model output is checked:** a food the model names with no word of it in the sentence is dropped.
+- Tests: 26 in `SiriIntentsTests`.
+
+**To check on the phone:** open a food and say "log this to dinner" and "how much protein is in this"; "Log food in Tally" → a made-up food opens Add Food searching for it.
 
 #### Phase D: Notifications (2 days) ✅ (except background refresh and the grocery-pack notification)
 **Infrastructure**

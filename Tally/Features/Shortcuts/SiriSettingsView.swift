@@ -29,7 +29,7 @@ struct SiriSettingsView: View {
             } header: {
                 Text("Say to Siri")
             } footer: {
-                Text("After \u{201C}Log what I ate\u{201D}, say it however you like: \u{201C}two eggs and toast with butter for breakfast\u{201D}. Tally shows what it found before logging. Foods you've logged before also work by name, at last time's amount.")
+                Text("After \u{201C}Log what I ate\u{201D}, say it however you like: \u{201C}two eggs and toast with butter for breakfast\u{201D}. Tally shows what it found before logging. Foods you've logged before also work by name, at last time's amount. While a food is open, ask Siri to \u{201C}log this to dinner\u{201D} or \u{201C}how much protein is in this\u{201D}.")
             }
             Section {
                 ShortcutsLink()
