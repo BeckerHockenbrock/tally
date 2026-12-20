@@ -1,0 +1,552 @@
+# Which icon a food's name gets. One icon per line: <icon key><TAB>phrases, comma-separated.
+# Read by the app (FoodIcons.swift) and by scripts/food_icons.py, which share the matching rules:
+# lowercase, accents and apostrophes dropped, "&" read as "and", "(...)" ignored. Write phrases singular:
+# a name's word also matches without a final "s" or "es", or with "ies" read as "y" ("berries" is "berry").
+# The name's first comma part with a match wins (later parts are details: "Pizza, pepperoni"); inside it, the
+# match ending furthest right wins ("chicken sandwich" is a sandwich), then the longest ("peanut butter cup").
+# Words after "with", "in", "on"... don't count ("Pasta with meat sauce" is pasta).
+# Icon keys are asset names (food.<key>); scripts/fetch_food_icons.py says which drawing each one uses.
+
+# Fruit
+apple	apple, red delicious, gala, fuji, granny smith, honeycrisp, quince
+apple-slice	apple slice, sliced apple, apple chip, apple ring
+applesauce	applesauce, apple sauce, apple butter, fruit puree, fruit pouch, gogo squeez
+fruit-basket	fruit, mixed fruit, fruit salad, fruit medley, fruit platter, fruit tray, fruit mix
+fruit-cup	fruit cup, fruit cocktail, mandarin orange cup, peach cup, diced peach, canned fruit
+dried-fruit	dried fruit, dried apple, dried mango, dried apricot, dried fruit mix, freeze dried fruit
+raisin	raisin, sultana, golden raisin, currant
+prune	prune, dried plum
+banana	banana, banana chip
+plantain	plantain, tostone, maduro
+avocado	avocado
+berries	berry, mixed berry, boysenberry, gooseberry, acai, goji, elderberry, mulberry, huckleberry, lingonberry, berry medley
+strawberry	strawberry
+blueberry	blueberry
+raspberry	raspberry
+blackberry	blackberry
+cranberry	cranberry, craisin, dried cranberry
+cherry	cherry, maraschino
+grape	grape
+citrus	orange, navel orange, blood orange, pomelo, kumquat
+orange-slice	orange slice, mandarin orange, orange segment
+tangerine	tangerine, clementine, mandarin, satsuma, cutie, halo
+lemon	lemon, lemon juice, lemon zest
+lime	lime, lime juice, key lime
+grapefruit	grapefruit
+melon	melon, cantaloupe, honeydew, muskmelon
+watermelon	watermelon
+pineapple	pineapple
+mango	mango
+papaya	papaya, guava
+peach	peach, nectarine
+apricot	apricot
+plum	plum
+pear	pear, asian pear
+kiwi	kiwi, kiwifruit
+coconut	coconut, shredded coconut, coconut flake
+date	date, medjool, tamarind
+fig	fig
+pomegranate	pomegranate, pomegranate aril
+passion-fruit	passion fruit, passionfruit, maracuya
+dragon-fruit	dragon fruit, dragonfruit, pitaya
+lychee	lychee, litchi, rambutan, longan
+persimmon	persimmon
+jackfruit	jackfruit, durian, breadfruit
+starfruit	starfruit, star fruit, carambola
+fruit-snack	fruit snack, fruit gummy, fruit roll up, fruit leather, fruit by the foot, welchs fruit snack
+
+# Vegetables
+mixed-vegetables	vegetable, veggie, mixed vegetable, vegetable medley, stir fry vegetable, frozen vegetable, vegetable blend, steamed vegetable, roasted vegetable, giardiniera
+carrot	carrot, baby carrot, parsnip
+broccoli	broccoli, broccolini, broccoli floret
+cauliflower	cauliflower, romanesco, cauliflower rice, riced cauliflower
+brussels-sprouts	brussels sprout, brussel sprout
+greens	greens, leafy green, chard, swiss chard, collard, collard green, mustard green, turnip green, watercress, endive, escarole, microgreen
+lettuce	lettuce, romaine, iceberg, butter lettuce, spring mix, mixed green, salad green, arugula, radicchio, rocket
+spinach	spinach, baby spinach, creamed spinach
+kale	kale, lacinato
+cabbage	cabbage, red cabbage, napa cabbage
+bok-choy	bok choy, pak choi, baby bok choy
+salad	salad, caesar, cobb, garden salad, side salad, house salad, salad kit, chopped salad, wedge salad
+coleslaw	coleslaw, slaw, cole slaw
+mushroom	mushroom, portobello, shiitake, cremini, oyster mushroom, button mushroom
+pepper	pepper, bell pepper, sweet pepper, red pepper, green pepper, roasted red pepper, pimento, mini pepper, stuffed pepper
+chili	chili pepper, jalapeno, chile, poblano, habanero, serrano, chipotle pepper, banana pepper, pepperoncini, hot pepper, anaheim, green chile, cherry pepper, jalapeno pepper, chile pepper, hot chili pepper, serrano pepper, habanero pepper, poblano pepper, chipotle chile
+tomato	tomato, roma tomato, sun dried tomato, diced tomato, crushed tomato, stewed tomato, tomato paste, tomato puree, tomatillo
+cherry-tomato	cherry tomato, grape tomato
+corn	corn, corn on the cob, sweet corn, hominy, elote, kernel, corn kernel, creamed corn, baby corn
+onion	onion, shallot, pearl onion, red onion, caramelized onion, fried onion, crispy onion
+green-onion	green onion, scallion, leek, chive
+garlic	garlic, roasted garlic, minced garlic, black garlic
+potato	potato, red potato, yukon gold, russet, fingerling, scalloped potato, au gratin, potato skin, roasted potato, potato wedge
+sweet-potato	sweet potato, yam, sweet potato fry
+eggplant	eggplant, aubergine, baba ganoush
+zucchini	zucchini, courgette, summer squash, yellow squash, zoodle
+cucumber	cucumber, english cucumber
+pickle	pickle, dill pickle, gherkin, pickle spear, cornichon, bread and butter pickle, dill
+olive	olive, kalamata, black olive, green olive, caper, capers
+celery	celery, celery stick
+asparagus	asparagus, asparagus spear
+green-beans	green bean, string bean, haricot vert, wax bean, snap bean
+peas	pea, green pea, sweet pea, snap pea, snow pea, sugar snap, split pea, peas and carrot
+edamame	edamame, mukimame
+artichoke	artichoke, artichoke heart, heart of palm, hearts of palm, nopales, cactus
+beet	beet, beetroot
+radish	radish, daikon
+turnip	turnip, rutabaga, kohlrabi, celeriac, jicama, taro, cassava, yuca, lotus root, chayote, fennel, fennel bulb
+pumpkin	pumpkin, pumpkin puree, canned pumpkin
+squash	squash, butternut, butternut squash, acorn squash, spaghetti squash, winter squash, kabocha, delicata
+okra	okra, fried okra
+ginger	ginger, ginger root, pickled ginger, gari
+sprout	sprout, bean sprout, alfalfa, alfalfa sprout, mung bean sprout
+herb	herb, basil, parsley, cilantro, rosemary, thyme, oregano, sage, tarragon, bay leaf, leaf, lemongrass, fresh herb
+mint	mint, peppermint leaf, spearmint
+seaweed	seaweed, nori, kelp, wakame, seaweed snack, seaweed salad, kombu
+sauerkraut	sauerkraut, kraut
+kimchi	kimchi, kimchee
+
+# Beans, nuts, seeds
+beans	bean, black bean, pinto bean, kidney bean, baked bean, refried bean, navy bean, cannellini, great northern bean, lima bean, butter bean, legume, mixed bean, bean dip, pork and bean, borracho bean, charro bean, natto
+chickpeas	chickpea, garbanzo, garbanzo bean, chana, roasted chickpea
+lentils	lentil, dal, dahl, daal, red lentil
+hummus	hummus, hommus
+soybean	soybean, soy nut, roasted soybean
+tofu	tofu, bean curd, seitan, meat substitute, plant based chicken, plant based meat, sofritas
+tempeh	tempeh
+falafel	falafel
+nut	nut, mixed nut, nut mix, deluxe mixed nut, brazil nut, pine nut, nut cluster, nut bar
+almond	almond, marcona, almond slice, slivered almond
+peanut	peanut, boiled peanut, honey roasted peanut, peanut brittle
+cashew	cashew
+pistachio	pistachio
+walnut	walnut, candied walnut
+pecan	pecan, candied pecan
+hazelnut	hazelnut, filbert
+macadamia	macadamia
+chestnut	chestnut, water chestnut, acorn
+sunflower-seeds	sunflower seed, sunflower kernel, seed, mixed seed, hemp seed, hemp heart, flaxseed, flax, flax seed, ground flax
+pumpkin-seeds	pumpkin seed, pepita
+chia	chia, chia seed, chia pudding
+sesame	sesame, sesame seed
+trail-mix	trail mix, snack mix, chex mix, party mix, gorp, nut and fruit mix
+peanut-butter	peanut butter, pb, powdered peanut butter, pb2, peanut spread
+nut-butter	almond butter, nut butter, cashew butter, sunflower butter, sunbutter, seed butter, sun butter, cookie butter, biscoff spread
+chocolate-spread	nutella, hazelnut spread, chocolate spread, chocolate hazelnut spread
+
+# Meat
+steak	steak, sirloin, ribeye, rib eye, filet mignon, filet, ny strip, strip steak, flank, flank steak, tri tip, carne asada, skirt steak, hanger steak, t bone, porterhouse, round steak, cube steak, chicken fried steak, country fried steak
+meat	meat, organ, kidney, tongue, oxtail, game, beef, beef tip, stew meat, beef and broccoli, mongolian beef, bulgogi, barbacoa, shredded beef, beef stew meat, chuck, veal, ground veal, rabbit, bison, buffalo meat, scrapple, thuringer, goat meat
+ground-beef	ground beef, hamburger meat, ground meat, ground turkey, ground chicken, ground pork, ground lamb, ground bison, taco meat, mince, minced beef, lean ground beef
+burger-patty	patty, beef patty, burger patty, sausage patty, turkey patty, hamburger patty
+meatball	meatball, swedish meatball, turkey meatball, meatball sub
+meatloaf	meatloaf, meat loaf
+roast	roast, roast beef, pot roast, chuck roast, prime rib, sunday roast, sliced roast beef, eye of round, top round, bottom round
+brisket	brisket, burnt end, corned beef, pastrami, smoked brisket
+ribs	rib, spare rib, baby back rib, short rib, rib tip, riblet, bbq rib, st louis rib, beef rib
+lamb	lamb, mutton, goat, leg of lamb, rack of lamb, lamb shank
+lamb-chop	lamb chop, lamb loin chop, lamb rib chop
+venison	venison, elk, deer, game meat
+liver	liver, chicken liver, beef liver, liverwurst, pate, foie gras
+pork	pork, pork loin, pork tenderloin, tenderloin, pulled pork, carnitas, pork belly, pork shoulder, pork roast, char siu, pork butt, roast pork, bbq pork
+pork-chop	pork chop, chop, boneless pork chop, bone in pork chop
+ham	ham, prosciutto, canadian bacon, spiral ham, honey ham, black forest ham, deli ham, ham steak, serrano ham, capicola
+bacon	bacon, turkey bacon, pancetta, bacon bit, bacon strip, thick cut bacon
+sausage	sausage, link, sausage link, breakfast sausage, italian sausage, bratwurst, brat, kielbasa, andouille, knockwurst, bangers, boudin, polish sausage, smoked sausage, chicken sausage
+hot-dog	hot dog, hotdog, frankfurter, frank, wiener, coney, chili dog, beef frank, footlong, pig in a blanket
+corn-dog	corn dog, corndog, mini corn dog
+pepperoni	pepperoni, turkey pepperoni
+salami	salami, salame, soppressata, genoa, mortadella, sopressata, cacciatore
+deli-meat	cold cut, deli meat, luncheon meat, lunch meat, bologna, sliced turkey, turkey breast deli, deli turkey, spam, oven roasted turkey breast, smoked turkey breast, deli chicken
+jerky	jerky, beef jerky, turkey jerky, biltong
+meat-stick	meat stick, beef stick, slim jim, snack stick, smoked stick, jack links stick, chomps, sausage stick
+chorizo	chorizo, longaniza, kabanos
+kebab	kebab, kabob, kebob, skewer, shish kebab, satay, souvlaki, yakitori
+gyro	gyro, shawarma, doner, doner kebab, gyro meat
+turkey	turkey, roast turkey, whole turkey, turkey breast, smoked turkey, thanksgiving turkey, cornish hen
+turkey-leg	turkey leg, turkey drumstick, turkey wing
+chicken	chicken, rotisserie, rotisserie chicken, roast chicken, whole chicken, chicken half, poultry, grilled chicken, baked chicken, roasted chicken, chicken quarter, chicken thigh, thigh, chicken leg quarter
+drumstick	drumstick, chicken drumstick, chicken leg, leg
+chicken-wings	wing, chicken wing, buffalo wing, boneless wing, hot wing, wingette, flat, wing ding
+chicken-breast	breast, chicken breast, chicken breast fillet, chicken cutlet, cutlet, schnitzel, katsu, chicken fillet, grilled chicken breast
+nuggets	nugget, mcnugget, chicken nugget, chicken bite, popcorn chicken, dino nugget
+chicken-tenders	tender, chicken tender, chicken strip, strip, tenderloin strip, chicken finger, crispy strip, chicken fry, chicken tender meal, chick n strip
+fried-chicken	fried chicken, crispy chicken, fried chicken breast, fried chicken leg, original recipe, extra crispy, chicken bucket, kfc
+duck	duck, goose, peking duck, duck breast, quail, pheasant, game hen
+
+# Fish and seafood
+fish	fish, trout, catfish, mackerel, herring, haddock, pollock, mahi mahi, swordfish, snapper, bass, flounder, sole, perch, walleye, grouper, monkfish, orange roughy, pike, carp, smelt, whitefish, branzino, sea bass, arctic char, mahi, fried fish, whole fish, eel, unagi, halibut, rockfish, whiting, yellowtail, hamachi
+salmon	salmon, salmon fillet, salmon burger, sockeye, coho, atlantic salmon, king salmon
+smoked-salmon	lox, smoked salmon, nova, gravlax, bagel and lox
+tuna	tuna, albacore, tuna salad, ahi, chunk light, tuna pouch, tuna steak, skipjack
+canned-fish	sardine, anchovy, canned fish, kipper, smoked oyster, tinned fish
+fish-fillet	fillet, fish fillet, fish filet, filet o fish, cod, tilapia, fish portion, breaded fish, battered fish, swai, basa
+fish-sticks	fish stick, fish finger, fish nugget
+fish-and-chips	fish and chip, fish n chip
+shrimp	shrimp, prawn, shrimp cocktail, popcorn shrimp, shrimp scampi, scampi, coconut shrimp, garlic shrimp, langostino
+crab	crab, crabmeat, crab meat, imitation crab, crab leg, king crab, snow crab, surimi, krab
+crab-cake	crab cake, fish cake, salmon cake, salmon patty
+lobster	lobster, lobster tail, lobster roll
+crawfish	crawfish, crayfish, crawdad
+oyster	oyster
+clam	clam, shellfish, cockle, conch
+mussel	mussel
+scallop	scallop, bay scallop, sea scallop
+squid	squid, calamari, fried calamari
+octopus	octopus
+caviar	caviar, roe, ikura, tobiko, fish egg
+
+# Eggs
+egg	egg, whole egg, egg yolk, large egg, poached egg, egg substitute
+eggs	eggs, dozen egg, egg carton, cage free egg, organic egg
+egg-whites	egg white, liquid egg white, egg beater, liquid egg, all whites
+fried-egg	fried egg, sunny side up, over easy, over medium, egg over easy
+boiled-egg	boiled egg, hard boiled egg, soft boiled egg, hard cooked egg, egg half, pickled egg
+scrambled-eggs	scrambled egg, scramble, egg scramble, tofu scramble
+deviled-egg	deviled egg
+omelet	omelet, omelette, frittata, egg white omelet, denver omelet, western omelet, shakshuka, huevos rancheros, egg bite, sous vide egg bite
+quiche	quiche, quiche lorraine, egg muffin cup, strata
+egg-sandwich	egg sandwich, breakfast sandwich, egg mcmuffin, mcmuffin, sausage mcmuffin, croissanwich, egg and cheese, bacon egg and cheese, sausage egg and cheese, biscuit sandwich, mcgriddle, egg and cheese biscuit
+
+# Dairy
+milk	milk, whole milk, skim milk, fat free milk, lowfat milk, 2 percent milk, lactaid, fairlife, evaporated milk, condensed milk, raw milk, goat milk, ultra filtered milk, milk alternative, buttermilk, low fat buttermilk
+milk-carton	milk carton, milk box, school milk
+chocolate-milk	chocolate milk, strawberry milk, flavored milk, chocolate milk drink, nesquik, yoohoo, yoo hoo
+plant-milk	almond milk, oat milk, soy milk, rice milk, cashew milk, coconut milk, pea milk, almondmilk, oatmilk, soymilk, plant milk, macadamia milk, hemp milk, oat beverage, almond beverage, silk, oatly
+cream	cream, heavy cream, heavy whipping cream, whipping cream, light cream, clotted cream, creme fraiche
+creamer	creamer, coffee creamer, coffee mate, international delight, non dairy creamer, coffee whitener, oat creamer, almond creamer
+half-and-half	half and half, half n half
+butter	butter, ghee, salted butter, unsalted butter, garlic butter, honey butter, whipped butter
+margarine	margarine, spread, buttery spread, shortening, lard, vegetable spread, i cant believe, country crock, smart balance
+cheese	cheese, cheddar, swiss, provolone, gouda, goat cheese, blue cheese, ricotta, american cheese, pepper jack, colby, monterey jack, havarti, halloumi, queso fresco, paneer, cheese curd, babybel, cheez whiz, velveeta, cheese ball, gruyere, manchego, muenster, fontina, colby jack, cheese block, shredded cheese, mexican blend, cheese cube, cheese snack, laughing cow, pimento cheese, cheese dip, queso
+cheese-slice	cheese slice, sliced cheese, american slice, kraft single
+string-cheese	string cheese, cheese stick, mozzarella string, cheese string, twist cheese
+cream-cheese	cream cheese, cream cheese spread, neufchatel, philadelphia, schmear, whipped cream cheese, mascarpone
+cottage-cheese	cottage cheese, farmer cheese, ricotta cheese, quark
+mozzarella	mozzarella, fresh mozzarella, burrata, bocconcini, mozzarella ball, ciliegine
+parmesan	parmesan, parmigiano, parmigiano reggiano, grated cheese, pecorino, romano, asiago, grana padano, grated parmesan
+brie	brie, camembert, triple cream, soft cheese
+feta	feta, crumbled feta, cotija, crumble cheese, blue cheese crumble, goat cheese crumble
+yogurt	yogurt, yoghurt, frozen yogurt bar, yogurt cup, light and fit, yoplait, chobani, dannon, oikos, activia
+greek-yogurt	greek yogurt, skyr, siggi, icelandic yogurt, fage, two good, triple zero, nonfat greek yogurt, plain greek yogurt
+yogurt-drink	yogurt drink, drinkable yogurt, kefir, lassi, mango lassi, ayran, yakult, probiotic drink, danactive
+sour-cream	sour cream, crema, mexican crema, light sour cream
+whipped-cream	whipped cream, whipped topping, cool whip, reddi wip, redi whip, whip cream
+eggnog	eggnog, egg nog, coquito
+parfait	parfait, yogurt parfait, fruit and yogurt parfait, acai parfait
+
+# Frozen treats
+ice-cream	ice cream, frozen custard, frozen dessert, non dairy frozen dessert, ice cream scoop, scoop
+ice-cream-cone	cone, ice cream cone, sugar cone, waffle cone, drumstick cone, cake cone
+ice-cream-bowl	ice cream bowl, ice cream cup, cup of ice cream, ice cream sundae cup
+ice-cream-pint	pint, ice cream pint, halo top, ben and jerry, ben jerry, haagen dazs, talenti, tub
+ice-cream-bar	ice cream bar, dove bar, klondike, magnum, chocolate covered ice cream, frozen bar, good humor, choco taco
+ice-cream-sandwich	ice cream sandwich, chipwich, cookie sandwich
+sundae	sundae, hot fudge sundae, banana split, mcflurry, blizzard, concrete, sundae cup
+soft-serve	soft serve, soft serve cone, dipped cone, vanilla cone, kids cone, frozen treat
+frozen-yogurt	frozen yogurt, froyo, fro yo, yogurt land, pinkberry, menchie
+gelato	gelato, sorbetto, spumoni
+sorbet	sorbet, sherbet, sherbert, italian ice, rita, water ice
+popsicle	popsicle, ice pop, freeze pop, fruit bar, frozen fruit bar, push pop, creamsicle, fudgesicle, freezer pop, otter pop, fla vor ice, paleta, outshine
+slushie	slushie, slush, icee, slurpee, frozen drink, frozen lemonade, shaved ice, snow cone, granita, frozen beverage
+
+# Bread and bakery
+bread	bread, loaf, white bread, wheat bread, whole wheat bread, multigrain bread, rye, pumpernickel, brioche, challah, sandwich bread, ciabatta, focaccia, potato bread, ezekiel, bread loaf, sprouted bread, cinnamon raisin bread, banana bread, zucchini bread, pumpkin bread
+bread-slice	bread slice, slice of bread, sliced bread
+toast	toast, avocado toast, texas toast, cinnamon toast, buttered toast, melba toast, toast slice
+sourdough	sourdough, boule, sourdough loaf, country loaf, artisan bread, sourdough bread, sourdough roll
+baguette	baguette, french bread, italian bread, sub roll, hoagie roll, demi baguette
+roll	roll, dinner roll, kaiser roll, hawaiian roll, crescent roll, yeast roll, parker house, slider bun, king hawaiian
+hamburger-bun	bun, hamburger bun, hot dog bun, burger bun, brioche bun, sandwich bun, sesame bun
+bagel	bagel, bagel thin, everything bagel, plain bagel, mini bagel, bagel chip
+croissant	croissant, pain au chocolat, chocolate croissant, crescent
+muffin	muffin, mini muffin, blueberry muffin, muffin top, bran muffin, corn muffin, banana nut muffin, chocolate chip muffin, breakfast muffin
+english-muffin	english muffin, crumpet, thomas
+biscuit	biscuit, buttermilk biscuit, flaky biscuit, drop biscuit, biscuit and gravy, grand
+scone	scone, rock cake
+pita	pita, pita bread, pita pocket, pocket bread
+naan	naan, nan, garlic naan, roti, chapati, paratha, kulcha
+tortilla	tortilla, flour tortilla, corn tortilla, street taco tortilla, low carb tortilla, tortilla wrap, mission tortilla, carb balance
+flatbread	flatbread, lavash, thin crust, flat bread, piadina, matzah bread, injera
+cornbread	cornbread, corn bread, johnnycake, hush puppy, hushpuppy, arepa
+breadstick	breadstick, bread stick, garlic knot, grissini, cheese stick bread, cheesy bread
+garlic-bread	garlic bread, garlic toast, cheesy garlic bread, bruschetta, crostini
+cinnamon-roll	cinnamon roll, cinnamon bun, sticky bun, sweet roll, cinnabon, honey bun, morning bun
+danish	danish, cheese danish, fruit danish, kolache, kolach, bear claw
+pastry	pastry, puff pastry, turnover, apple turnover, cream puff, profiterole, palmier, empanadita, sfogliatella, hand pie, kouign amann, pastelito, phyllo, phyllo dough, filo, pan dulce, concha
+toaster-pastry	toaster pastry, pop tart, poptart, toaster strudel
+strudel	strudel, apple strudel
+donut	donut, doughnut, cruller, beignet, glazed donut, cake donut, jelly donut, boston cream, long john, maple bar, paczki
+donut-holes	donut hole, doughnut hole, munchkin, timbit, donut ball
+fritter	fritter, apple fritter, corn fritter, zeppole, bunuelo
+churro	churro, churro bite, funnel cake
+eclair	eclair, chocolate eclair
+cannoli	cannoli, cannolo
+baklava	baklava
+pie	pie, apple pie, pecan pie, pumpkin pie, cherry pie, key lime pie, sweet potato pie, cream pie, pie crust, whole pie, fruit pie, meringue pie, chess pie
+pie-slice	pie slice, slice of pie, piece of pie
+tart	tart, fruit tart, egg tart, tartlet, galette, custard tart, lemon tart
+cobbler	cobbler, crumble, apple crisp, fruit crisp, peach cobbler, berry crumble, brown betty
+cake	cake, slice of cake, layer cake, chocolate cake, carrot cake, red velvet, sheet cake, coffee cake, sponge cake, angel food cake, tres leche, lava cake, bundt, cake slice, cake pop, petit four, bundt cake, pound cake slice, cake bite, mini cake
+birthday-cake	birthday cake, celebration cake, wedding cake, decorated cake
+cake-roll	cake roll, swiss roll, ho ho, yodel, jelly roll, yule log, swiss cake roll
+pound-cake	pound cake, loaf cake, lemon loaf, sara lee, marble cake, madeira
+cheesecake	cheesecake, cheese cake, new york cheesecake, cheesecake bite, cheesecake slice
+tiramisu	tiramisu, trifle, opera cake, layered dessert
+fruitcake	fruitcake, fruit cake, panettone, stollen
+cupcake	cupcake, mini cupcake, frosted cupcake, cupcake top
+brownie	brownie, blondie, fudge brownie, brownie bite, magic bar, seven layer bar
+cookie	cookie, chocolate chip cookie, sugar cookie, snickerdoodle, oatmeal cookie, shortbread, chips ahoy, fig newton, gingersnap, ginger snap, crumbl, cookie dough, soft baked cookie, butter cookie, peanut butter cookie, cookie bite, thin mint, girl scout cookie
+sandwich-cookie	sandwich cookie, oreo, creme cookie, nutter butter, hydrox, cream filled cookie, double stuf, oreo cookie, sandwich creme cookie
+wafer	wafer, nilla wafer, wafer cookie, wafer roll, pirouline, wafer bar, kit kat wafer, rolled wafer
+biscotti	biscotti, cantucci, mandelbrot
+macaron	macaron, macaroon, coconut macaroon, french macaron
+gingerbread	gingerbread, gingerbread man, gingerbread cookie, ginger cookie, lebkuchen, speculoos
+fortune-cookie	fortune cookie
+graham-cracker	graham cracker, graham, teddy graham, honey graham, graham square
+smores	smore, s more, smores, campfire smore
+pancake	pancake, flapjack, hotcake, dutch baby, blini, short stack, buttermilk pancake, protein pancake, kodiak, pancake mix, silver dollar
+waffle	waffle, eggo, belgian waffle, waffle mix, chicken and waffle, waffle stick, liege waffle
+french-toast	french toast, french toast stick, stuffed french toast, eggy bread, pain perdu
+crepe	crepe, crepes, blintz, nutella crepe
+
+# Grains, rice, pasta
+wheat	wheat, grain, bulgur, farro, millet, amaranth, buckwheat, spelt, bran, wheat germ, whole grain, ancient grain, freekeh, sorghum, teff, kamut, wheat berry
+flour	flour, all purpose flour, bread flour, almond flour, coconut flour, whole wheat flour, self rising flour, cornstarch, starch, arrowroot, tapioca, baking mix, bisquick, cake mix, brownie mix, muffin mix, masa, masa harina, cornmeal, semolina, xanthan
+rice	rice, brown rice, white rice, jasmine rice, basmati rice, wild rice, spanish rice, mexican rice, rice and bean, cilantro lime rice, coconut rice, sticky rice, sushi rice, rice pilaf, pilaf, yellow rice, dirty rice, rice side, minute rice, uncle ben
+fried-rice	fried rice, chicken fried rice, egg fried rice, shrimp fried rice, pork fried rice, house fried rice, bibimbap, nasi goreng
+rice-bowl	rice bowl, teriyaki bowl, donburi, chicken bowl, gyudon, katsudon, oyakodon, plate lunch, chicken and rice
+risotto	risotto, arborio
+paella	paella, jambalaya, arroz con pollo, biryani, pulao, pilau
+quinoa	quinoa, tri color quinoa, red quinoa
+couscous	couscous, israeli couscous, pearl couscous, tabbouleh, orzo salad
+barley	barley, pearl barley, rye berry
+oats	oat, rolled oat, steel cut oat, old fashioned oat, quick oat, oat bran, overnight oat, quaker oat
+oatmeal	oatmeal, porridge, instant oatmeal, cream of wheat, malt o meal, hot cereal, farina, congee, jook
+cereal	cereal, corn flakes, frosted flakes, rice krispies, raisin bran, special k, froot loop, lucky charm, cinnamon toast crunch, cap n crunch, chex, cheerios, honey nut cheerios, life cereal, kix, puffs cereal, frosted mini wheat, shredded wheat, cocoa puff, reese puff, golden graham, captain crunch, fruity pebbles, cocoa pebbles, kashi, cereal cup
+granola	granola, muesli, granola cluster, granola bite, granola topping
+grits	grits, polenta, cheese grits, shrimp and grits, cream of rice
+rice-cake	rice cake, quaker rice cake, puffed rice cake, corn cake, mochi rice cake, tteok, tteokbokki
+pasta	pasta, fettuccine, linguine, rigatoni, ziti, rotini, orzo, alfredo, carbonara, bolognese, manicotti, cannelloni, shell, pasta shell, farfalle, bowtie, fusilli, pappardelle, cavatappi, angel hair, capellini, pasta salad, pasta bake, baked ziti, pasta primavera, chicken alfredo, fettuccine alfredo, pasta dish, orecchiette, conchiglie, rotelle, ditalini, campanelle, gemelli, bucatini, tagliatelle
+spaghetti	spaghetti, spaghetti and meatball, spaghettio, spaghetti bolognese, spaghetti marinara
+penne	penne, penne rigate, penne alla vodka, mostaccioli
+macaroni	macaroni, elbow, elbow macaroni, elbow pasta
+mac-and-cheese	mac and cheese, macaroni and cheese, mac n cheese, kraft dinner, kraft mac, mac cheese, macaroni cheese, easy mac, velveeta shells, shells and cheese
+lasagna	lasagna, lasagne, lasagna noodle, vegetable lasagna
+ravioli	ravioli, raviolo, cheese ravioli, toasted ravioli, agnolotti
+tortellini	tortellini, tortelloni, cappelletti
+gnocchi	gnocchi, potato gnocchi, cauliflower gnocchi
+noodles	noodle, rice noodle, glass noodle, vermicelli, egg noodle, japchae, soba, cold noodle, sesame noodle, peanut noodle, dan dan noodle, singapore noodle, chow fun, drunken noodle
+ramen	ramen, tonkotsu, shoyu ramen, miso ramen, ramen bowl, spicy ramen, ramen noodle, instant ramen noodle
+instant-noodles	instant noodle, cup noodle, cup of noodle, top ramen, maruchan, nissin, instant ramen, noodle cup, buldak, shin ramyun, cup ramen, ramen noodle soup, cup noodles
+pho	pho, pho bo, pho ga, bun bo hue, vietnamese noodle soup
+udon	udon, yaki udon, kitsune udon, tempura udon, udon noodle
+lo-mein	lo mein, chow mein, yakisoba, stir fry noodle, hakka noodle, pancit
+pad-thai	pad thai, pad see ew, pad kee mao, thai noodle
+
+# Soups and dishes
+soup	soup, bisque, minestrone, gazpacho, tomato soup, chicken noodle soup, matzo ball, wonton soup, egg drop, pozole, menudo, tortilla soup, ramen soup, chicken soup, vegetable soup, lentil soup, split pea soup, french onion soup, potato soup, broccoli cheddar soup, miso, miso soup
+broth	broth, stock, bone broth, bouillon, consomme, chicken broth, beef broth, vegetable broth, bouillon cube, better than bouillon
+bread-bowl	bread bowl, chowder, clam chowder, corn chowder, soup in bread bowl
+stew	stew, beef stew, irish stew, goulash, cassoulet, ragu, ragout, bourguignon, tagine, pot au feu, chicken stew
+chili-bowl	chili, chili con carne, turkey chili, white chicken chili, vegetarian chili, chili bean, cincinnati chili, skyline
+curry	curry, tikka masala, butter chicken, korma, vindaloo, red curry, green curry, yellow curry, massaman, panang, saag, chana masala, dal makhani, palak paneer, rogan josh, japanese curry, katsu curry
+gumbo	gumbo, etouffee, seafood gumbo
+pot	hash, stroganoff, chop suey, general tso, orange chicken, kung pao, sesame chicken, sweet and sour, teriyaki, beef stroganoff, corned beef hash, sloppy joe, ropa vieja, picadillo, braise, one pot
+pot-pie	pot pie, chicken pot pie, shepherd pie, cottage pie, meat pie, savory pie, pasty, tourtiere
+casserole	casserole, bake, green bean casserole, tuna casserole, hotdish, tater tot casserole, enchilada casserole, au gratin dish, moussaka, strata casserole
+stir-fry	stir fry, stirfry, chicken stir fry, beef stir fry, vegetable stir fry, saute, wok, broccoli beef, cashew chicken, mixed vegetable stir fry
+fajita	fajita, sizzling fajita, steak fajita, chicken fajita
+bowl	bowl, grain bowl, power bowl, buddha bowl, harvest bowl, protein bowl, bowl meal, warm bowl, mediterranean bowl
+poke	poke, poke bowl, ahi poke, sushi bowl, chirashi
+burrito-bowl	burrito bowl, taco bowl, chipotle bowl, cauliflower rice bowl, southwest bowl, fiesta bowl, taco salad
+smoothie-bowl	smoothie bowl, acai bowl, pitaya bowl, playa bowl
+bento	bento, bento box, bento meal, lunch box set
+meal	meal, plate, dinner plate, entree, combo plate, platter meal, value meal, kids meal, plate lunch special
+frozen-meal	frozen meal, frozen dinner, tv dinner, lean cuisine, healthy choice, smart one, stouffer, banquet, hungry man, marie callender, frozen entree, amy kitchen, evol
+lunchbox	lunchable, lunch kit, snack pack, lunchbox, lunch box, protein box, bistro box, snack box
+takeout	takeout, take out, to go, chinese takeout, takeout box, delivery
+platter	platter, sampler, tray, party tray, combo platter, appetizer sampler, charcuterie, charcuterie board, cheese board, snack plate
+
+# Pizza, burgers, sandwiches
+pizza	pizza, whole pizza, personal pan, pizza pie, flatbread pizza, cauliflower crust, deep dish, frozen pizza, pizza crust, pizza base
+pizza-slice	pizza slice, slice of pizza, pizza by the slice, cheese pizza slice, pepperoni pizza slice, pizza roll, bagel bite, pizza bite, french bread pizza, totino
+calzone	calzone, stromboli, panzerotti, pizza pocket, hot pocket
+burger	burger, hamburger, slider, whopper, big mac, quarter pounder, mcdouble, double double, baconator, dave single, daves single, patty melt, shackburger, steakburger, smokeshack, whataburger, butterburger, frisco burger, smash burger, double, triple, bacon burger, turkey burger, mushroom swiss
+cheeseburger	cheeseburger, cheese burger, double cheeseburger, bacon cheeseburger, mcdouble cheese, junior cheeseburger, triple cheeseburger
+veggie-burger	veggie burger, plant based burger, impossible, impossible burger, beyond, beyond burger, black bean burger, garden burger, morningstar, gardenburger, quinoa burger, boca burger
+chicken-sandwich	chicken sandwich, mcchicken, chick fil a sandwich, mccrispy, crispy chicken sandwich, spicy chicken sandwich, fried chicken sandwich, grilled chicken sandwich, chicken burger, deluxe chicken sandwich, chicken club, chicken biscuit
+sandwich	sandwich, club, melt, cuban, reuben, po boy, toastie, sammie, tuna melt, peanut butter and jelly, pb and j, pbj, turkey sandwich, ham sandwich, deli sandwich, club sandwich, monte cristo, croque monsieur, cheesesteak, philly cheesesteak, french dip, banh mi, open faced sandwich
+sub	sub, hoagie, grinder, hero, footlong sub, six inch, 6 inch, sub sandwich, italian sub, meatball marinara, cold cut combo, jersey mike, subway, torta
+wrap	wrap, pita wrap, chicken wrap, crunchwrap, snack wrap, lettuce wrap, veggie wrap, caesar wrap, buffalo chicken wrap, turkey wrap, tortilla roll up, pinwheel
+panini	panini, pressed sandwich, cubano, flatbread sandwich
+grilled-cheese	grilled cheese, toasted cheese, grilled cheese sandwich, cheese toastie
+blt	blt, bacon lettuce tomato, blat
+taco	taco, tostada, chalupa, gordita, taco shell, street taco, soft taco, crunchy taco, hard taco, fish taco, birria, birria taco, doritos locos, taco supreme
+burrito	burrito, breakfast burrito, wet burrito, mission burrito, bean burrito, burrito supreme, chimichanga, frozen burrito, burrito grande, quesarito
+quesadilla	quesadilla, chicken quesadilla, cheese quesadilla, quesadilla explosion, mulita
+nachos	nacho, nachos, nacho fries, nachos bellgrande, loaded nachos, irish nacho
+enchilada	enchilada, enchiladas suizas, enchilada verde, flauta, taquito, rolled taco
+tamale	tamale, tamal
+empanada	empanada, empanadilla, beef patty jamaican, jamaican patty
+dumpling	dumpling, gyoza, shumai, siu mai, momo, mandu, xiao long bao, soup dumpling, har gow, jiaozi
+potsticker	potsticker, pot sticker, pan fried dumpling
+bao	bao, bun bao, steamed bun, pork bun, char siu bao, gua bao, bao bun
+spring-roll	spring roll, egg roll, summer roll, fresh roll, lumpia, cha gio, rice paper roll
+wonton	wonton, crab rangoon, rangoon, cream cheese wonton, fried wonton
+samosa	samosa, pakora, bhaji, onion bhaji
+pierogi	pierogi, pierogy, perogy, varenyky, pelmeni
+dim-sum	dim sum, siu mai platter, chinese dumpling basket, steamed dumpling basket
+onigiri	onigiri, rice ball, musubi, spam musubi
+sushi	sushi, nigiri, sushi combo, sushi platter, sushi set
+sushi-roll	sushi roll, maki, california roll, spicy tuna roll, dragon roll, rainbow roll, philadelphia roll, hand roll, temaki, futomaki, crunchy roll
+sashimi	sashimi, sashimi platter, crudo
+tempura	tempura, shrimp tempura, vegetable tempura, tempura roll, tonkatsu
+
+# Sides and snacks
+fries	fries, fry, french fry, french fries, waffle fry, curly fry, home fries, steak fries, poutine, chili cheese fries, shoestring fry, crinkle fry, seasoned fry, cajun fry, loaded fries, cheese fries, garlic fries, small fry, medium fry, large fry
+tater-tots	tater tot, tot, potato tot, crispy crown, potato puff, cauliflower tot
+hash-browns	hash brown, hashbrown, hash brown patty, shredded potato, potato pancake, latke, rosti
+mashed-potatoes	mashed potato, mashed potatoes and gravy, potato puree, colcannon, instant mashed potato
+baked-potato	baked potato, loaded baked potato, jacket potato, twice baked potato, stuffed potato
+potato-salad	potato salad, german potato salad, egg salad, macaroni salad, chicken salad, tuna salad sandwich spread, ambrosia
+onion-rings	onion ring, onion petal, bloomin onion, blooming onion
+mozzarella-sticks	mozzarella stick, mozzastick, fried mozzarella, cheese stick appetizer, fried cheese
+chips	chip, potato chip, crisp, pringle, frito, ruffle, lays, sun chip, pita chip, veggie straw, kettle chip, kettle cooked, baked chip, popchip, veggie chip, cassava chip, plantain chip, sweet potato chip, chip bag, takis
+tortilla-chips	tortilla chip, dorito, tostito, corn chip, tortilla strip, mission chip, on the border, multigrain tortilla chip
+cheese-puffs	cheese puff, cheeto, cheese curl, puff, corn puff, veggie puff, pirate booty, smartfood puff, hippeas, cheese crunchy, flamin hot
+pork-rinds	pork rind, chicharron, cracklin, pork crackling, pork skin
+popcorn	popcorn, kettle corn, caramel corn, microwave popcorn, skinny pop, smartfood, boom chicka pop, popcorn ball
+pretzel	pretzel, pretzel bite, pretzel rod, pretzel stick, pretzel twist snack, pretzel crisp, snyder, rold gold, soft pretzel, pretzel roll, pretzel bun, auntie anne, pretzel twist
+cracker	cracker, saltine, triscuit, wheat thin, ritz, cheez it, animal cracker, club cracker, cheese cracker, goldfish, oyster cracker, water cracker, sandwich cracker, nut thin, simple mill, mary gone
+crispbread	crispbread, crisp bread, wasa, ryvita, knackebrot, flatbread cracker, finn crisp
+matzo	matzo, matzah, matza
+rice-crackers	rice cracker, senbei, rice crisp, arare, rice chip
+rice-krispie	rice krispie treat, rice crispy treat, krispie treat, marshmallow treat, rice krispies treat
+croutons	crouton, salad topper, croutettes
+breadcrumbs	breadcrumb, bread crumb, panko, cracker crumb, crumb
+stuffing	stuffing, dressing stuffing, stove top, cornbread stuffing, bread stuffing
+bar	bar, granola bar, snack bar, cereal bar, breakfast bar, nature valley, fiber one, nutri grain, kind bar, larabar, chewy bar, nut and seed bar, fruit and nut bar, oat bar, nutrigrain, belvita, rice crispy bar
+protein-bar	protein bar, energy bar, nutrition bar, clif, clif bar, rxbar, quest bar, one bar, barebells, built bar, think thin, pure protein bar, gomacro, perfect bar, power bar, luna bar, zone bar, atkins bar
+
+# Sweets
+candy	candy, starburst, skittle, sour patch, nerds, candy corn, taffy, laffy taffy, airhead, mike and ike, swedish fish, hi chew, runts, sweet tart, smarties, conversation heart, candy piece, sour candy, mamba
+lollipop	lollipop, sucker, hard candy, jolly rancher, blow pop, tootsie pop, ring pop, dum dum, charms pop, chupa chup, lolly
+candy-cane	candy cane, peppermint stick
+gummy-bear	gummy, gummies, gummy bear, gummi, gummi bear, gummy worm, gummi worm, sour worm, haribo, goldbear, trolli, albanese, gummy ring, vitamin gummy
+jelly-beans	jelly bean, jellybean, jelly belly, gumdrop, gum drop, jelly candy
+licorice	licorice, twizzler, red vine, liquorice, nibs
+chocolate	chocolate, dark chocolate, milk chocolate, cocoa nib, hershey, kisses, m and m, ferrero rocher, rolo, whopper candy, peppermint patty, chocolate covered, chocolate square, ghirardelli, lindt, reese, peanut butter cup, chocolate candy, chocolate bark, bark, chocolate coin
+chocolate-bar	chocolate bar, candy bar, kit kat, snickers, twix, milky way, three musketeer, butterfinger, almond joy, mounds, crunch bar, baby ruth, toblerone, hershey bar, payday, 100 grand, heath bar, chocolate wafer bar, cadbury bar, snickers bar, twix bar, kit kat bar, milky way bar, butterfinger bar
+truffle	truffle, chocolate truffle, bonbon, praline, lindor, buckeye, cake truffle, rum ball
+chocolate-chips	chocolate chip, chocolate morsel, morsel, baking chip, chocolate chunk, carob chip
+cocoa	cocoa, cocoa powder, cacao, cacao powder, unsweetened cocoa, baking chocolate
+marshmallow	marshmallow, mini marshmallow, marshmallow fluff, fluff, peeps, marshmallow creme
+cotton-candy	cotton candy, fairy floss, candy floss
+gum	gum, chewing gum, bubble gum, bubblegum, orbit, trident, extra gum, gumball
+mints	mint candy, breath mint, altoid, tic tac, mentos, peppermint, starlight mint, lifesaver, life saver, york
+caramel	caramel, toffee, butterscotch, caramel candy, werther, dulce de leche candy, caramel chew, milk dud, sugar daddy, tootsie roll
+fudge	fudge, penuche, peanut butter fudge, chocolate fudge, nougat, halva, divinity
+dessert	dessert, panna cotta, creme brulee, banana pudding, trifle dessert, dessert cup, sweet treat, mochi ice cream
+pudding	pudding, rice pudding, bread pudding, pudding cup, snack pack pudding, chocolate pudding, vanilla pudding, tapioca pudding, chia pudding cup
+gelatin	gelatin, jello, jell o, jelly cup, jello shot, gelatin cup, jelly dessert, agar, konjac jelly
+mousse	mousse, chocolate mousse, pot de creme, whip dessert, cream dessert
+flan	flan, custard, creme caramel, leche flan, egg custard, pot of custard
+mochi	mochi, daifuku, mochi ice cream ball, dango
+honey	honey, raw honey, honeycomb, manuka, honey stick, hot honey
+jam	jam, jelly, preserves, marmalade, fruit spread, apple jelly, grape jelly, strawberry jam, lemon curd, fruit preserve, chutney
+syrup	syrup, maple syrup, pancake syrup, corn syrup, molasses, agave, agave nectar, golden syrup, simple syrup, coffee syrup, chocolate syrup, caramel sauce, hershey syrup, log cabin, aunt jemima, mrs butterworth, date syrup, honey syrup
+sugar	sugar, brown sugar, powdered sugar, cane sugar, granulated sugar, coconut sugar, raw sugar, turbinado, confectioners sugar, sugar cube, demerara
+sweetener	sweetener, stevia, splenda, sucralose, aspartame, equal, sweet n low, monk fruit, erythritol, truvia, allulose, xylitol, saccharin, pure via, sugar substitute
+frosting	frosting, icing, buttercream, glaze icing, cream cheese frosting, whipped frosting, fondant, royal icing, cake decorating
+sprinkles	sprinkle, jimmies, nonpareil, sanding sugar, decorating sugar, cake decoration, edible glitter
+
+# Drinks
+water	water, mineral water, spring water, tap water, flavored water, vitaminwater, vitamin water, smartwater, dasani, aquafina, fiji, evian, voss, essentia, core water, alkaline water, purified water, distilled water, glass of water, hint water
+water-bottle	water bottle, bottled water, bottle of water, life water, lifewtr
+sparkling-water	sparkling water, seltzer, la croix, lacroix, bubly, perrier, san pellegrino, topo chico, club soda, soda water, spindrift, aha, polar seltzer, sparkling mineral water, carbonated water, waterloo, schweppes seltzer
+water-enhancer	water enhancer, mio, liquid water enhancer, crystal light liquid, flavor drop, stur, water flavoring
+drink-mix	drink mix, powdered drink, drink packet, drink stick, crystal light, kool aid, tang, true lemon, hydration multiplier, singles to go, powder packet, emergen c, airborne, stick pack
+ice-cubes	ice, ice cube, crushed ice
+coffee	coffee, americano, cold brew coffee, cortado, flat white, cafe au lait, red eye, affogato, nitro, decaf, black coffee, drip coffee, brewed coffee, hot coffee, coffee drink, caffe americano, coffee with cream, cafe con leche, instant coffee, folgers, maxwell house, dunkin coffee, starbucks coffee
+espresso	espresso, espresso shot, shot of espresso, doppio, ristretto, lungo, cafe cubano, turkish coffee
+latte	latte, caffe latte, iced latte, vanilla latte, oat latte, pumpkin spice latte, chai latte, chai tea latte, chai, masala chai, dirty chai, london fog, golden milk, turmeric latte, breve, mocha, caffe mocha, white mocha, iced mocha, macchiato, caramel macchiato, latte macchiato
+cappuccino	cappuccino, flat white cappuccino, iced cappuccino
+iced-coffee	iced coffee, cold brew, nitro cold brew, iced americano, iced shaken espresso, shaken espresso, canned coffee, starbucks doubleshot, la colombe, bottled coffee, stok, iced coffee drink
+coffee-to-go	coffee to go, dunkin, starbucks, tim horton, dutch bros, coffee cup, travel coffee
+coffee-beans	coffee bean, whole bean, ground coffee, coffee ground, espresso bean, chocolate covered espresso bean, coffee grounds
+coffee-pod	coffee pod, k cup, kcup, keurig, nespresso, pod, capsule, coffee capsule
+frappe	frappe, frappuccino, blended coffee, iced blended, coolatta, mocha frappe, caramel frappe, frozen coffee
+tea	tea, green tea, black tea, herbal tea, sweet tea, earl grey, chamomile, oolong, yerba mate, mate, peppermint tea, ginger tea, hot tea, white tea, rooibos, jasmine tea, english breakfast, cup of tea, decaf tea, tazo, twinings, celestial
+tea-bag	tea bag, teabag, tea sachet, loose leaf tea, loose tea, tea leaf
+iced-tea	iced tea, ice tea, arizona, lipton iced tea, pure leaf, gold peak, snapple, brisk, peace tea, honest tea, unsweet tea, arnold palmer, half and half tea, sweetened tea
+matcha	matcha, matcha latte, matcha tea latte, green tea latte, iced matcha, matcha powder
+teapot	teapot, pot of tea, kettle, tea kettle
+bubble-tea	boba, bubble tea, milk tea, pearl milk tea, taro milk tea, thai tea, tapioca pearl, brown sugar milk tea, fruit tea boba, popping boba
+hot-chocolate	hot chocolate, hot cocoa, cocoa drink, drinking chocolate, swiss miss, hot chocolate mix, champurrado, chocolate caliente
+juice	juice, fruit juice, nectar, juice drink, fruit drink, juice box, capri sun, sunny d, hi c, v8, cranberry juice, grape juice, pineapple juice, tomato juice, carrot juice, green juice, cold pressed juice, juice blend, mango nectar, simply, tropicana, minute maid, naked juice, bolthouse, pomegranate juice, prune juice
+orange-juice	orange juice, oj, fresh squeezed orange juice, orange drink, tangerine juice, grapefruit juice, orange pineapple juice
+apple-juice	apple juice, apple cider, cider drink, apple drink, mott, martinelli, apple juice box
+lemonade	lemonade, limeade, pink lemonade, strawberry lemonade, frozen lemonade drink, lemon drink, cherry limeade, lemonade drink
+punch-bowl	punch, fruit punch, hawaiian punch, tropical punch, agua fresca, horchata, jamaica, sangria punch, party punch, wassail
+smoothie	smoothie, fruit smoothie, green smoothie, protein smoothie, smoothie king, tropical smoothie, jamba, blended drink, berry smoothie, smoothie drink
+shake	shake, frosty, thick shake, dairy queen shake
+milkshake	milkshake, malt, malted, chocolate shake, vanilla shake, strawberry shake, chocolate malt
+protein-shake	protein shake, protein drink, premier protein, core power, muscle milk, orgain, fairlife core power, ensure, boost, slim fast, slimfast, soylent, huel, meal replacement, nutrition shake, ready to drink shake, rtd shake, glucerna, atkins shake, owyn, iconic protein
+soda	soda, soda pop, pop, soft drink, fountain drink, dr pepper, mountain dew, root beer, ginger ale, cream soda, 7up, seven up, sierra mist, mug root beer, baja blast, barq, sunkist, crush, a and w, olipop, poppi, tonic, tonic water, mello yello, pibb, mr pibb, squirt, fresca, faygo, mtn dew, dew, manzanita sol, starry, culture pop, zevia, jarritos, canada dry, orange soda, grape soda, cherry soda, sprite, sprite zero, fanta, lemon lime soda, starry lemon lime, sierra mist zero
+soda-can	can of soda, soda can, canned soda, diet soda, zero sugar soda, diet dr pepper
+soda-bottle	soda bottle, bottle of soda, 2 liter, two liter, 20 oz soda
+cola	cola, coke, coca cola, diet coke, coke zero, pepsi, diet pepsi, pepsi zero, rc cola, mexican coke, cherry coke, vanilla coke, cola zero
+energy	energy drink, red bull, monster, rockstar, bang, celsius, reign, ghost energy, alani, alani nu, c4, prime energy, nos, full throttle, burn, gfuel, g fuel, zoa, ghost, bucked up, raze, 3d energy, sugar free energy
+energy-gel	energy gel, gu, gel, gel pack, energy chew, gu chew, clif blok, shot blok, honey stinger, maurten, gel packet, 5 hour energy, energy shot
+sports-drink	gatorade, powerade, bodyarmor, body armor, sports drink, electrolyte, liquid iv, pedialyte, propel, prime hydration, electrolyte drink, lmnt, nuun, gatorlyte, hydration drink, bodyarmor lyte, electrolit, coconut electrolyte
+kombucha	kombucha, health ade, gt kombucha, synergy, jun, water kefir, probiotic soda, tepache, fermented tea
+coconut-water	coconut water, vita coco, zico, harmless harvest, coconut juice
+beer	beer, ale, lager, ipa, stout, porter, pilsner, wheat beer, hefeweizen, light beer, bud light, budweiser, coors, coors light, miller lite, michelob, michelob ultra, modelo, corona, heineken, stella, guinness, blue moon, craft beer, draft beer, pint of beer, pale ale, amber ale, sour beer, shandy, radler, non alcoholic beer
+beer-bottle	beer bottle, bottle of beer, bottled beer
+beer-can	beer can, can of beer, canned beer, tall boy, tallboy
+hard-seltzer	hard seltzer, white claw, truly, high noon, bon and viv, vizzy, topo chico hard seltzer, spiked seltzer, hard kombucha, malt beverage, twisted tea, mikes hard, smirnoff ice, hard lemonade, canned cocktail, cutwater
+cider	hard cider, cider, angry orchard, strongbow, woodchuck, perry
+wine	wine, red wine, white wine, rose, rose wine, port, sherry, chardonnay, cabernet, cabernet sauvignon, merlot, pinot, pinot noir, pinot grigio, sauvignon blanc, riesling, moscato, zinfandel, malbec, glass of wine, syrah, shiraz, tempranillo, chianti, sangiovese, dessert wine, boxed wine, vino, sangria, spritzer, wine spritzer, mulled wine
+wine-bottle	wine bottle, bottle of wine, bottle of red, bottle of white
+champagne	champagne, prosecco, sparkling wine, cava, mimosa, bellini, brut, moet, veuve, asti, lambrusco, sparkling rose, bubbly, kir royale
+cocktail	cocktail, daiquiri, cosmopolitan, cosmo, mai tai, pina colada, bloody mary, mule, moscow mule, paloma, spritz, aperol spritz, highball, sour, whiskey sour, long island, long island iced tea, gin and tonic, rum and coke, vodka soda, vodka tonic, tequila sunrise, sex on the beach, hurricane, lemon drop, mixed drink, sea breeze, screwdriver, tom collins, french 75, espresso martini, amaretto sour, mixer, cocktail mix, margarita mix
+martini	martini, dirty martini, dry martini, appletini, gibson, vesper, manhattan, negroni, gimlet, cosmopolitan martini
+margarita	margarita, frozen margarita, skinny margarita, spicy margarita, mezcal margarita, ranch water
+mojito	mojito, caipirinha, mint julep, smash, cucumber mojito
+whiskey	whiskey, whisky, bourbon, scotch, rye whiskey, old fashioned, irish whiskey, jack daniel, jameson, fireball, crown royal, single malt, neat, on the rocks
+shot	shot, jello shot drink, shooter, tequila shot, vodka shot, lemon drop shot, kamikaze, jager bomb, fireball shot
+liquor	liquor, liqueur, spirit, vodka, rum, gin, tequila, mezcal, brandy, cognac, schnapps, amaretto, kahlua, baileys, triple sec, grand marnier, absinthe, ouzo, soju, baijiu, pisco, grappa, limoncello, hennessy, titos, bacardi, captain morgan, smirnoff, grey goose, patron, don julio, casamigos, malibu
+sake	sake, nigori, shochu, makgeolli, umeshu
+
+# Pantry
+salt	salt, sea salt, kosher salt, himalayan salt, table salt, garlic salt, celery salt, seasoned salt, lawry, msg, salt substitute, pink salt, flaky salt
+pepper-grinder	black pepper, ground pepper, peppercorn, cracked pepper, white pepper, pepper grinder, lemon pepper
+spices	spice, seasoning, paprika, cumin, turmeric, chili powder, garlic powder, onion powder, nutmeg, curry powder, italian seasoning, taco seasoning, everything bagel seasoning, cajun seasoning, old bay, rub, dry rub, cardamom, clove, allspice, saffron, fennel seed, coriander, mustard seed, star anise, seasoning mix, spice blend, za atar, garam masala, five spice, chili flake, red pepper flake, crushed red pepper, adobo, sazon, tajin, baking soda, baking powder, yeast, cream of tartar
+cinnamon	cinnamon, cinnamon stick, ground cinnamon, cinnamon sugar
+vanilla	vanilla, vanilla extract, vanilla bean, extract, almond extract, vanilla paste
+oil	oil, vegetable oil, canola oil, coconut oil, avocado oil, sesame oil, peanut oil, sunflower oil, grapeseed oil, frying oil, corn oil, mct oil, cooking oil
+olive-oil	olive oil, extra virgin olive oil, evoo, light olive oil, olive oil blend
+cooking-spray	cooking spray, pam, oil spray, olive oil spray, avocado oil spray, nonstick spray, baking spray
+vinegar	vinegar, balsamic, balsamic vinegar, apple cider vinegar, red wine vinegar, rice vinegar, white vinegar, balsamic glaze, sherry vinegar
+sauce	sauce, condiment, steak sauce, a1, worcestershire, fish sauce, oyster sauce, hoisin, teriyaki sauce, buffalo sauce, wing sauce, chimichurri, tzatziki, tartar sauce, cocktail sauce, chick fil a sauce, polynesian sauce, cheese sauce, enchilada sauce, salsa verde, alfredo sauce, sweet and sour sauce, duck sauce, plum sauce, dipping sauce, sauce packet, big mac sauce, special sauce, raising cane sauce, zax sauce, yum yum sauce, gochujang, sambal, harissa, mole, curry sauce, stir fry sauce, simmer sauce, cooking sauce, pasta sauce, marinara, tomato sauce, pizza sauce, vodka sauce, spaghetti sauce, arrabbiata, marinade, glaze, garlic sauce, horseradish, wasabi, wasabi paste, prepared horseradish
+ketchup	ketchup, catsup, tomato ketchup, heinz ketchup
+mustard	mustard, dijon, yellow mustard, honey mustard, spicy brown mustard, whole grain mustard, deli mustard, stone ground mustard
+mayo	mayo, mayonnaise, aioli, miracle whip, vegan mayo, chipotle mayo, garlic aioli, sriracha mayo, spicy mayo, kewpie, sandwich spread
+hot-sauce	hot sauce, sriracha, tabasco, cholula, valentina, franks red hot, buffalo hot sauce, chili sauce, chili oil, chili crisp, hot honey sauce, el yucateco, tapatio, louisiana hot sauce, sweet chili sauce
+soy-sauce	soy sauce, tamari, shoyu, coconut aminos, liquid amino, ponzu, low sodium soy sauce, kikkoman
+bbq-sauce	bbq sauce, barbecue sauce, barbeque sauce, sweet baby ray, smoky bbq, honey bbq, kc masterpiece, stubb
+salsa	salsa, pico de gallo, pico, salsa roja, chunky salsa, restaurant style salsa, salsa fresca, mango salsa, tomatillo salsa, picante, picante sauce, salsa con queso
+guacamole	guacamole, guac, avocado dip, avocado spread, avocado mash, smashed avocado
+dressing	dressing, salad dressing, ranch, vinaigrette, caesar dressing, italian dressing, thousand island, blue cheese dressing, french dressing, greek dressing, catalina, poppyseed dressing, hidden valley, light ranch, balsamic vinaigrette, honey mustard dressing, green goddess
+gravy	gravy, brown gravy, turkey gravy, country gravy, sausage gravy, pan gravy, au jus, jus, demi glace, poutine gravy
+pesto	pesto, basil pesto, pistou, sun dried tomato pesto
+dip	dip, spinach dip, artichoke dip, french onion dip, onion dip, ranch dip, bean dip snack, buffalo chicken dip, seven layer dip, spinach artichoke dip, veggie dip, fruit dip, tzatziki dip, cheese dip snack, nacho cheese, queso dip
+relish	relish, sweet relish, dill relish, chow chow, piccalilli, hot dog relish
+tahini	tahini, sesame paste, tahina
+jar	spread jar, jar, preserved, canned good, mason jar, pickled vegetable
+
+# Other
+protein	protein powder, whey, whey protein, casein, plant protein, protein scoop, collagen, collagen peptide, creatine, pre workout, mass gainer, gainer, isolate, protein isolate, vegan protein, pea protein, bcaa, amino
+supplement	supplement, vitamin, multivitamin, fish oil, omega 3, probiotic, magnesium, vitamin d, vitamin c, zinc, iron supplement, capsule supplement, tablet, softgel, ashwagandha, melatonin, prenatal, gummy vitamin, fiber supplement, metamucil, psyllium, electrolyte tablet
+baby-bottle	formula, infant formula, baby formula, breast milk, breastmilk, similac, enfamil, toddler formula, bottle feeding
+baby-food	baby food, puree pouch, baby puree, gerber, toddler snack, puffs baby, baby cereal, yogurt melt

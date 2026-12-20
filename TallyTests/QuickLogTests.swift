@@ -188,7 +188,17 @@ final class QuickLogTests {
 
     @Test func routeIsTakenOnce() {
         AppRoute.request(.scan, defaults: defaults)
-        #expect(AppRoute.take(defaults: defaults) == .scan)
+        let route = AppRoute.take(defaults: defaults)
+        #expect(route?.screen == .scan)
+        #expect(route?.meal == nil)
         #expect(AppRoute.take(defaults: defaults) == nil)
+    }
+
+    @Test func routeCarriesAMeal() {
+        AppRoute.request(.addFood, meal: .dinner, defaults: defaults)
+        #expect(AppRoute.take(defaults: defaults)?.meal == .dinner)
+        // A later request without one doesn't inherit it.
+        AppRoute.request(.addFood, defaults: defaults)
+        #expect(AppRoute.take(defaults: defaults)?.meal == nil)
     }
 }

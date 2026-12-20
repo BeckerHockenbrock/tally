@@ -1,0 +1,235 @@
+# name	category	restaurant (1 = chain item)	expected icon. Checked by scripts/food_icons.py and FoodIconTests.swift.
+Banana, raw			banana
+Bananas			banana
+Apple, raw, with skin			apple
+Strawberries, raw			strawberry
+Blueberries			blueberry
+Egg, whole, cooked, scrambled			egg
+Egg, scrambled			egg
+Scrambled eggs			scrambled-eggs
+Omelet			omelet
+Chicken breast, roasted			chicken-breast
+Chicken, broilers or fryers, breast, meat only, cooked, roasted			chicken
+Salmon, Atlantic, cooked			salmon
+Shrimp, cooked			shrimp
+Beef, ground, 85% lean, cooked			meat
+Pork chop, broiled			pork-chop
+Bacon, cooked			bacon
+Hot dog			hot-dog
+Rice, white, cooked			rice
+Rice, jasmine, cooked			rice
+Pasta with meat sauce			pasta
+Spaghetti, cooked			spaghetti
+Macaroni and cheese			mac-and-cheese
+Kraft Macaroni & Cheese Dinner			mac-and-cheese
+Oatmeal, made with milk			oatmeal
+Cereal, toasted oats (Cheerios-style)			cereal
+Bread, whole wheat			bread
+Bagel, plain			bagel
+Croissant			croissant
+Peanut butter			peanut-butter
+Reese's Peanut Butter Cups			chocolate
+M&M's Milk Chocolate			chocolate
+Chocolate chip cookies			cookie
+Carrot cake			cake
+Apple pie			pie
+Banana bread			bread
+Coffee, brewed			coffee
+Caffè Latte			latte
+Latte, 2% milk			latte
+Iced coffee with cream			iced-coffee
+Coffee creamer			creamer
+Milk, 2%			milk
+Chocolate milk			chocolate-milk
+Greek yogurt, plain			greek-yogurt
+Chobani Greek Yogurt, Vanilla			greek-yogurt
+Cheddar cheese			cheese
+Cream cheese			cream-cheese
+Ice cream sandwich			ice-cream-sandwich
+Ice cream, vanilla			ice-cream
+Orange juice			orange-juice
+Apple juice			apple-juice
+Coca-Cola			cola
+Soda, pepper type (Dr Pepper style)			soda
+Root beer			soda
+Red Bull			energy
+Beer, light			beer
+Wine, red			wine
+Margarita			margarita
+Big Mac		1	burger
+Quarter Pounder with Cheese		1	burger
+Chicken McNuggets		1	nuggets
+10 piece Chicken McNuggets		1	nuggets
+Filet-O-Fish		1	fish-fillet
+Egg McMuffin		1	egg-sandwich
+Chick-fil-A Chicken Sandwich		1	chicken-sandwich
+Waffle Potato Fries		1	fries
+Medium French Fries		1	fries
+Crunchwrap Supreme		1	wrap
+Burrito Supreme		1	burrito
+Crunchy Taco		1	taco
+Chipotle white rice		1	rice
+Pepperoni pizza			pizza
+Pizza, cheese			pizza
+Cheeseburger			cheeseburger
+Turkey sandwich			sandwich
+Grilled cheese sandwich			grilled-cheese
+Peanut butter and jelly sandwich			sandwich
+Chicken noodle soup			soup
+Chili with beans			chili-bowl
+Orange chicken		1	pot
+Caesar salad			salad
+Potato chips			chips
+Kettle Brand Potato Chips			chips
+Tortilla chips			tortilla-chips
+Popcorn			popcorn
+Almonds			almond
+Sweet potato, baked			sweet-potato
+Mashed potatoes			mashed-potatoes
+Broccoli, cooked			broccoli
+Spinach, raw			spinach
+Green beans, cooked			green-beans
+Black beans			beans
+Hummus			hummus
+Tofu, firm			tofu
+Avocado			avocado
+Guacamole			guacamole
+Tomatoes, canned, diced			tomato
+Olive oil			olive-oil
+Ranch dressing			dressing
+Honey			honey
+Sugar, granulated			sugar
+Protein powder, whey			protein
+Protein bar			protein-bar
+Fairlife Core Power Elite Chocolate Protein Shake			protein-shake
+Strawberry banana smoothie			smoothie
+Pancakes			pancake
+Waffles, frozen			waffle
+Glazed doughnut			donut
+Muffin, blueberry			muffin
+Gummy bears			gummy-bear
+Lemonade			lemonade
+Water, tap			water
+Gatorade			sports-drink
+Mixed nuts			nut
+Pickles, dill			pickle
+Sushi, California roll			sushi
+Ramen noodles			ramen
+Pad thai			pad-thai
+Dumplings, pork			dumpling
+Pop-Tarts, frosted			toaster-pastry
+Cake pop			cake
+Crispy Thing		1	chain
+Gizmo		 	food
+Gizmo	Beef Products		meat
+Gizmo	Fried Potatoes	1	fries
+Strawberry banana smoothie bowl			smoothie-bowl
+Pumpkin pie			pie
+Cheese pizza, 1 slice			pizza
+Pepperoni Pizza Slice			pizza-slice
+Fried chicken, drumstick			fried-chicken
+Turkey, roasted			turkey
+Bratwurst			sausage
+Pepperoni			pepperoni
+Beef jerky			jerky
+Lobster tail			lobster
+Crab legs			crab
+Clam chowder			bread-bowl
+Ramen noodles, instant			ramen
+Udon noodles			udon
+Sourdough bread			sourdough
+Avocado toast			toast
+French toast sticks			french-toast
+Iced latte			latte
+Matcha latte			matcha
+Cold brew			iced-coffee
+Diet Coke			cola
+Sprite			soda
+Bud Light			beer
+Prosecco			champagne
+Old fashioned			whiskey
+Vodka			liquor
+White Claw			hard-seltzer
+Sparkling water			sparkling-water
+Coconut water			coconut-water
+Kombucha			kombucha
+Oat milk			plant-milk
+Half and half			half-and-half
+String cheese			string-cheese
+Cottage cheese			cottage-cheese
+Sour cream			sour-cream
+Mozzarella sticks			mozzarella-sticks
+Onion rings			onion-rings
+Tater tots			tater-tots
+Hash browns			hash-browns
+Baked potato			baked-potato
+Watermelon			watermelon
+Pineapple chunks			pineapple
+Mango, raw			mango
+Cherries, sweet			cherry
+Cucumber, raw			cucumber
+Garlic, raw			garlic
+Jalapeno peppers			chili
+Bell pepper, red			pepper
+Eggplant, cooked			eggplant
+Brussels sprouts			brussels-sprouts
+Chickpeas, canned			chickpeas
+Lentils, cooked			lentils
+Peanuts, dry roasted			peanut
+Pistachios			pistachio
+Trail mix			trail-mix
+Nutella			chocolate-spread
+Maple syrup			syrup
+Stevia			sweetener
+Ketchup			ketchup
+Mustard, yellow			mustard
+Soy sauce			soy-sauce
+Sriracha			hot-sauce
+Salsa			salsa
+Olive oil spray			cooking-spray
+Black pepper			pepper-grinder
+Cinnamon, ground			cinnamon
+Vanilla extract			vanilla
+Brownie			brownie
+Oreo cookies			sandwich-cookie
+Cheesecake			cheesecake
+Donut holes			donut-holes
+Cinnamon roll			cinnamon-roll
+Churros			churro
+S'mores			smores
+Fortune cookie			fortune-cookie
+Tiramisu			tiramisu
+Gelato			gelato
+Sorbet			sorbet
+Popsicle			popsicle
+Snickers bar			chocolate-bar
+Jelly beans			jelly-beans
+Cotton candy			cotton-candy
+Chewing gum			gum
+Multivitamin			supplement
+Infant formula			baby-bottle
+Sushi roll, California			sushi-roll
+Spring rolls			spring-roll
+Potstickers			potsticker
+Bento box			bento
+Burrito bowl			burrito-bowl
+Poke bowl			poke
+Chicken tenders			chicken-tenders
+Chicken wings			chicken-wings
+Hot dog, beef			hot-dog
+Corn dog			corn-dog
+Taco Bell Crunchy Taco			taco
+Quesadilla, cheese			quesadilla
+Nachos, with cheese			nachos
+Impossible Burger			veggie-burger
+Lamb chop			lamb-chop
+Pork chop			pork-chop
+Salmon fillet, baked			salmon
+Tuna, canned in water			tuna
+Shrimp cocktail			shrimp
+Egg whites, liquid			egg-whites
+Boiled egg			boiled-egg
+Deviled eggs			deviled-egg
+Fried egg			fried-egg
+Quiche			quiche
+Breakfast burrito			burrito

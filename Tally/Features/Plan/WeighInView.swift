@@ -104,11 +104,11 @@ struct WeighInView: View {
             entry.bodyFat = fat
             entry.date = date
             saved = entry
+            try? context.save()
         } else {
-            saved = BodyEntry(date: date, weightKg: kg, bodyFat: fat)
-            context.insert(saved)
+            guard let new = DiaryActions(context: context).logWeight(kg: kg, bodyFat: fat, date: date) else { return }
+            saved = new
         }
-        try? context.save()
         let (id, when) = (saved.id, saved.date)
         Task { await health.saveBody(id: id, date: when, weightKg: kg, bodyFat: fat) }
         dismiss()

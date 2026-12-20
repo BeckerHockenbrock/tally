@@ -1,3 +1,4 @@
+import AppIntents
 import SwiftUI
 import SwiftData
 
@@ -179,6 +180,9 @@ private struct DayLog<Top: View>: View {
     private var goals = GoalSettings()
     /// Calories burned on `day`, from Apple Health.
     @State private var burned: Burned?
+    @State private var showingNutrients = false
+    @AppStorage(Micronutrient.caffeineLimitKey) private var caffeineLimit = Micronutrient.defaultCaffeineLimit
+    @AppStorage(SiriTips.todayKey) private var showSiriTip = true
 
     init(day: Date, addingTo: Binding<Meal?>, editing: Binding<LogEntry?>,
          copy: @escaping ([LogEntry], Date, Meal) -> Void, chooseCopyTarget: @escaping (TodayView.MealRef) -> Void,
@@ -210,13 +214,32 @@ private struct DayLog<Top: View>: View {
                 RingSummary(total: total, kcalGoal: goals.kcalGoal, goal: goal,
                             proteinGoal: (proteinGoal * scale).rounded(), carbsGoal: (carbsGoal * scale).rounded(),
                             fatGoal: (fatGoal * scale).rounded(),
-                            burned: burned, mode: goals.mode,
-                            microCoverage: MicronutrientCoverage(entries.map(\.micros)))
-                    .listRowInsets(EdgeInsets(top: 10, leading: 0, bottom: 10, trailing: 0))
+                            burned: burned, mode: goals.mode)
+                    .listRowInsets(EdgeInsets(top: 10, leading: 0, bottom: 6, trailing: 0))
+                let coverage = MicronutrientCoverage(entries.map(\.micros))
+                NutrientsCard(highlights: NutrientSummary.highlights(total, coverage: coverage,
+                                                                     caffeineLimit: caffeineLimit),
+                              coverage: coverage) { showingNutrients = true }
+                    .listRowInsets(EdgeInsets(top: 6, leading: 0, bottom: 10, trailing: 0))
+                if showSiriTip, Calendar.current.isDateInToday(day) {
+                    SiriTipView(intent: CaloriesLeftIntent(), isVisible: $showSiriTip)
+                        .siriTipViewStyle(.dark)
+                        .listRowInsets(EdgeInsets(top: 4, leading: 0, bottom: 10, trailing: 0))
+                        .accessibilityIdentifier("today.siriTip")
+                }
                 Text("Meals")
                     .font(.title2.bold())
                     .foregroundStyle(.white)
                     .listRowInsets(EdgeInsets(top: 14, leading: 4, bottom: 0, trailing: 4))
+                if entries.isEmpty {
+                    Text(Calendar.current.isDateInToday(day) || day > .now
+                         ? "Nothing logged yet. Tap + on a meal to start."
+                         : "Nothing was logged this day.")
+                        .font(.subheadline).foregroundStyle(.secondary)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .listRowInsets(EdgeInsets(top: 0, leading: 4, bottom: 0, trailing: 4))
+                        .accessibilityIdentifier("today.empty")
+                }
             }
             .listRowBackground(Color.clear)
             .listRowSeparator(.hidden)
@@ -256,34 +279,52 @@ private struct DayLog<Top: View>: View {
         .contentMargins(.top, 0, for: .scrollContent)
         .scrollContentBackground(.hidden)
         .background(Theme.background)
+        .sheet(isPresented: $showingNutrients) {
+            NutrientsSheet(day: day)
+        }
+        // A tap you can feel whenever food lands in the day, however it was logged.
+        .sensoryFeedback(.success, trigger: entries.count) { old, new in new > old }
         .task(id: BurnedKey(start: day, health: goals.burnedKey)) {
             burned = await goals.burned(on: [day])[day]
         }
     }
 
-    /// The meal's icon and name, its calories, the … menu and Log.
+    /// The meal's icon and name over "287 kcal ● 39g ● 6g ● 11g", the … menu and Log.
     private func mealHeader(_ meal: Meal, _ items: [LogEntry]) -> some View {
-        HStack(spacing: 14) {
+        HStack(spacing: 12) {
             Image(systemName: meal.icon)
-                .font(.title3)
+                .font(.body)
                 .foregroundStyle(Color(white: 0.6))
-                .frame(width: 28)
+                .frame(width: 32)
             VStack(alignment: .leading, spacing: 2) {
-                Text(meal.title).font(.title3.weight(.semibold))
+                Text(meal.title).font(.headline)
                 if !items.isEmpty {
-                    let n = DiaryRow.rows(items).count
-                    Text("\(Int(items.reduce(0) { $0 + $1.kcal }.rounded())) kcal · \(n) \(n == 1 ? "item" : "items")")
-                        .font(.caption).foregroundStyle(.secondary).monospacedDigit()
+                    let total = items.reduce(Nutrition.zero) { $0 + $1.nutrition }
+                    HStack(spacing: 8) {
+                        Text("\(Int(total.kcal.rounded()).formatted()) kcal")
+                            .font(.caption.weight(.semibold))
+                            .monospacedDigit()
+                            .contentTransition(.numericText())
+                            .animation(.snappy, value: total.kcal)
+                        MacroChips(nutrition: total)
+                    }
+                    .accessibilityElement(children: .combine)
                 }
             }
             Spacer(minLength: 0)
             if !items.isEmpty { mealMenu(meal, items) }
-            Button("Log") { addingTo = meal }
-                .buttonStyle(.pill)
+            Button { addingTo = meal } label: {
+                Image(systemName: "plus")
+                    .font(.subheadline.weight(.bold))
+                    .foregroundStyle(.white)
+                    .frame(width: 32, height: 32)
+                    .background(Theme.raised, in: Circle())
+            }
+                .buttonStyle(.plain)
                 .accessibilityLabel("Log \(meal.title.lowercased())")
                 .accessibilityIdentifier("log.\(meal.rawValue)")
         }
-        .padding(.vertical, 8)
+        .padding(.vertical, 2)
     }
 
     /// "Copy yesterday's dinner · 3 items · 640 kcal", on a meal with nothing logged yet.
@@ -343,20 +384,22 @@ private struct LoggedMealRow: View {
 
     var body: some View {
         let t = meal.total
-        HStack(alignment: .firstTextBaseline) {
-            VStack(alignment: .leading, spacing: 3) {
-                HStack(spacing: 6) {
-                    Text(meal.name).lineLimit(2)
-                    Image(systemName: "chevron.right").font(.caption.weight(.bold)).foregroundStyle(.tertiary)
+        HStack(spacing: 12) {
+            FoodIconStack(keys: meal.entries.map(\.icon), size: 32)
+            VStack(alignment: .leading, spacing: 2) {
+                HStack(spacing: 4) {
+                    Text(meal.name).font(.subheadline).lineLimit(1)
+                    Image(systemName: "chevron.right").font(.caption2.weight(.bold)).foregroundStyle(.tertiary)
                 }
-                Text("Meal · \(meal.entries.count == 1 ? "1 food" : "\(meal.entries.count) foods")")
-                    .font(.caption).foregroundStyle(.secondary)
-                Text("P \(Int(t.protein.rounded()))g · C \(Int(t.carbs.rounded()))g · F \(Int(t.fat.rounded()))g")
-                    .font(.caption2).foregroundStyle(.secondary).monospacedDigit()
+                HStack(spacing: 10) {
+                    Text(meal.entries.count == 1 ? "1 food" : "\(meal.entries.count) foods")
+                        .font(.caption).foregroundStyle(.secondary)
+                    MacroChips(nutrition: t)
+                }
             }
-            Spacer()
+            Spacer(minLength: 8)
             Text("\(Int(t.kcal.rounded()))")
-                .font(.body.weight(.semibold)).monospacedDigit()
+                .font(.subheadline.weight(.semibold)).monospacedDigit()
         }
         .contentShape(Rectangle())
     }
@@ -381,13 +424,13 @@ private struct LoggedMealView: View {
         let total = items.reduce(Nutrition.zero) { $0 + $1.nutrition }
         List {
             Section {
-                HStack(spacing: 0) {
-                    stat("\(Int(total.kcal.rounded()).formatted())", "kcal", nil)
-                    stat("\(Int(total.protein.rounded()))g", "Protein", Theme.protein)
-                    stat("\(Int(total.carbs.rounded()))g", "Carbs", Theme.carbs)
-                    stat("\(Int(total.fat.rounded()))g", "Fat", Theme.fat)
+                // The same one-line summary as a meal on Today.
+                HStack(spacing: 10) {
+                    Text("\(Int(total.kcal).formatted()) kcal").font(.headline).monospacedDigit()
+                    MacroChips(nutrition: total)
+                    Spacer(minLength: 0)
                 }
-                .padding(.vertical, 6)
+                .accessibilityElement(children: .combine)
             }
             .listRowBackground(Theme.card)
             Section {
@@ -434,40 +477,29 @@ private struct LoggedMealView: View {
             if empty { dismiss() }
         }
     }
-
-    private func stat(_ value: String, _ label: String, _ dot: Color?) -> some View {
-        VStack(spacing: 3) {
-            Text(value).font(.system(.headline, design: .rounded)).monospacedDigit()
-            HStack(spacing: 4) {
-                if let dot { Circle().fill(dot).frame(width: 6, height: 6) }
-                Text(label).font(.caption).foregroundStyle(.secondary)
-            }
-        }
-        .frame(maxWidth: .infinity)
-        .accessibilityElement(children: .combine)
-    }
 }
 
 private struct EntryRow: View {
     let entry: LogEntry
 
     var body: some View {
-        HStack(alignment: .firstTextBaseline) {
-            VStack(alignment: .leading, spacing: 3) {
-                Text(entry.name).lineLimit(2)
-                Text([entry.brand, entry.amountDescription].compactMap { $0 }.joined(separator: " · "))
-                    .font(.caption).foregroundStyle(.secondary)
-                Text("P \(grams(entry.protein)) · C \(grams(entry.carbs)) · F \(grams(entry.fat))")
-                    .font(.caption2).foregroundStyle(.secondary).monospacedDigit()
+        HStack(spacing: 12) {
+            FoodIconView(key: entry.icon, brand: entry.brand, size: 32)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(entry.name).font(.subheadline).lineLimit(1)
+                HStack(spacing: 10) {
+                    Text([entry.brand, entry.amountDescription].compactMap { $0 }.joined(separator: " · "))
+                        .font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                        .layoutPriority(-1)
+                    MacroChips(nutrition: entry.nutrition)
+                }
             }
-            Spacer()
-            Text("\(Int(entry.kcal.rounded()))")
-                .font(.body.weight(.semibold)).monospacedDigit()
+            Spacer(minLength: 8)
+            Text("\(Int(entry.nutrition.kcal))")
+                .font(.subheadline.weight(.semibold)).monospacedDigit()
         }
         .contentShape(Rectangle())
     }
-
-    private func grams(_ g: Double) -> String { "\(Int(g.rounded()))g" }
 }
 
 struct MacroBar: View {

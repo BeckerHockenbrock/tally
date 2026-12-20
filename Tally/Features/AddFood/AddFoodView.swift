@@ -1,3 +1,4 @@
+import AppIntents
 import SwiftUI
 import SwiftData
 
@@ -17,7 +18,8 @@ struct AddFoodView: View {
     @State private var scanning = false
     /// `start` is applied once, not again when the sheet reappears from a pushed screen.
     @State private var startedFrom = false
-    /// Read from the diary each time the sheet opens. Not reloaded after a one-tap log, so rows don't jump.
+    /// Read from the diary each time the sheet opens, and again when a search is cleared (so foods logged from
+    /// search show up in History). Not reloaded after a one-tap log in History, so rows don't jump.
     @State private var usage = FoodUsage([])
     @State private var loaded = false
     /// Rows whose "+" just logged, showing a checkmark for a moment.
@@ -29,6 +31,7 @@ struct AddFoodView: View {
     @State private var online = Online()
     /// Your logged, scanned and starred foods, for "Your foods" in search and the tabs.
     @Query private var savedFoods: [UserFood]
+    @AppStorage(SiriTips.addFoodKey) private var showSiriTip = true
     @Query(filter: #Predicate<UserFood> { $0.favorite }, sort: \UserFood.name) private var favorites: [UserFood]
     @Query private var savedMeals: [SavedMeal]
     private var pack = BrandedPack.shared
@@ -39,11 +42,12 @@ struct AddFoodView: View {
     enum Start { case browse, search, scan }
     private var start = Start.browse
 
-    init(day: Date, meal: Meal, start: Start = .browse) {
+    init(day: Date, meal: Meal, start: Start = .browse, query: String = "") {
         self.day = day
         picker = nil
         self.start = start
         _meal = State(initialValue: meal)
+        _query = State(initialValue: query)
     }
 
     /// Picks foods for a saved meal: "+" and Food Detail add to it, and nothing is logged.
@@ -123,6 +127,9 @@ struct AddFoodView: View {
                                 favorites: favoriteIDs, revision: searchRevision)) {
                 await runSearch()
             }
+            .onChange(of: query.isEmpty) { _, empty in
+                if empty, loaded { usage = FoodUsage.load(context) }
+            }
             .onAppear {
                 loadUsage()
                 guard !startedFrom else { return }
@@ -134,7 +141,7 @@ struct AddFoodView: View {
                 }
             }
             .safeAreaInset(edge: .bottom) { bannerView }
-            .sensoryFeedback(.success, trigger: banner?.id)
+            .sensoryFeedback(.success, trigger: picker == nil ? nil : banner?.id)
             .sheet(isPresented: $scanning) {
                 ScanView(onFound: { id in
                     select(id)
@@ -266,15 +273,22 @@ struct AddFoodView: View {
         let gone = Set(usage.stats.keys.filter { CustomFood.isCustom($0) && !saved.contains($0) })
         let usual = usage.recents(for: meal, excluding: gone)
         let others = usage.recents(excluding: gone.union(usual.map(\.sourceID)), limit: 25)
-        let uses = usual + others
+        let uses = FoodUsage.distinctByName(usual + others)
         if uses.isEmpty {
             emptyState("Nothing logged yet", "clock", "Search for a food or scan a barcode, and it shows up here.")
+            if showSiriTip {
+                SiriTipView(intent: LogSpokenFoodIntent(), isVisible: $showSiriTip)
+                    .siriTipViewStyle(.dark)
+                    .listRowSeparator(.hidden)
+                    .listRowBackground(Color.clear)
+                    .accessibilityIdentifier("addFood.siriTip")
+            }
         } else {
             listHeader("Recently logged")
             ForEach(uses, id: \.sourceID) { use in
                 FoodCard(name: use.name, subtitle: subtitle(kcal: use.kcal, amount: use.amountDescription, brand: use.brand),
                          favorite: favoriteIDs.contains(use.sourceID), verified: FoodDatabase.isVerified(use.sourceID),
-                         logged: justLoggedIDs.contains(use.sourceID),
+                         logged: justLoggedIDs.contains(use.sourceID), icons: [use.icon], brand: use.brand,
                          onOpen: { path.append(.food(Selection(sourceID: use.sourceID, lastQuantity: use.quantity,
                                                                       lastUnit: use.unitLabel))) },
                          onLog: { quickLog(use.sourceID) })
@@ -342,7 +356,7 @@ struct AddFoodView: View {
     private func savedMealCard(_ saved: SavedMeal) -> some View {
         let key = "meal:\(saved.id.uuidString)"
         return FoodCard(name: saved.name, subtitle: saved.summary, badge: "Meal", badgeColor: .teal,
-                        logged: justLoggedIDs.contains(key),
+                        logged: justLoggedIDs.contains(key), icons: saved.items.map(\.icon),
                         onOpen: { path.append(.savedMeal(saved.id)) }, onLog: { quickLog(saved) })
             .accessibilityIdentifier("savedMeal.\(saved.name)")
     }
@@ -350,6 +364,7 @@ struct AddFoodView: View {
     private func savedFoodCard(_ food: UserFood) -> some View {
         FoodCard(name: food.name, subtitle: subtitle(for: food.detail.summary), favorite: food.favorite,
                  verified: FoodDatabase.isVerified(food.sourceID), logged: justLoggedIDs.contains(food.sourceID),
+                 icons: [food.detail.summary.icon], brand: food.brand,
                  onOpen: { select(food.sourceID) }, onLog: { quickLog(food.sourceID) })
     }
 
@@ -423,6 +438,7 @@ struct AddFoodView: View {
                 ForEach(online.foods, id: \.summary.sourceID) { food in
                     FoodCard(name: food.summary.name, subtitle: subtitle(for: food.summary),
                              logged: justLoggedIDs.contains(food.summary.sourceID),
+                             icons: [food.summary.icon], brand: food.summary.brand,
                              onOpen: { select(remembering: food) }, onLog: { quickLog(remembering: food) })
                         .accessibilityIdentifier("online.\(food.summary.sourceID)")
                 }
@@ -463,7 +479,7 @@ struct AddFoodView: View {
         ForEach(foods, id: \.sourceID) { food in
             FoodCard(name: food.name, subtitle: subtitle(for: food), badge: food.kind == "restaurant" ? "Restaurant" : nil,
                      favorite: favoriteIDs.contains(food.sourceID), verified: food.verified,
-                     logged: justLoggedIDs.contains(food.sourceID),
+                     logged: justLoggedIDs.contains(food.sourceID), icons: [food.icon], brand: food.brand,
                      onOpen: { select(food.sourceID) }, onLog: { quickLog(food.sourceID) })
                 .accessibilityIdentifier("result.\(food.sourceID)")
         }
@@ -504,7 +520,7 @@ struct AddFoodView: View {
 
     /// "172 kcal, 1 cup · Brand"
     private func subtitle(kcal: Double, amount: String, brand: String?) -> String {
-        let main = "\(Int(kcal.rounded())) kcal, \(amount)"
+        let main = "\(Int(Nutrition.labelKcal(kcal))) kcal, \(amount)"
         return [main, brand].compactMap { $0 }.joined(separator: " · ")
     }
 
@@ -590,10 +606,10 @@ struct AddFoodView: View {
                 let id = picker.add(item)
                 show(Banner(text: pickedText(item, picker), undo: { picker.remove(id) }))
             } else {
-                let entry = FoodLibrary.log(food, quantity: start.quantity, portion: start.portion, meal: meal,
-                                            day: day, context: context)
-                show(Banner(text: "Added \(entry.name) to \(meal.title) · \(Int(entry.kcal.rounded())) kcal",
-                            undo: { context.delete(entry) }))
+                let actions = DiaryActions(context: context)
+                let logged = actions.log(food, quantity: start.quantity, portion: start.portion, meal: meal, day: day)
+                show(Banner(text: "Added \(logged.name) to \(meal.title) · \(Int(logged.kcal)) kcal",
+                            undo: { actions.undo(logged) }))
             }
             try? await Task.sleep(for: .seconds(1.5))
             justLoggedIDs.remove(sourceID)
@@ -611,7 +627,7 @@ struct AddFoodView: View {
 
     private func pickedText(_ item: SavedMeal.Item, _ picker: MealPicker) -> String {
         let to = picker.mealName.isEmpty ? "the meal" : picker.mealName
-        return "Added \(item.name) to \(to) · \(Int(item.kcal.rounded())) kcal"
+        return "Added \(item.name) to \(to) · \(Int(item.nutrition.kcal)) kcal"
     }
 
     /// The picker handed to Food Detail and Quick add: adds like ours, with the same Undo banner.
@@ -644,12 +660,11 @@ struct AddFoodView: View {
     /// "+" on a saved meal: logs all its foods to the chosen meal.
     private func quickLog(_ saved: SavedMeal) {
         let key = "meal:\(saved.id.uuidString)"
-        let entries = SavedMeals.log(saved, to: day, meal: meal, context: context)
-        guard !entries.isEmpty else { return }
-        let kcal = Int(entries.reduce(0) { $0 + $1.kcal }.rounded())
+        let actions = DiaryActions(context: context)
+        guard let logged = actions.logSavedMeal(saved, meal: meal, day: day) else { return }
         justLoggedIDs.insert(key)
-        show(Banner(text: "Added \(saved.name) to \(meal.title) · \(kcal) kcal",
-                    undo: { for entry in entries { context.delete(entry) } }))
+        show(Banner(text: "Added \(saved.name) to \(meal.title) · \(Int(logged.kcal)) kcal",
+                    undo: { actions.undo(logged) }))
         Task {
             try? await Task.sleep(for: .seconds(1.5))
             justLoggedIDs.remove(key)
@@ -658,6 +673,8 @@ struct AddFoodView: View {
 
     private func undo(_ b: Banner) {
         b.undo()
+        // An undone food leaves History again. Undo puts things back as they were, so rows don't jump.
+        if loaded { usage = FoodUsage.load(context) }
         withAnimation(.snappy) { banner = nil }
     }
 
@@ -711,32 +728,43 @@ private struct FoodCard: View {
     var favorite = false
     var verified = false
     var logged = false
+    /// The food's icon (see `FoodIcons`), or several for a saved meal.
+    var icons: [String] = []
+    /// The chain or brand, for a chain item's initial.
+    var brand: String? = nil
     let onOpen: () -> Void
     let onLog: () -> Void
 
     var body: some View {
         HStack(spacing: 12) {
             Button(action: onOpen) {
-                VStack(alignment: .leading, spacing: 4) {
-                    HStack(spacing: 6) {
-                        Text(name).font(.body).foregroundStyle(.primary).lineLimit(2)
-                        if verified { VerifiedBadge() }
-                        if favorite {
-                            Image(systemName: "star.fill").font(.caption).foregroundStyle(.yellow)
-                                .accessibilityLabel("Favorite")
+                HStack(spacing: 12) {
+                    if icons.count > 1 {
+                        FoodIconStack(keys: icons, size: 40)
+                    } else if let icon = icons.first {
+                        FoodIconView(key: icon, brand: brand, size: 40)
+                    }
+                    VStack(alignment: .leading, spacing: 4) {
+                        HStack(spacing: 6) {
+                            Text(name).font(.body).foregroundStyle(.primary).lineLimit(2)
+                            if verified { VerifiedBadge() }
+                            if favorite {
+                                Image(systemName: "star.fill").font(.caption).foregroundStyle(.yellow)
+                                    .accessibilityLabel("Favorite")
+                            }
+                        }
+                        HStack(spacing: 6) {
+                            Text(subtitle).font(.subheadline).foregroundStyle(.secondary).lineLimit(1)
+                            if let badge {
+                                Text(badge).font(.caption2.weight(.medium))
+                                    .padding(.horizontal, 6).padding(.vertical, 2)
+                                    .background(badgeColor.opacity(0.15), in: Capsule())
+                                    .foregroundStyle(badgeColor)
+                            }
                         }
                     }
-                    HStack(spacing: 6) {
-                        Text(subtitle).font(.subheadline).foregroundStyle(.secondary).lineLimit(1)
-                        if let badge {
-                            Text(badge).font(.caption2.weight(.medium))
-                                .padding(.horizontal, 6).padding(.vertical, 2)
-                                .background(badgeColor.opacity(0.15), in: Capsule())
-                                .foregroundStyle(badgeColor)
-                        }
-                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
                 }
-                .frame(maxWidth: .infinity, alignment: .leading)
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
@@ -744,7 +772,7 @@ private struct FoodCard: View {
             Button(action: onLog) {
                 Image(systemName: logged ? "checkmark" : "plus")
                     .font(.title3.weight(.semibold))
-                    .foregroundStyle(logged ? Color.green : Theme.accent)
+                    .foregroundStyle(logged ? Color.secondary : Theme.accent)
                     .frame(width: 44, height: 44)
                     .background(Color(.tertiarySystemFill), in: Circle())
                     .contentTransition(.symbolEffect(.replace))
@@ -753,7 +781,7 @@ private struct FoodCard: View {
             .disabled(logged)
             .accessibilityLabel(logged ? "Added" : "Add \(name)")
         }
-        .padding(.leading, 16).padding(.trailing, 10).padding(.vertical, 10)
+        .padding(.leading, 12).padding(.trailing, 10).padding(.vertical, 10)
         .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 16))
         .listRowSeparator(.hidden)
         .listRowBackground(Color.clear)

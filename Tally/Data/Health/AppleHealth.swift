@@ -58,6 +58,9 @@ final class AppleHealth {
         Set(HealthFood.types.map { HKQuantityType($0) } + [activeEnergy, restingEnergy] + bodyTypes + profileTypes)
     }
 
+    /// The app's one instance, shared by the scene and notification actions.
+    static let shared = AppleHealth()
+
     init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
         defaults.register(defaults: [Keys.sendFood: true])

@@ -55,11 +55,21 @@
 			);
 			target = 7A0000000000000000000022 /* TallyWidgetsExtension */;
 		};
+		7A0000000000000000000046 /* Exceptions for "Tally" folder in "Tally" target */ = {
+			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
+			membershipExceptions = (
+				Info.plist,
+			);
+			target = 7A0000000000000000000020 /* Tally */;
+		};
 /* End PBXFileSystemSynchronizedBuildFileExceptionSet section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
 		7A0000000000000000000012 /* Tally */ = {
 			isa = PBXFileSystemSynchronizedRootGroup;
+			exceptions = (
+				7A0000000000000000000046 /* Exceptions for "Tally" folder in "Tally" target */,
+			);
 			path = Tally;
 			sourceTree = "<group>";
 		};
@@ -327,7 +337,7 @@
 					"DEBUG=1",
 					"$(inherited)",
 				);
-				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
+				IPHONEOS_DEPLOYMENT_TARGET = 26.0;
 				LOCALIZATION_PREFERS_STRING_CATALOGS = YES;
 				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
 				ONLY_ACTIVE_ARCH = YES;
@@ -350,7 +360,7 @@
 				ENABLE_STRICT_OBJC_MSGSEND = YES;
 				ENABLE_USER_SCRIPT_SANDBOXING = YES;
 				GCC_C_LANGUAGE_STANDARD = gnu17;
-				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
+				IPHONEOS_DEPLOYMENT_TARGET = 26.0;
 				LOCALIZATION_PREFERS_STRING_CATALOGS = YES;
 				MTL_ENABLE_DEBUG_INFO = NO;
 				SDKROOT = iphoneos;
@@ -369,6 +379,7 @@
 				DEVELOPMENT_TEAM = Y239MGN46D;
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = Tally/Info.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = Tally;
 				INFOPLIST_KEY_NSCameraUsageDescription = "Tally uses the camera to scan food barcodes.";
 				INFOPLIST_KEY_NSHealthShareUsageDescription = "Tally reads the calories you burn, active and resting, to show them each day and set your calorie goal, and reads back the food it saved so edits stay in step.";
@@ -401,6 +412,7 @@
 				DEVELOPMENT_TEAM = Y239MGN46D;
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = Tally/Info.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = Tally;
 				INFOPLIST_KEY_NSCameraUsageDescription = "Tally uses the camera to scan food barcodes.";
 				INFOPLIST_KEY_NSHealthShareUsageDescription = "Tally reads the calories you burn, active and resting, to show them each day and set your calorie goal, and reads back the food it saved so edits stay in step.";

@@ -160,4 +160,15 @@ struct FoodUsageTests {
         let withEmpty = await db.search("greek yogurt", personal: []).map(\.sourceID)
         #expect(plain == withEmpty)
     }
+
+    /// Two barcodes for one product (package sizes) show once in History; other brands of it don't merge.
+    @Test func historyShowsEachNamedFoodOnce() {
+        func milk(_ id: String, _ brand: String?) -> FoodUsage.Use {
+            FoodUsage.Use(sourceID: id, date: Self.now, meal: .lunch, name: "Whole Ultra-Filtered Milk", brand: brand,
+                          quantity: 1, unitLabel: "1 serving", amountDescription: "1 serving", kcal: 150)
+        }
+        let uses = [milk("branded:1", "Fairlife"), milk("branded:2", "fairlife "), milk("branded:3", "Other"),
+                    Self.use("fndds:1", daysAgo: 0)]
+        #expect(FoodUsage.distinctByName(uses).map(\.sourceID) == ["branded:1", "branded:3", "fndds:1"])
+    }
 }

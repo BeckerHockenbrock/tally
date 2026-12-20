@@ -12,6 +12,9 @@ enum DiaryStore {
     /// SQLite keeps recent writes in these files next to the store until it checkpoints.
     static let sidecars = ["", "-wal", "-shm"]
 
+    /// The app's diary, shared by the scene, App Intents and notification actions (which can run with no scene).
+    static let shared = container()
+
     static func container() -> ModelContainer {
         let url = storeURL()
         do {

@@ -87,6 +87,18 @@ struct GoalsView: View {
                         }
                     }
                     .accessibilityIdentifier("goals.health")
+                    NavigationLink {
+                        NotificationSettingsView()
+                    } label: {
+                        Label("Notifications", systemImage: "bell.fill")
+                    }
+                    .accessibilityIdentifier("goals.notifications")
+                    NavigationLink {
+                        SiriSettingsView()
+                    } label: {
+                        Label("Siri & Shortcuts", systemImage: "waveform")
+                    }
+                    .accessibilityIdentifier("goals.siri")
                 }
             }
             .navigationTitle("Goals")

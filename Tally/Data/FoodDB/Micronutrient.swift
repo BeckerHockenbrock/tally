@@ -66,6 +66,17 @@ enum Micronutrient: Int, CaseIterable, Identifiable, Sendable {
         }
     }
 
+    /// For tight spots like the Nutrients card: "Vitamin B1", "Sat. fat".
+    var shortName: String {
+        switch self {
+        case .saturatedFat: "Sat. fat"
+        case .thiamin: "Vitamin B1"
+        case .riboflavin: "Vitamin B2"
+        case .niacin: "Vitamin B3"
+        default: name
+        }
+    }
+
     /// The unit USDA gives the amount in.
     var unit: String {
         switch self {
@@ -224,10 +235,11 @@ struct MicronutrientCoverage: Hashable, Sendable {
     func isComplete(_ nutrient: Micronutrient) -> Bool { known(nutrient) >= foods }
 
     /// "Data for 2 of 5 foods", "No data for today's foods", or nil when every food has a number.
-    func label(_ nutrient: Micronutrient) -> String? {
+    /// `whose` names the foods: "today's", "this week's".
+    func label(_ nutrient: Micronutrient, whose: String = "today's") -> String? {
         let n = known(nutrient)
         if n >= foods { return nil }
-        if n == 0 { return foods == 1 ? "No data for today's food" : "No data for today's foods" }
+        if n == 0 { return foods == 1 ? "No data for \(whose) food" : "No data for \(whose) foods" }
         return "Data for \(n) of \(foods) foods"
     }
 }

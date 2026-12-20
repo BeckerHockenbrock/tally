@@ -68,7 +68,7 @@ enum FoodRefresh {
         var result = Result()
         for entry in entries {
             guard let n = refreshed(entry.foodSourceID, quantity: entry.quantity, unitLabel: entry.unitLabel,
-                                    grams: entry.grams), n != entry.nutrition else { continue }
+                                    grams: entry.grams), n != entry.exactNutrition else { continue }
             entry.refreshNutrition(n)
             result.entries += 1
         }
@@ -78,7 +78,7 @@ enum FoodRefresh {
             for i in items.indices {
                 guard let n = refreshed(items[i].foodSourceID, quantity: items[i].quantity,
                                         unitLabel: items[i].unitLabel, grams: items[i].grams),
-                      n != items[i].nutrition else { continue }
+                      n != items[i].exactNutrition else { continue }
                 items[i].setNutrition(n)
                 changed = true
             }

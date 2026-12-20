@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// The green check mark on verified foods: numbers checked by hand against a second source (see
+/// The check-mark seal on verified foods: numbers checked by hand against a second source (see
 /// `FoodDatabase.isVerified`).
 struct VerifiedBadge: View {
     var size: Font = .caption
@@ -8,7 +8,7 @@ struct VerifiedBadge: View {
     var body: some View {
         Image(systemName: "checkmark.seal.fill")
             .font(size)
-            .foregroundStyle(.green)
+            .foregroundStyle(Color(white: 0.85))
             .accessibilityLabel("Verified")
     }
 }

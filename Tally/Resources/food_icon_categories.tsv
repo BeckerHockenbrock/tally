@@ -1,0 +1,258 @@
+# The icon for a food whose name matches no word in food_icon_words.tsv: <category><TAB><icon key>.
+# Categories are the databases' own, exactly as stored: USDA's for generic foods and grocery products, MenuStat's
+# for chain items. A category name shared by two databases is listed once. A category not listed here leaves the food with the generic fork and knife (or a chain's initial).
+
+# Generic foods (USDA SR Legacy, Foundation and FNDDS)
+Apple juice	apple-juice
+Apples	apple
+Bacon	bacon
+Bagels and English muffins	bagel
+Baked Products	bread
+Bananas	banana
+Bean, pea, legume dishes	beans
+Beans, peas, legumes	beans
+Beef Products	meat
+Beef, excludes ground	steak
+Beer	beer
+Beverages	juice
+Biscuits, muffins, quick breads	muffin
+Blueberries and other berries	berries
+Bottled water	water-bottle
+Breakfast Cereals	cereal
+Broccoli	broccoli
+Burgers	burger
+Burritos and tacos	burrito
+Butter and animal fats	butter
+Cabbage	cabbage
+Cakes and pies	cake
+Candy containing chocolate	chocolate
+Candy not containing chocolate	candy
+Carrots	carrot
+Cereal Grains and Pasta	wheat
+Cereal bars	bar
+Cheese	cheese
+Cheese sandwiches	sandwich
+Chicken fillet sandwiches	chicken-sandwich
+Chicken patties, nuggets and tenders	nuggets
+Chicken, whole pieces	chicken
+Citrus fruits	citrus
+Citrus juice	orange-juice
+Coffee	coffee
+Cold cuts and cured meats	deli-meat
+Coleslaw, non-lettuce salads	coleslaw
+Cookies and brownies	cookie
+Corn	corn
+Cottage/ricotta cheese	cottage-cheese
+Crackers, excludes saltines	cracker
+Cream and cream substitutes	cream
+Cream cheese, sour cream, whipped cream	cream-cheese
+Dairy and Egg Products	milk
+Deli and cured meat sandwiches	sandwich
+Diet soft drinks	soda
+Diet sport and energy drinks	energy
+Dips, gravies, other sauces	dip
+Doughnuts, sweet rolls, pastries	donut
+Dried fruits	dried-fruit
+Egg rolls, dumplings, sushi	dumpling
+Egg/breakfast sandwiches	egg-sandwich
+Eggs and omelets	omelet
+Enhanced water	water
+Fats and Oils	oil
+Finfish and Shellfish Products	fish
+Fish	fish
+Flavored milk, lowfat	chocolate-milk
+Flavored milk, nonfat	chocolate-milk
+Flavored milk, reduced fat	chocolate-milk
+Flavored milk, whole	chocolate-milk
+Flavored or carbonated water	sparkling-water
+Frankfurter sandwiches	hot-dog
+Frankfurters	hot-dog
+French fries and other fried white potatoes	fries
+Fried rice and lo/chow mein	fried-rice
+Fried vegetables	mixed-vegetables
+Fruit drinks	juice
+Fruits and Fruit Juices	fruit-basket
+Gelatins, ices, sorbets	sorbet
+Grapes	grape
+Grits and other cooked cereals	cereal
+Ground beef	ground-beef
+Ice cream and frozen dairy desserts	ice-cream
+Jams, syrups, toppings	jam
+Lamb, Veal, and Game Products	lamb
+Lamb, goat, game	lamb
+Legumes and Legume Products	beans
+Lettuce and lettuce salads	salad
+Liquor and cocktails	cocktail
+Liver and organ meats	liver
+Macaroni and cheese	mac-and-cheese
+Mango and papaya	mango
+Margarine	margarine
+Mashed potatoes and white potato mixtures	mashed-potatoes
+Mayonnaise	mayo
+Meals, Entrees, and Side Dishes	meal
+Meat and BBQ sandwiches	sandwich
+Meat mixed dishes	pot
+Melons	melon
+Milk shakes and other dairy drinks	milkshake
+Milk, lowfat	milk
+Milk, nonfat	milk
+Milk, reduced fat	milk
+Milk, whole	milk
+Mustard and other condiments	mustard
+Nachos	nachos
+Nut and Seed Products	nut
+Nutrition bars	protein-bar
+Nutritional beverages	protein-shake
+Nuts and seeds	nut
+Oatmeal	oatmeal
+Olives, pickles, pickled vegetables	pickle
+Onions	onion
+Other Mexican mixed dishes	burrito
+Other dark green vegetables	greens
+Other diet drinks	soda
+Other fruit juice	juice
+Other fruits and fruit salads	fruit-basket
+Other red and orange vegetables	carrot
+Other starchy vegetables	potato
+Other vegetables and combinations	mixed-vegetables
+Pancakes, waffles, French toast	pancake
+Pasta mixed dishes, excludes macaroni and cheese	pasta
+Pasta sauces, tomato-based	sauce
+Pasta, noodles, cooked grains	pasta
+Peaches and nectarines	peach
+Peanut butter and jelly sandwiches	sandwich
+Pears	pear
+Pineapple	pineapple
+Pizza	pizza
+Plant-based milk	plant-milk
+Plant-based yogurt	yogurt
+Popcorn	popcorn
+Pork	pork
+Pork Products	pork
+Potato chips	chips
+Poultry Products	chicken
+Poultry mixed dishes	pot
+Pretzels/snack mix	pretzel
+Protein and nutritional powders	protein
+Pudding	pudding
+Ramen and Asian broth-based soups	ramen
+Ready-to-eat cereal, higher sugar (>21.2g/100g)	cereal
+Ready-to-eat cereal, lower sugar (=<21.2g/100g)	cereal
+Rice	rice
+Rice mixed dishes	rice-bowl
+Rolls and buns	roll
+Salad dressings and vegetable oils	dressing
+Saltine crackers	cracker
+Sausages	sausage
+Sausages and Luncheon Meats	sausage
+Seafood mixed dishes	shrimp
+Seafood sandwiches	sandwich
+Shellfish	shrimp
+Smoothies and grain drinks	smoothie
+Snacks	chips
+Soft drinks	soda
+Soups, Sauces, and Gravies	soup
+Soups, broth-based	soup
+Soups, cream-based	soup
+Soy and meat-alternative products	tofu
+Soy-based condiments	soy-sauce
+Spices and Herbs	spices
+Spinach	spinach
+Sport and energy drinks	sports-drink
+Stir-fry and soy-based sauce mixtures	stir-fry
+Strawberries	strawberry
+String beans	green-beans
+Sugar substitutes	sweetener
+Sugars and honey	sugar
+Sweets	candy
+Tap water	water
+Tea	tea
+Tomato-based condiments	ketchup
+Tomatoes	tomato
+Tortilla, corn, other chips	tortilla-chips
+Tortillas	tortilla
+Turkey, duck, other poultry	turkey
+Turnovers and other grain-based items	pastry
+Vegetable dishes	mixed-vegetables
+Vegetable juice	juice
+Vegetable sandwiches/burgers	veggie-burger
+Vegetables and Vegetable Products	mixed-vegetables
+Vegetables on a sandwich	sandwich
+White potatoes, baked or boiled	potato
+Wine	wine
+Yeast breads	bread
+Yogurt, Greek	greek-yogurt
+Yogurt, regular	yogurt
+
+# Chain items (MenuStat)
+Appetizers & Sides	fries
+Baked Goods	pastry
+Desserts	dessert
+Fried Potatoes	fries
+Salads	salad
+Sandwiches	sandwich
+Soup	soup
+
+# Grocery products (USDA Branded Foods)
+Bacon, Sausages & Ribs	bacon
+Baking Decorations & Dessert Toppings	sprinkles
+Biscuits/Cookies	cookie
+Breads & Buns	bread
+Butter & Spread	butter
+Cake, Cookie & Cupcake Mixes	flour
+Cakes, Cupcakes, Snack Cakes	cupcake
+Candy	candy
+Canned & Bottled Beans	beans
+Canned Fruit	fruit-cup
+Canned Soup	soup
+Canned Vegetables	mixed-vegetables
+Cereal	cereal
+Chips, Pretzels & Snacks	chips
+Chocolate	chocolate
+Cookies & Biscuits	cookie
+Crackers & Biscotti	cracker
+Croissants, Sweet Rolls, Muffins & Other Pastries	pastry
+Dips & Salsa	dip
+Energy, Protein & Muscle Recovery Drinks	protein-shake
+Entrees, Sides & Small Meals	meal
+Frozen Appetizers & Hors D'oeuvres	dumpling
+Frozen Dinners & Entrees	frozen-meal
+Frozen Fish & Seafood	fish
+Frozen Fruit & Fruit Juice Concentrates	berries
+Frozen Vegetables	mixed-vegetables
+Fruit & Vegetable Juice, Nectars & Fruit Drinks	juice
+Herbs & Spices	spices
+Ice Cream & Frozen Yogurt	ice-cream
+Iced & Bottle Tea	iced-tea
+Jam, Jelly & Fruit Spreads	jam
+Ketchup, Mustard, BBQ & Cheese Sauce	ketchup
+Meat/Poultry/Other Animals - Prepared/Processed	meat
+Mexican Dinner Mixes	taco
+Milk	milk
+Milk/Milk Substitutes	milk
+Nut & Seed Butters	nut-butter
+Oriental, Mexican & Ethnic Sauces	sauce
+Other Cooking Sauces	sauce
+Other Drinks	juice
+Other Frozen Desserts	ice-cream
+Other Meats	meat
+Other Soups	soup
+Pasta by Shape & Type	pasta
+Pasta Dinners	pasta
+Pepperoni, Salami & Cold Cuts	deli-meat
+Pickles, Olives, Peppers & Relishes	pickle
+Popcorn, Peanuts, Seeds & Related Snacks	nut
+Powdered Drinks	drink-mix
+Pre-Packaged Fruit & Vegetables	fruit-basket
+Prepared Pasta & Pizza Sauces	sauce
+Processed Cereal Products	cereal
+Salad Dressing & Mayonnaise	dressing
+Sausages, Hotdogs & Brats	sausage
+Seasoning Mixes, Salts, Marinades & Tenderizers	spices
+Snack, Energy & Granola Bars	bar
+Soda	soda
+Syrups & Molasses	syrup
+Vegetable & Cooking Oils	oil
+Vegetable and Lentil Mixes	beans
+Water	water-bottle
+Yogurt	yogurt

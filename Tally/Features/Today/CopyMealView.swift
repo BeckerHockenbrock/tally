@@ -35,7 +35,7 @@ struct CopyMealView: View {
                                 Text(e.amountDescription).font(.caption).foregroundStyle(.secondary)
                             }
                             Spacer()
-                            Text("\(Int(e.kcal.rounded()))").monospacedDigit().foregroundStyle(.secondary)
+                            Text("\(Int(e.nutrition.kcal))").monospacedDigit().foregroundStyle(.secondary)
                         }
                     }
                 } header: {

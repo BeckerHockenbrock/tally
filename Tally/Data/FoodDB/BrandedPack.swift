@@ -3,7 +3,7 @@ import Foundation
 import Observation
 
 /// What scripts/build_branded_db.py wrote to Tally/Resources/branded_pack.json for the pack this app expects.
-struct BrandedPackManifest: Decodable, Sendable {
+struct BrandedPackManifest: Codable, Hashable, Sendable {
     let release: String
     let schemaVersion: Int
     let foods: Int
@@ -36,7 +36,8 @@ final class BrandedPack {
     }
 
     private(set) var state: State
-    let manifest = BrandedPackManifest.bundled
+    /// The pack to offer: the newest published one this build can read, else the one it came with.
+    private(set) var manifest = PackUpdate.best(bundled: .bundled, published: PackUpdate.loadPublished())
     private var downloader: PackDownloader?
     private var resumeData: Data?
 
@@ -45,20 +46,27 @@ final class BrandedPack {
     }
     private static let releaseKey = "brandedPack.release"
 
-    /// A pack is on disk but it's older than the one this app version expects, so a download replaces it. Stays
+    /// A pack is on disk but it's older than the one on offer, so a download replaces it. Stays
     /// true while that download runs, is checked, or fails, so the card keeps saying "update".
     var isUpdate: Bool {
         manifest != nil && UserDefaults.standard.string(forKey: Self.releaseKey) != manifest?.release
             && FileManager.default.fileExists(atPath: Self.installedURL.path)
     }
 
-    /// The installed pack is older than the one this app version expects, and nothing is downloading yet.
+    /// The installed pack is older than the one on offer, and nothing is downloading yet.
     var updateAvailable: Bool {
         state == .installed && isUpdate
     }
 
     private init() {
         state = FileManager.default.fileExists(atPath: Self.installedURL.path) ? .installed : .notInstalled
+    }
+
+    /// Looks for a newer published pack (about once a day, and only once a pack is installed). It's offered, never
+    /// downloaded by itself.
+    func checkForUpdate(now: Date = .now) async {
+        guard state == .installed, let published = await PackUpdate.check(now: now) else { return }
+        manifest = PackUpdate.best(bundled: .bundled, published: published)
     }
 
     var sizeDescription: String {

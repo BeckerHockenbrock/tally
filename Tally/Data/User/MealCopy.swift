@@ -46,7 +46,7 @@ enum MealCopy {
 
     /// "3 items · 640 kcal"
     static func summary(_ entries: [LogEntry]) -> String {
-        let kcal = Int(entries.reduce(0) { $0 + $1.kcal }.rounded())
+        let kcal = Int(entries.reduce(0) { $0 + $1.nutrition.kcal })
         let items = entries.count == 1 ? "1 item" : "\(entries.count) items"
         return "\(items) · \(kcal) kcal"
     }

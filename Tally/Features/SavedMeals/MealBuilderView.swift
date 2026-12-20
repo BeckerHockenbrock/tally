@@ -90,7 +90,7 @@ struct MealFoodsSection: View {
                             .font(.caption).foregroundStyle(.secondary)
                     }
                     Spacer()
-                    Text("\(Int(row.item.kcal.rounded()))").monospacedDigit().foregroundStyle(.secondary)
+                    Text("\(Int(row.item.nutrition.kcal))").monospacedDigit().foregroundStyle(.secondary)
                 }
             }
             .onDelete(perform: onDelete)

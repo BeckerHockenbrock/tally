@@ -1,3 +1,4 @@
+import AppIntents
 import SwiftUI
 import SwiftData
 
@@ -52,6 +53,10 @@ struct FoodDetailView: View {
         .navigationTitle(isEditing ? "Edit entry" : isPicking ? "Add to meal" : "Add food")
         .navigationBarTitleDisplayMode(.inline)
         .task { await load() }
+        // Siri can act on the food you're looking at: "log this to dinner", "how much protein is in this".
+        .userActivity("com.tally.food", element: food?.summary) { summary, activity in
+            FoodEntity.activity(activity, for: summary)
+        }
     }
 
     private var isEditing: Bool { if case .edit = mode { true } else { false } }
@@ -63,16 +68,19 @@ struct FoodDetailView: View {
 
     private func form(_ food: FoodDetail) -> some View {
         let grams = (quantity ?? 0) * portion.grams
-        let n = food.nutrition(grams: grams)
+        let n = food.nutrition(grams: grams).labelRounded
         return Form {
             Section {
-                VStack(alignment: .leading, spacing: 4) {
-                    HStack(alignment: .firstTextBaseline, spacing: 6) {
-                        Text(food.summary.name).font(.title3.weight(.semibold))
-                        if food.summary.verified { VerifiedBadge(size: .body) }
-                    }
-                    if let brand = food.summary.brand {
-                        Text(brand).foregroundStyle(.secondary)
+                HStack(spacing: 14) {
+                    FoodIconView(key: food.summary.icon, brand: food.summary.brand, size: 52)
+                    VStack(alignment: .leading, spacing: 4) {
+                        HStack(alignment: .firstTextBaseline, spacing: 6) {
+                            Text(food.summary.name).font(.title3.weight(.semibold))
+                            if food.summary.verified { VerifiedBadge(size: .body) }
+                        }
+                        if let brand = food.summary.brand {
+                            Text(brand).foregroundStyle(.secondary)
+                        }
                     }
                 }
                 .padding(.vertical, 4)
@@ -118,9 +126,9 @@ struct FoodDetailView: View {
                 .contentTransition(.numericText())
                 .animation(.snappy, value: n.kcal)
                 HStack {
-                    MacroCell(name: "Protein", grams: n.protein, color: .pink)
-                    MacroCell(name: "Carbs", grams: n.carbs, color: .blue)
-                    MacroCell(name: "Fat", grams: n.fat, color: .yellow)
+                    MacroCell(name: "Protein", grams: n.protein, color: Theme.protein)
+                    MacroCell(name: "Carbs", grams: n.carbs, color: Theme.carbs)
+                    MacroCell(name: "Fat", grams: n.fat, color: Theme.fat)
                 }
                 if let fiber = n.fiber { row("Fiber", "\(format(fiber)) g") }
                 if let sugar = n.sugar { row("Sugar", "\(format(sugar)) g") }
@@ -233,7 +241,8 @@ struct FoodDetailView: View {
         }
         let unit: String? = if case .edit(let entry) = mode { entry.unitLabel } else { initialUnit }
         let q: Double? = if case .edit(let entry) = mode { entry.quantity } else { initialQuantity }
-        let start = detail.startingAmount(quantity: q, unit: unit)
+        let logged: Double? = if case .edit(let entry) = mode { entry.grams } else { nil }
+        let start = detail.startingAmount(quantity: q, unit: unit, grams: logged)
         portion = start.portion
         quantityText = start.quantity.formatted(.number.precision(.fractionLength(0...2)).grouping(.never))
         favorite = FoodLibrary.isFavorite(sourceID: sourceID, context: context)

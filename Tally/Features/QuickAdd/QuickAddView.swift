@@ -150,7 +150,7 @@ struct QuickAddView: View {
         } else if let entry {
             entry.updateQuickAdd(name: title, nutrition: nutrition, meal: meal)
         } else if let day {
-            context.insert(LogEntry(date: LogEntry.timestamp(on: day), meal: meal, quickAdd: title, nutrition: nutrition))
+            DiaryActions(context: context).quickAdd(nutrition, name: title, meal: meal, day: day)
         }
         onDone()
     }

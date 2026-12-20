@@ -93,7 +93,7 @@ struct QuickLogView: View {
     @ViewBuilder private var header: some View {
         HStack(spacing: 6) {
             if let last = entry.lastAdded {
-                Image(systemName: "checkmark.circle.fill").foregroundStyle(.green)
+                Image(systemName: "checkmark.circle.fill").foregroundStyle(.white)
                 Text("Added \(last.name)")
                     .font(.subheadline.weight(.semibold)).lineLimit(1)
                 Spacer(minLength: 4)
