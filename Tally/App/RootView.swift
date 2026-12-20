@@ -1,14 +1,14 @@
 import SwiftUI
 
 enum AppTab: String, CaseIterable, Identifiable {
-    case today, plan, progress, coach
+    case today, plan, expenditure, coach
     var id: String { rawValue }
     var title: String { rawValue.capitalized }
     var icon: String {
         switch self {
         case .today: "house.fill"
-        case .plan: "calendar"
-        case .progress: "chart.bar.fill"
+        case .plan: "target"
+        case .expenditure: "flame.fill"
         case .coach: "sparkles"
         }
     }
@@ -19,6 +19,10 @@ struct RootView: View {
     @State private var tab = AppTab.today
     @State private var day = Calendar.current.startOfDay(for: .now)
     @State private var addingTo: Meal?
+    /// Weigh-ins and food the Plan and Expenditure tabs share.
+    @State private var bodyData = BodyData()
+    /// Counts requests for the week, so Plan scrolls to it.
+    @State private var weekRequests = 0
     /// What Add Food opens to: set by the widgets and controls (search, scanner).
     @State private var addStart = AddFoodView.Start.browse
     /// Words Add Food opens searching for (from Siri).
@@ -62,12 +66,12 @@ struct RootView: View {
         case .today:
             TodayView(day: $day, addingTo: $addingTo)
         case .plan:
-            PlanView()
-        case .progress:
-            WeekView(week: day, inTab: true) { picked in
+            PlanView(bodyData: bodyData, weekRequests: weekRequests) { picked in
                 day = picked
                 tab = .today
             }
+        case .expenditure:
+            ExpenditureView(bodyData: bodyData)
         case .coach:
             ComingSoonView(tab: .coach, text: "Tips and check-ins based on what you log.")
         }
@@ -80,9 +84,12 @@ struct RootView: View {
         case .today:
             tab = .today
         case .week:
-            tab = .progress
+            tab = .plan
+            weekRequests += 1
         case .plan:
             tab = .plan
+        case .expenditure:
+            tab = .expenditure
         case .addFood, .search, .scan:
             // Already adding food: leave it as it is rather than reopening the sheet.
             guard addingTo == nil else { return }
@@ -109,6 +116,7 @@ private struct TabBar: View {
                         VStack(spacing: 3) {
                             Image(systemName: t.icon).font(.system(size: 18, weight: .semibold))
                             Text(t.title).font(.caption2.weight(.medium))
+                                .lineLimit(1).minimumScaleFactor(0.8)
                         }
                         .foregroundStyle(tab == t ? Color.white : Color(white: 0.55))
                         .frame(maxWidth: .infinity)

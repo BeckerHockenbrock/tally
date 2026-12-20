@@ -4,11 +4,12 @@ import WidgetKit
 
 /// Screens the widgets and controls open Tally to.
 enum TallyScreen: String, AppEnum {
-    case today, addFood, search, scan, week, plan
+    case today, addFood, search, scan, week, plan, expenditure
 
     static let typeDisplayRepresentation: TypeDisplayRepresentation = "Screen"
     static let caseDisplayRepresentations: [TallyScreen: DisplayRepresentation] = [
         .today: "Today", .addFood: "Add food", .search: "Search foods", .scan: "Scan barcode", .week: "Week", .plan: "Plan",
+        .expenditure: "Expenditure",
     ]
 }
 
@@ -16,7 +17,7 @@ enum TallyScreen: String, AppEnum {
 struct OpenTallyIntent: AppIntent {
     static let title: LocalizedStringResource = "Open Tally"
     static let description = IntentDescription(
-        "Opens the Tally app to Today, Add food, search, the barcode scanner, the week or the plan. It only shows a screen and logs nothing; to log food, use Log What I Ate.")
+        "Opens the Tally app to Today, Add food, search, the barcode scanner, the week, the plan or expenditure (calories burned). It only shows a screen and logs nothing; to log food, use Log What I Ate.")
     static let openAppWhenRun = true
 
     @Parameter(title: "Screen", description: "The screen to show.", default: .today) var screen: TallyScreen
