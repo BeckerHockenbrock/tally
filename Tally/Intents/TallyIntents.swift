@@ -48,17 +48,19 @@ struct LogFoodIntent: AppIntent {
 }
 
 /// "I had two eggs, toast with butter and a coffee for breakfast": each food is matched to Tally's database
-/// (Apple Intelligence or plain rules split the sentence; the numbers always come from Tally). Anything less than
-/// a clear single food is shown first to confirm.
+/// (Apple Intelligence or plain rules split the sentence; the numbers always come from Tally). Clear foods are
+/// logged right away; when one is a guess or missing, what was found is shown first to confirm.
 struct DescribeMealIntent: AppIntent {
     static let supportedModes: IntentModes = [.background, .foreground(.dynamic)]
     static let title: LocalizedStringResource = "Log What I Ate"
     static let description = IntentDescription(
-        "Logs foods from a sentence, like \"two eggs, toast with butter and a coffee for breakfast\". Tally finds each in its food database, with the amount you said or last time's.",
+        "Logs what you ate or drank to today's food diary: one food or several, like \"two eggs, toast with butter and a coffee for breakfast\". Tally finds each in its food database and works out the calories, with the amount you said or last time's. For calories with no food, use Quick Add Calories; for a meal you've saved by name, Log Saved Meal.",
         categoryName: "Logging", searchKeywords: ["ate", "had", "eat", "food", "meal", "log", "track", "diary", "drink"])
 
-    @Parameter(title: "What you had", requestValueDialog: "What did you have?") var text: String
-    @Parameter(title: "Meal", description: "Leave empty to use the meal you said, or the one at this time of day.")
+    @Parameter(title: "What you had",
+               description: "Every food and drink, each with its amount when one was said, in the person's own words, such as \"5 eggs and 2 slices of toast\". Nothing they didn't say, and no calories.",
+               requestValueDialog: "What did you have?") var text: String
+    @Parameter(title: "Meal", description: "The meal named, if any. Leave empty for the one at this time of day.")
     var meal: MealSlot?
 
     static var parameterSummary: some ParameterSummary { Summary("Log \(\.$text) to \(\.$meal)") }
@@ -84,13 +86,12 @@ struct DescribeMealIntent: AppIntent {
             throw TallyIntentError.notUnderstood(text)
         }
         let target = meal?.meal ?? spoken.meal ?? actions.currentMeal
-        if !(result.allClear && result.found.count == 1) {
-            if IntentEnvironment.confirms {
-                try await requestConfirmation(
-                    result: .result(dialog: "\(IntentSpeech.confirm(result, meal: target))",
-                                    view: MealPreviewSnippet(foods: result.found, missing: result.missing, meal: target)),
-                    confirmationActionName: .add)
-            }
+        // Undo is one tap away, so it only asks when a food is a guess or wasn't found.
+        if !result.allClear, IntentEnvironment.confirms {
+            try await requestConfirmation(
+                result: .result(dialog: "\(IntentSpeech.confirm(result, meal: target))",
+                                view: MealPreviewSnippet(foods: result.found, missing: result.missing, meal: target)),
+                confirmationActionName: .add)
         }
         let items = result.found.map { (food: $0.food, quantity: $0.quantity, portion: $0.portion) }
         guard let logged = actions.logFoods(items, meal: target) else { throw TallyIntentError.notUnderstood(text) }
@@ -98,12 +99,56 @@ struct DescribeMealIntent: AppIntent {
     }
 }
 
+/// "Log 5 eggs into Tally", all in one sentence. The amount and food come as one value (`SpokenFoodEntity`).
+struct LogSpokenFoodIntent: AppIntent {
+    static let title: LocalizedStringResource = "Log an Amount of Food"
+    static let description = IntentDescription("Logs an amount and a food said together, like \"5 eggs\".",
+                                               categoryName: "Logging", searchKeywords: ["add", "eat", "ate", "food", "track"])
+
+    @Parameter(title: "Food", requestValueDialog: "What did you have?") var food: SpokenFoodEntity
+    @Parameter(title: "Meal", description: "Leave empty for the meal at this time of day.") var meal: MealSlot?
+
+    static var parameterSummary: some ParameterSummary { Summary("Log \(\.$food) to \(\.$meal)") }
+
+    init() {}
+    init(food: SpokenFoodEntity, meal: MealSlot? = nil) {
+        self.food = food
+        self.meal = meal
+    }
+
+    @MainActor
+    func perform() async throws -> some IntentResult & ProvidesDialog & ShowsSnippetView {
+        let actions = IntentEnvironment.ready()
+        let spoken = MealParser.parse(food.text)
+        let target = meal?.meal ?? spoken.meal ?? actions.currentMeal
+        var items: [(food: FoodDetail, quantity: Double, portion: Portion)] = []
+        if let id = food.sourceID, let item = spoken.items.first,
+           let detail = await FoodLibrary.detail(sourceID: id, context: actions.context) {
+            let last = FoodUsage.load(actions.context, now: actions.now()).last(id).map { ($0.quantity, $0.unitLabel) }
+            let amount = SpokenAmount.resolve(detail, quantity: item.quantity, unit: item.unit, last: last)
+            items = [(detail, amount.quantity, amount.portion)]
+        } else {
+            let result = await MealResolver.resolve(spoken, context: actions.context, now: actions.now())
+            guard !result.found.isEmpty else { throw TallyIntentError.notUnderstood(food.text) }
+            if !result.allClear, IntentEnvironment.confirms {
+                try await requestConfirmation(
+                    result: .result(dialog: "\(IntentSpeech.confirm(result, meal: target))",
+                                    view: MealPreviewSnippet(foods: result.found, missing: result.missing, meal: target)),
+                    confirmationActionName: .add)
+            }
+            items = result.found.map { ($0.food, $0.quantity, $0.portion) }
+        }
+        guard let logged = actions.logFoods(items, meal: target) else { throw TallyIntentError.notUnderstood(food.text) }
+        return try await answer(logged, actions)
+    }
+}
+
 struct LogSavedMealIntent: AppIntent {
     static let title: LocalizedStringResource = "Log Saved Meal"
-    static let description = IntentDescription("Logs every food of one of your saved meals.",
+    static let description = IntentDescription("Logs every food of one of the meals you've saved in Tally, such as your usual breakfast, to today.",
                                                categoryName: "Logging", searchKeywords: ["usual", "meal", "add"])
 
-    @Parameter(title: "Saved meal", requestValueDialog: "Which saved meal?") var savedMeal: SavedMealEntity
+    @Parameter(title: "Saved meal", description: "One of the meals saved in Tally, by its name.", requestValueDialog: "Which saved meal?") var savedMeal: SavedMealEntity
     @Parameter(title: "Meal", description: "Leave empty for the meal at this time of day.") var meal: MealSlot?
 
     static var parameterSummary: some ParameterSummary { Summary("Log \(\.$savedMeal) to \(\.$meal)") }
@@ -127,16 +172,16 @@ struct LogSavedMealIntent: AppIntent {
 struct QuickAddIntent: AppIntent {
     static let title: LocalizedStringResource = "Quick Add Calories"
     static let description = IntentDescription(
-        "Adds calories, and optionally protein, carbs and fat, with no food behind them.",
+        "Adds a number of calories to today, and optionally protein, carbs and fat, with no food behind them. Only for when you say how many calories; to log a food, use Log What I Ate.",
         categoryName: "Logging", searchKeywords: ["calories", "kcal", "macros", "quick"])
 
-    @Parameter(title: "Calories", inclusiveRange: (0, 10_000),
+    @Parameter(title: "Calories", description: "The number of calories said. Never an estimate.", inclusiveRange: (0, 10_000),
                requestValueDialog: "How many calories?") var calories: Double
     @Parameter(title: "Meal", description: "Leave empty for the meal at this time of day.") var meal: MealSlot?
-    @Parameter(title: "Protein (g)") var protein: Double?
-    @Parameter(title: "Carbs (g)") var carbs: Double?
-    @Parameter(title: "Fat (g)") var fat: Double?
-    @Parameter(title: "Name") var name: String?
+    @Parameter(title: "Protein (g)", description: "Grams of protein, only when said.") var protein: Double?
+    @Parameter(title: "Carbs (g)", description: "Grams of carbs, only when said.") var carbs: Double?
+    @Parameter(title: "Fat (g)", description: "Grams of fat, only when said.") var fat: Double?
+    @Parameter(title: "Name", description: "What to call it in the diary, such as Office party. Leave empty when nothing was said.") var name: String?
 
     static var parameterSummary: some ParameterSummary {
         Summary("Add \(\.$calories) calories to \(\.$meal)") {
@@ -162,12 +207,12 @@ struct QuickAddIntent: AppIntent {
 struct CopyMealIntent: AppIntent {
     static let title: LocalizedStringResource = "Copy a Meal"
     static let description = IntentDescription(
-        "Logs a meal from another day again, today. Without a day it's yesterday's.",
+        "Logs everything from a meal on another day again, today, such as yesterday's lunch.",
         categoryName: "Logging", searchKeywords: ["again", "repeat", "same", "yesterday", "copy"])
 
-    @Parameter(title: "Meal", requestValueDialog: "Which meal?") var meal: MealSlot
-    @Parameter(title: "From", description: "Leave empty for yesterday.") var day: Date?
-    @Parameter(title: "To", description: "Leave empty for the same meal.") var target: MealSlot?
+    @Parameter(title: "Meal", description: "The meal to log again, such as lunch.", requestValueDialog: "Which meal?") var meal: MealSlot
+    @Parameter(title: "From", description: "The day to copy the meal from. Leave empty for yesterday.") var day: Date?
+    @Parameter(title: "To", description: "Today's meal to add it to. Leave empty for the same meal.") var target: MealSlot?
 
     static var parameterSummary: some ParameterSummary {
         Summary("Copy \(\.$meal) from \(\.$day)") { \.$target }
@@ -194,7 +239,7 @@ struct LogWeightIntent: AppIntent {
     static let description = IntentDescription("Saves a weigh-in in Tally and Apple Health.",
                                                categoryName: "Body", searchKeywords: ["weigh", "weight", "scale"])
 
-    @Parameter(title: "Weight", requestValueDialog: "What do you weigh?") var weight: Measurement<UnitMass>
+    @Parameter(title: "Weight", description: "Body weight with its unit, such as 182.4 pounds.", requestValueDialog: "What do you weigh?") var weight: Measurement<UnitMass>
 
     static var parameterSummary: some ParameterSummary { Summary("Log weight of \(\.$weight)") }
 
@@ -214,7 +259,7 @@ struct LogWeightIntent: AppIntent {
 struct UndoLastLogIntent: AppIntent {
     static let title: LocalizedStringResource = "Undo Last Log"
     static let description = IntentDescription(
-        "Removes the last thing logged from Siri, Shortcuts, a widget, a notification or a one-tap log.",
+        "Takes back the last food or meal logged in Tally from Siri, Shortcuts, a widget, a notification or a one-tap log.",
         categoryName: "Logging", searchKeywords: ["undo", "remove", "delete", "oops"])
 
     init() {}
@@ -261,10 +306,10 @@ struct UndoLogIntent: AppIntent {
 struct FoodNutritionIntent: AppIntent {
     static let title: LocalizedStringResource = "Food Nutrition"
     static let description = IntentDescription(
-        "Says the calories, protein, carbs and fat in a serving of a food.",
+        "Says the calories, protein, carbs and fat in a serving of a food you log in Tally or have open there. It doesn't log anything.",
         categoryName: "Foods", searchKeywords: ["protein", "calories", "carbs", "fat", "macros", "nutrition", "how much"])
 
-    @Parameter(title: "Food", requestValueDialog: "Which food?") var food: FoodEntity
+    @Parameter(title: "Food", description: "The food asked about, or the one open in Tally.", requestValueDialog: "Which food?") var food: FoodEntity
 
     static var parameterSummary: some ParameterSummary { Summary("Nutrition of \(\.$food)") }
 
@@ -279,7 +324,7 @@ struct FoodNutritionIntent: AppIntent {
 
 struct CaloriesLeftIntent: AppIntent {
     static let title: LocalizedStringResource = "Calories Left Today"
-    static let description = IntentDescription("Says how many calories and how much protein, carbs and fat are left today.",
+    static let description = IntentDescription("Says how many calories and how much protein are left of today's goals in Tally.",
                                                categoryName: "Today", searchKeywords: ["remaining", "left", "budget", "macros"])
 
     init() {}

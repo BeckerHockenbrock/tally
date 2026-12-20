@@ -15,10 +15,13 @@ enum TallyScreen: String, AppEnum {
 /// Opens Tally to a screen. It runs in the app, which reads the request (see `AppRoute`).
 struct OpenTallyIntent: AppIntent {
     static let title: LocalizedStringResource = "Open Tally"
-    static let description = IntentDescription("Opens Tally to Today, Add food, search, the barcode scanner or the week.")
+    static let description = IntentDescription(
+        "Opens the Tally app to Today, Add food, search, the barcode scanner, the week or the plan. It only shows a screen and logs nothing; to log food, use Log What I Ate.")
     static let openAppWhenRun = true
 
-    @Parameter(title: "Screen", default: .today) var screen: TallyScreen
+    @Parameter(title: "Screen", description: "The screen to show.", default: .today) var screen: TallyScreen
+
+    static var parameterSummary: some ParameterSummary { Summary("Open \(\.$screen) in Tally") }
 
     init() {}
     init(_ screen: TallyScreen) { self.screen = screen }

@@ -305,6 +305,17 @@ Today the UI writes `LogEntry` itself and widgets queue `PendingLog`s. Siri and 
 - A spoken amount with no unit used to be dropped (the one-tap rule only knows unit labels); `SpokenAmount` handles numbers, weights and portion words ("cup" → 2 × "1/2 cup").
 - 10 App Shortcuts (the limit). Tests: 23 in `SiriIntentsTests`.
 
+**"Log 5 eggs into Tally" in one sentence (2026-12-20).** A Siri phrase can only hold one value from a list the app supplies, so `SpokenFoodEntity` puts the amount and food together ("5 eggs", "2 slices of toast") and `LogSpokenFoodIntent` logs it without asking. `SpokenFoods` builds the list: up to 25 of your foods by everyday name ("Apple, raw" → "apple"), then 18 everyday foods tied to fixed database entries; 240 values at most, with three phrases, to stay under iOS's limit of about 1,000. This replaced the by-name phrases on `LogFoodIntent`, which stays in the Shortcuts app. A spoken "slice" now means a regular slice, and a plain food ("butter") is no longer taken for one you log ("peanut butter") without asking.
+
+**Any sentence, on iOS 27.3 (2026-12-20).** `TallyTools.swift` makes ten intents `ToolIntent`s, so Siri's model can pick one and fill it in from any sentence that names Tally: "In Tally, I had two eggs and toast with butter for breakfast". Earlier releases keep the fixed phrases.
+- Siri chooses from each intent's title, description and parameter descriptions, so edit those with care, then check with `xcrun sirimetadataanalyzer <Tally.app>`. Left as they are: nine entity properties with no description, which needs a 27.3 deployment target.
+- `LogFoodIntent` and `LogSpokenFoodIntent` aren't tools; they'd compete with `DescribeMealIntent`.
+- Siri finds foods and saved meals for tools through Spotlight only, so both are indexed by everyday name too ("apple", "usual breakfast").
+- `DescribeMealIntent` now logs clear foods right away, several at once included, and asks only when a food is a guess or missing (this replaces "always confirms" in decision 2; Undo is one tap).
+- Articles report that Siri stops using an app's fixed phrases once it has tools; Apple's guide in Xcode says App Shortcuts keep working. Check on the phone.
+- Tried on the phone (27.3, 2026-12-20): "Log 5 eggs into Tally" works. Still to try: several foods in one sentence, and the other actions.
+- The simulator can't run this: it needs a phone with Apple Intelligence on 27.3. App Store builds reportedly can't use it yet.
+
 #### Phase C: Apple Intelligence (1½ days, needs decision 1 and 2) ✅ (on-screen awareness on Food Detail only)
 - **"Log what I ate":** `DescribeMealIntent(text: String, meal: MealSlot?)`, phrase "Tell Tally what I ate". Foundation Models (`LanguageModelSession` with a `@Generable` `[ParsedItem { name, quantity, unit }]`) splits "two eggs, toast with butter and a coffee" into items; each goes through `FoodSearch` + `PortionParser` (cups/slices/large/grams). A confirmation snippet lists matches with amounts and kcal; you confirm, edit in the app, or cancel. Not available (older phone, AI off) → the intent opens Add Food with the text in the search box.
 - **On-screen awareness:** Food Detail and Today publish an `NSUserActivity` with the entity identifier, so "log this to dinner" or "how much protein is in this" works while looking at a food.

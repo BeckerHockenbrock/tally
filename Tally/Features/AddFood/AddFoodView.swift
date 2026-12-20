@@ -277,7 +277,7 @@ struct AddFoodView: View {
         if uses.isEmpty {
             emptyState("Nothing logged yet", "clock", "Search for a food or scan a barcode, and it shows up here.")
             if showSiriTip {
-                SiriTipView(intent: LogFoodIntent(), isVisible: $showSiriTip)
+                SiriTipView(intent: LogSpokenFoodIntent(), isVisible: $showSiriTip)
                     .siriTipViewStyle(.dark)
                     .listRowSeparator(.hidden)
                     .listRowBackground(Color.clear)

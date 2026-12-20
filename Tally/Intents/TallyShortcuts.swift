@@ -22,17 +22,12 @@ struct TallyShortcuts: AppShortcutsProvider {
             "I ate something in \(.applicationName)",
         ], shortTitle: "Log What I Ate", systemImageName: "text.bubble")
 
-        // Your own foods by name ("Log banana in Tally"); Siri learns them from `FoodEntityQuery.suggestedEntities`.
-        AppShortcut(intent: LogFoodIntent(), phrases: [
+        // An amount and a food in one sentence; Siri learns the values from `SpokenFoods`. Every phrase here counts
+        // once per value toward iOS's limit of about 1,000, so there are only three.
+        AppShortcut(intent: LogSpokenFoodIntent(), phrases: [
+            "Log \(\.$food) into \(.applicationName)",
             "Log \(\.$food) in \(.applicationName)",
-            "Log a \(\.$food) in \(.applicationName)",
-            "Log an \(\.$food) in \(.applicationName)",
             "Add \(\.$food) to \(.applicationName)",
-            "Add a \(\.$food) to \(.applicationName)",
-            "Log \(\.$food) with \(.applicationName)",
-            "Track \(\.$food) in \(.applicationName)",
-            "I had \(\.$food) in \(.applicationName)",
-            "I had a \(\.$food) in \(.applicationName)",
         ], shortTitle: "Log Food", systemImageName: "fork.knife")
 
         AppShortcut(intent: LogSavedMealIntent(), phrases: [

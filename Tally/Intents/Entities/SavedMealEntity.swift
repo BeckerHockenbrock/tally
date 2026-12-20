@@ -10,7 +10,9 @@ struct SavedMealEntity: AppEntity, IndexedEntity {
     static let defaultQuery = SavedMealEntityQuery()
 
     let id: UUID
-    @Property(title: "Name") var name: String
+    @Property(title: "Name", indexingKey: \.displayName) var name: String
+    /// "Usual breakfast" for a meal saved from breakfast, whatever it's called.
+    @Property(title: "Other Names", indexingKey: \.alternateNames) var otherNames: [String]
     /// "4 foods · 640 kcal"
     var detail: String
 
@@ -19,6 +21,7 @@ struct SavedMealEntity: AppEntity, IndexedEntity {
         let kcal = meal.items.reduce(0) { $0 + $1.nutrition.kcal }
         detail = "\(meal.items.count == 1 ? "1 food" : "\(meal.items.count) foods") · \(Nutrition.labelKcal(kcal).kcalText) kcal"
         name = meal.name
+        otherNames = ["usual \(meal.meal == .snacks ? "snack" : meal.meal.rawValue)"]
     }
 
     var displayRepresentation: DisplayRepresentation {

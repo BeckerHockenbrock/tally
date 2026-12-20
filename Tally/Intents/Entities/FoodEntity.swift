@@ -10,23 +10,26 @@ struct FoodEntity: AppEntity, IndexedEntity {
     static let defaultQuery = FoodEntityQuery()
 
     let id: String
-    @Property(title: "Name") var name: String
+    @Property(title: "Name", indexingKey: \.displayName) var name: String
     var brand: String?
     /// "1 medium · 105 kcal", as Add Food lists it.
     var detail: String
     /// The numbers for one serving (the food's first portion, else 100 g), so Siri can answer
     /// "how much protein is in this" about a food on screen.
+    /// "Apple, raw" is also found as "apple".
+    @Property(title: "Everyday Name", indexingKey: \.alternateNames) var otherNames: [String]
     @Property(title: "Serving") var serving: String
-    @Property(title: "Calories") var calories: Int
-    @Property(title: "Protein (g)") var protein: Double
-    @Property(title: "Carbs (g)") var carbs: Double
-    @Property(title: "Fat (g)") var fat: Double
+    @Property(title: "Calories per Serving") var calories: Int
+    @Property(title: "Protein per Serving (g)") var protein: Double
+    @Property(title: "Carbs per Serving (g)") var carbs: Double
+    @Property(title: "Fat per Serving (g)") var fat: Double
 
     init(_ summary: FoodSummary) {
         id = summary.sourceID
         brand = summary.brand
         detail = summary.subtitle
         name = summary.name
+        otherNames = [SpokenFoods.everydayName(summary.name)]
         let portion = summary.defaultPortion ?? Portion(label: "100 g", grams: 100)
         let f = portion.grams / 100
         serving = portion.label
@@ -129,6 +132,11 @@ enum FoodLookup {
         if results.count == 1 { return true }
         let q = spokenQuery(query)
         if FoodSearch.nameKey(top.name) == FoodSearch.nameKey(q) { return true }
+        // "Butter" when the top result is the peanut butter you log, but there's plain butter too: ask.
+        func plain(_ food: FoodSummary) -> Bool {
+            FoodSearch.nameKey(SpokenFoods.everydayName(food.name)) == FoodSearch.nameKey(q)
+        }
+        if top.personal, !plain(top), results.contains(where: plain) { return false }
         let words = FoodSearch.queryWords(q)
         let nameOnly = FoodSummary(id: 0, sourceID: "", name: top.name, brand: top.brand, kind: "", source: "",
                                    kcal: 0, protein: 0, carbs: 0, fat: 0, defaultPortion: nil)

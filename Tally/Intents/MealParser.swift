@@ -47,7 +47,7 @@ enum MealParser {
         "log", "add", "track", "record", "had", "ate", "drank", "for", "eating", "having",
     ]
     static let trailing = ["just now", "today", "this morning", "this afternoon", "this evening", "tonight",
-                           "in tally", "to tally", "on tally", "please", "earlier"]
+                           "into tally", "in tally", "to tally", "on tally", "please", "earlier"]
 
     static func parse(_ text: String) -> SpokenMeal {
         var s = " " + normalize(text) + " "
@@ -193,24 +193,50 @@ enum SpokenAmount {
         if q == nil, let last, let match = food.portions.first(where: { $0.label == last.unit }) {
             return (last.quantity, match)
         }
-        if let first = food.portions.first, first != .gram, first != .ounce { return (q ?? 1, first) }
+        if let first = food.portions.first, first != .gram, first != .ounce {
+            // "2 pancakes" of a food listed by the ounce: its own piece ("1 pancake") when it has one.
+            if first.label.lowercased().hasPrefix("1 oz"), let word = FoodSearch.tokens(food.summary.name).first,
+               let (portion, size) = portion(named: FoodSearch.singular(word), in: food) {
+                return ((q ?? 1) / size, portion)
+            }
+            return (q ?? 1, first)
+        }
         // Nothing but weights: a number alone is servings of 100 g.
         return ((q ?? 1) * 100, .gram)
     }
 
-    /// The food's portion whose unit is `unit`, and how many units it is ("1/2 cup" → 0.5).
+    /// The food's portion whose unit is `unit`, and how many units it is ("1/2 cup" → 0.5). "slice" is "1 slice" when
+    /// there is one, else a regular one ("1 medium slice"), else any; a crustless or snack-size slice comes last.
     static func portion(named unit: String, in food: FoodDetail) -> (Portion, Double)? {
+        var best: (portion: Portion, size: Double, rank: Int)?
         for p in food.portions where p != .gram && p != .ounce {
-            let words = p.label.lowercased().split(separator: " ").map(String.init)
+            let label = p.label.lowercased()
+            let words = label.split(separator: " ").map(String.init)
             guard !words.isEmpty else { continue }
             let size = MealParser.number(words[0])
-            let rest = size == nil ? words : Array(words.dropFirst())
-            guard let first = rest.first else { continue }
-            let word = first.trimmingCharacters(in: .punctuationCharacters)
-            if word == unit || MealParser.units[word] == unit || (word.hasSuffix("s") && String(word.dropLast()) == unit) {
-                return (p, size ?? 1)
+            let rest = (size == nil ? words : Array(words.dropFirst())).joined(separator: " ")
+            // What's counted, without the details: "medium slice" of "1 medium slice (yield after cooking)".
+            let head = rest.prefix { !"(,".contains($0) }.split(whereSeparator: { " /".contains($0) }).map(String.init)
+            guard let first = head.first else { continue }
+            // "1 piece/slice" is either.
+            let either = rest.split(separator: " ").first.map { $0.split(separator: "/").map(String.init) } ?? []
+            let rank: Int
+            if names(first, unit) || either.contains(where: { names($0, unit) }) {
+                rank = ["not eaten", "snack"].contains(where: label.contains) ? 3 : 0
+            } else if size != nil, MealParser.units[first].map(sizes.contains) ?? true, head.contains(where: { names($0, unit) }) {
+                rank = head.contains("medium") || head.contains("regular") ? 1 : 2
+            } else {
+                continue
             }
+            if rank < best?.rank ?? .max { best = (p, size ?? 1, rank) }
         }
-        return nil
+        return best.map { ($0.portion, $0.size) }
+    }
+
+    private static let sizes: Set<String> = ["large", "medium", "small"]
+
+    private static func names(_ word: String, _ unit: String) -> Bool {
+        let word = word.trimmingCharacters(in: .punctuationCharacters)
+        return word == unit || MealParser.units[word] == unit || FoodSearch.singular(word) == unit
     }
 }

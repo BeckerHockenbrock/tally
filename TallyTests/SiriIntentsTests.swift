@@ -298,6 +298,24 @@ final class SiriIntentsTests {
         #expect(dish.found.count == 1, "\(dish.found.map(\.name))")
     }
 
+    /// Clear foods are logged without asking; a guess or a missing food is shown first.
+    @Test func onlyAsksWhenUnsure() async throws {
+        try #require(FoodDatabase.shared != nil)
+        func clear(_ text: String) async -> Bool {
+            await MealResolver.resolve(MealParser.parse(text), context: context, now: now).allClear
+        }
+        #expect(await clear("5 eggs and 2 bananas"))
+        #expect(await !clear("5 eggs and zzqx blorp"))
+        #expect(await !clear("a chicken sandwich"))
+    }
+
+    @Test func entitiesHaveTheNamesPeopleSay() {
+        let apple = FoodSummary(id: 0, sourceID: "t:apple", name: "Apple, raw", brand: nil, kind: "", source: "", kcal: 1,
+                                protein: 0, carbs: 0, fat: 0, defaultPortion: nil)
+        #expect(FoodEntity(apple).otherNames == ["apple"])
+        #expect(SavedMealEntity(breakfastMeal()).otherNames == ["usual breakfast"])
+    }
+
     // MARK: Apple Intelligence and the screen
 
     @Test func modelOutputKeepsOnlyFoodsThatWereSaid() {
@@ -362,6 +380,109 @@ final class SiriIntentsTests {
         #expect(IntentSpeech.summary(meals, under)
                 == "So far today: 1,350 calories. Breakfast 400, lunch 620 and snacks 330. 110 of 150 grams of protein.")
         #expect(IntentSpeech.summary([(.lunch, 0)], under) == "You haven't logged anything today.")
+    }
+
+    // MARK: One sentence: "Log 5 eggs into Tally"
+
+    @Test func fiveEggsAreLoggedInOneGo() async throws {
+        try #require(FoodDatabase.shared != nil)
+        let eggs = try #require(await SpokenFoodQuery().entities(matching: "five eggs").first)
+        #expect(eggs.text == "5 eggs")
+        _ = try await LogSpokenFoodIntent(food: eggs).perform()
+        let logged = todays()
+        #expect(logged.count == 1)
+        #expect(logged.first?.quantity == 5)
+        #expect(logged.first?.meal == .lunch)
+        #expect(logged.first.map { (300...500).contains($0.kcal) } == true, "\(logged.map { "\($0.name) \($0.kcal)" })")
+    }
+
+    /// Every everyday value logs one food, without asking, at a believable size for one.
+    @Test func everydayFoodsLogARealServing() async throws {
+        try #require(FoodDatabase.shared != nil)
+        let kcalEach: [String: ClosedRange<Double>] = [
+            "egg": 60...90, "banana": 90...130, "apple": 70...130, "orange": 45...90, "slice of toast": 60...100,
+            "slice of bread": 60...100, "slice of bacon": 30...60, "slice of pizza": 200...350, "cup of coffee": 0...10,
+            "cup of milk": 80...160, "cup of rice": 190...260, "cup of oatmeal": 120...180, "bagel": 240...320,
+            "pancake": 60...180, "avocado": 200...330, "hot dog": 100...320, "tablespoon of peanut butter": 85...110,
+            "tablespoon of butter": 95...110,
+        ]
+        for food in SpokenFoods.everyday {
+            let range = try #require(kcalEach[food.one], "\(food.one)")
+            let id = try #require(food.sourceID, "\(food.one)")
+            #expect(await FoodLibrary.detail(sourceID: id, context: context) != nil, "\(food.one) is gone from the database")
+            for (i, e) in SpokenFoods.values(food, sourceID: food.sourceID).enumerated() {
+                let before = Set(entries().map(\.id))
+                _ = try await LogSpokenFoodIntent(food: SpokenFoodEntity(id: e.id)).perform()
+                let new = entries().filter { !before.contains($0.id) }
+                #expect(new.count == 1, "\(e.text)")
+                let each = (new.first?.kcal ?? 0) / Double(i + 1)
+                print("SPOKEN \(e.text) -> \(new.first?.name ?? "-") \(Int(each)) each")
+                #expect(range.contains(each), "\(e.text): \(new.first?.name ?? "-") \(each) each")
+                _ = try await UndoLastLogIntent().perform()
+            }
+        }
+    }
+
+    @Test func aPlainFoodIsntMistakenForOneYouLog() async throws {
+        try #require(FoodDatabase.shared != nil)
+        let peanut = try #require(await FoodLibrary.detail(sourceID: SpokenFoods.everyday.first { $0.one.contains("peanut") }!.sourceID!,
+                                                           context: context))
+        _ = actions.logFoods([(peanut, 1, peanut.portions[0])], meal: .breakfast)
+        let butter = await MealResolver.resolve(MealParser.parse("butter"), context: context, now: now)
+        #expect(!(butter.allClear && butter.found.first?.name == peanut.summary.name))
+        let said = await MealResolver.resolve(MealParser.parse("peanut butter"), context: context, now: now)
+        #expect(said.allClear && said.found.first?.name == peanut.summary.name)
+    }
+
+    @Test func aUnitFindsTheRegularServing() {
+        func label(_ unit: String, _ labels: [String]) -> String? {
+            let food = FoodDetail(
+                summary: FoodSummary(id: 0, sourceID: "t:x", name: "X", brand: nil, kind: "", source: "", kcal: 1, protein: 0,
+                                     carbs: 0, fat: 0, defaultPortion: nil),
+                fiber: nil, sugar: nil, sodium: nil, portions: labels.map { Portion(label: $0, grams: 1) } + [.gram], dataYear: nil)
+            return SpokenAmount.portion(named: unit, in: food)?.0.label
+        }
+        #expect(label("slice", ["1 oz", "1 thin slice", "1 medium slice"]) == "1 medium slice")
+        #expect(label("slice", ["1 large slice", "1 slice"]) == "1 slice")
+        #expect(label("slice", ["1 slice, crust not eaten", "1 large or thick slice"]) == "1 large or thick slice")
+        #expect(label("slice", ["1/2 cup slices"]) == nil)
+        #expect(label("slice", ["1 piece/slice"]) == "1 piece/slice")
+        #expect(label("slice", ["Guideline amount per slice of bread"]) == nil)
+    }
+
+    @Test func yourFoodsGoByTheirEverydayName() async throws {
+        func food(_ name: String, _ portion: String?) -> FoodSummary {
+            FoodSummary(id: 0, sourceID: "t:\(name)", name: name, brand: nil, kind: "", source: "", kcal: 100, protein: 1,
+                        carbs: 1, fat: 1, defaultPortion: portion.map { Portion(label: $0, grams: 50) })
+        }
+        #expect(SpokenFoods.values(food("Apple, raw", "1 medium")).map(\.text)
+                == ["apple", "2 apples", "3 apples", "4 apples", "5 apples", "6 apples"])
+        #expect(SpokenFoods.values(food("Rice, white, cooked", "1 cup")).map(\.text)
+                == ["rice", "cup of rice", "2 cups of rice", "3 cups of rice", "4 cups of rice"])
+        #expect(SpokenFoods.values(food("Olive oil", "1 tbsp")).map(\.text) == ["olive oil"])
+        #expect(SpokenFoods.forms("cherry").many == "cherries")
+        #expect(SpokenFoods.forms("almonds").one == "almond")
+
+        let shake = customFood("Protein shake, vanilla", kcalPer100: 300)
+        _ = actions.logFoods([(shake, 1, shake.portions[0])], meal: .breakfast)
+        let said = try #require(await SpokenFoodQuery().entities(matching: "2 scoops of protein shake").first)
+        #expect(said.sourceID == shake.summary.sourceID)
+        // Siri hands back only the id.
+        _ = try await LogSpokenFoodIntent(food: SpokenFoodEntity(id: said.id), meal: .dinner).perform()
+        let dinner = todays().filter { $0.meal == .dinner }
+        #expect(dinner.map(\.name) == ["Protein shake, vanilla"])
+        #expect(dinner.first?.quantity == 2)
+    }
+
+    @Test func spokenValuesStayWithinSirisLimit() {
+        let many = (0..<SpokenFoods.maxYours).map { i in
+            FoodSummary(id: 0, sourceID: "t:\(i)", name: "Food\(i)x", brand: nil, kind: "", source: "", kcal: 1, protein: 0,
+                        carbs: 0, fat: 0, defaultPortion: Portion(label: "1 medium", grams: 1))
+        }
+        let all = SpokenFoods.all(yours: many)
+        #expect(all.count <= SpokenFoods.limit)
+        #expect(all.contains { $0.text == "5 eggs" })
+        #expect(Set(all.map(\.id)).count == all.count)
     }
 
     // MARK: Shortcuts
