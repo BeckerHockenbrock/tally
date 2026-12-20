@@ -11,24 +11,28 @@ import UserNotifications
 enum NotificationRefresh {
     private static let log = Logger(subsystem: "com.tally", category: "notifications")
 
-    static func run(context: ModelContext, health: AppleHealth, now: Date = .now) async {
+    /// `keepToday`: leave today's reminders as they are and only plan later days. A background refresh does, since
+    /// Health can't be read while the phone is locked and today's numbers would come out wrong.
+    static func run(context: ModelContext, health: AppleHealth, now: Date = .now, keepToday: Bool = false) async {
         let center = UNUserNotificationCenter.current()
         let status = await center.notificationSettings().authorizationStatus
         let settings = NotificationSettings.load()
         log.info("Settings: dinner \(settings.meal(.dinner).time.hour):\(settings.meal(.dinner).time.minute), wrap-up \(settings.wrapUp.hour):\(settings.wrapUp.minute), status \(status.rawValue)")
         let wanted: [PlannedNotification]
         if status == .authorized || status == .provisional || status == .ephemeral {
-            wanted = NotificationPlanner.plan(settings, facts: await facts(context: context, health: health, now: now))
+            wanted = NotificationPlanner.plan(settings, facts: await facts(context: context, health: health, settings: settings, now: now))
         } else {
             wanted = []
         }
-        await apply(wanted, center: center)
+        // Replaced by a newer run (another diary change) or out of background time: don't apply a half-read plan.
+        guard !Task.isCancelled else { return }
+        await apply(wanted, center: center, keeping: keepToday ? now : nil)
         removeDeliveredReminders(context: context, center: center, now: now)
     }
 
     // MARK: Facts
 
-    static func facts(context: ModelContext, health: AppleHealth, now: Date = .now,
+    static func facts(context: ModelContext, health: AppleHealth, settings: NotificationSettings, now: Date = .now,
                       calendar: Calendar = .current) async -> NotificationFacts {
         let today = calendar.startOfDay(for: now)
         let start = calendar.date(byAdding: .day, value: -30, to: today) ?? today
@@ -64,14 +68,24 @@ enum NotificationRefresh {
                 f.weighedInToday = await !health.bodyReadings(since: today).filter { $0.weightKg != nil }.isEmpty
             }
         }
+        // Remembered only when it can be sent, so turning it on later still tells you.
+        if settings.packOn, BrandedPack.shared.updateAvailable, let release = BrandedPack.shared.manifest?.release {
+            f.packNotice = PackNotice.notice(for: release, now: now, calendar: calendar)
+        }
         return f
     }
 
     // MARK: Scheduling
 
-    /// Adds what's new or changed and removes what's no longer wanted, leaving the rest alone.
-    static func apply(_ wanted: [PlannedNotification], center: UNUserNotificationCenter) async {
-        let pending = await center.pendingNotificationRequests().filter { $0.identifier.hasPrefix("tally.") }
+    /// Adds what's new or changed and removes what's no longer wanted, leaving the rest alone (and all of the day
+    /// `keeping` is on).
+    static func apply(_ wanted: [PlannedNotification], center: UNUserNotificationCenter, keeping: Date? = nil) async {
+        func kept(_ id: String) -> Bool {
+            keeping.map { NotificationPlanner.isReminder(id, on: $0, calendar: .current) } ?? false
+        }
+        let wanted = wanted.filter { !kept($0.id) }
+        let pending = await center.pendingNotificationRequests()
+            .filter { $0.identifier.hasPrefix("tally.") && !kept($0.identifier) }
         let current = Dictionary(pending.map { ($0.identifier, $0.content.userInfo["signature"] as? String) },
                                  uniquingKeysWith: { a, _ in a })
         let byID = Dictionary(wanted.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
@@ -162,8 +176,9 @@ enum NotificationActions {
                                                  intentIdentifiers: []))
         categories.insert(UNNotificationCategory(identifier: NotificationPlanner.Category.weighIn, actions: [weight],
                                                  intentIdentifiers: []))
-        categories.insert(UNNotificationCategory(identifier: NotificationPlanner.Category.checkIn, actions: [],
-                                                 intentIdentifiers: []))
+        for id in [NotificationPlanner.Category.checkIn, NotificationPlanner.Category.pack] {
+            categories.insert(UNNotificationCategory(identifier: id, actions: [], intentIdentifiers: []))
+        }
         UNUserNotificationCenter.current().setNotificationCategories(categories)
     }
 
@@ -239,6 +254,7 @@ struct NotificationDriver: View {
     @Query private var saved: [SavedMeal]
     @Query private var weighIns: [BodyEntry]
     @State private var activations = 0
+    private let pack = BrandedPack.shared
 
     init() {
         let start = Calendar.current.date(byAdding: .day, value: -31, to: .now) ?? .distantPast
@@ -254,8 +270,10 @@ struct NotificationDriver: View {
                 guard !Task.isCancelled else { return }
                 await NotificationRefresh.run(context: context, health: health)
             }
+            .task(id: activations) { await pack.checkForUpdate() }
             .onChange(of: phase) { _, new in
                 if new == .active { activations += 1 }
+                if new == .background { BackgroundRefresh.schedule() }
             }
     }
 
@@ -268,6 +286,7 @@ struct NotificationDriver: View {
         h.combine(plan)
         h.combine(activations)
         h.combine(health.isConnected)
+        h.combine(pack.updateAvailable ? pack.manifest?.release : nil)
         return h.finalize()
     }
 }

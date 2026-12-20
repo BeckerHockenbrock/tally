@@ -60,6 +60,11 @@ struct NotificationSettingsView: View {
             }
 
             Section {
+                Toggle(isOn: setting(\.packOn)) {
+                    Text("New grocery database")
+                    Text("Once, when newer grocery brands are out")
+                }
+                .accessibilityIdentifier("notifications.pack")
             } footer: {
                 Text("Learned times never fall between 9:30 PM and 7 AM. Times you set yourself are always used.")
             }

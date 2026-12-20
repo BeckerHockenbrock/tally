@@ -76,6 +76,9 @@ struct NotificationSettings: Codable, Hashable, Sendable {
     var checkInOn = true
     var checkIn = Time(9)
 
+    /// A new grocery database is out (only with one installed).
+    var packOn = true
+
     static let key = "notifications.settings"
 
     func meal(_ meal: Meal) -> MealReminder {
@@ -92,14 +95,14 @@ struct NotificationSettings: Codable, Hashable, Sendable {
 
     /// Anything on at all, so the app knows whether to ask for permission.
     var anyOn: Bool {
-        (mealsOn && Meal.allCases.contains { meal($0).on }) || wrapUpOn || proteinOn || missedDayOn || weighInOn || checkInOn
+        (mealsOn && Meal.allCases.contains { meal($0).on }) || wrapUpOn || proteinOn || missedDayOn || weighInOn || checkInOn || packOn
     }
 }
 
 extension NotificationSettings {
     private enum CodingKeys: String, CodingKey {
         case mealsOn, meals, usualTimes, wrapUpOn, wrapUp, proteinOn, protein, proteinShare, missedDayOn, missedDay,
-             weighInOn, weighIn, weighInDays, checkInOn, checkIn
+             weighInOn, weighIn, weighInDays, checkInOn, checkIn, packOn
     }
 
     /// Missing keys keep their defaults, so settings saved by an older version still load.
@@ -124,5 +127,6 @@ extension NotificationSettings {
         read(.weighInDays, into: &weighInDays)
         read(.checkInOn, into: &checkInOn)
         read(.checkIn, into: &checkIn)
+        read(.packOn, into: &packOn)
     }
 }

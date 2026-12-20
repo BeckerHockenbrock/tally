@@ -26,11 +26,33 @@ struct NotificationFacts: Sendable {
     var hasPlan = false
     /// When the next weekly check-in is due (with a Plan).
     var nextCheckIn: Date?
+    /// A newer grocery pack than the installed one, and when to say so.
+    var packNotice: PackNotice?
+}
+
+/// The one notification about a new grocery pack: the next morning at 10 after it's first seen, once per release.
+struct PackNotice: Codable, Hashable, Sendable {
+    var release: String
+    var date: Date
+
+    static let key = "notifications.packNotice"
+
+    /// The notice for `release`, remembered so it keeps its date and isn't sent again.
+    static func notice(for release: String, now: Date, calendar: Calendar = .current,
+                       defaults: UserDefaults = .standard) -> PackNotice? {
+        if let saved = defaults.data(forKey: key).flatMap({ try? JSONDecoder().decode(PackNotice.self, from: $0) }),
+           saved.release == release { return saved }
+        guard let date = calendar.nextDate(after: now, matching: DateComponents(hour: 10, minute: 0),
+                                           matchingPolicy: .nextTime) else { return nil }
+        let new = PackNotice(release: release, date: date)
+        defaults.set(try? JSONEncoder().encode(new), forKey: key)
+        return new
+    }
 }
 
 /// One notification to have scheduled.
 struct PlannedNotification: Hashable, Sendable {
-    enum Kind: String, Sendable { case meal, wrapUp, protein, missedDay, weighIn, checkIn }
+    enum Kind: String, Sendable { case meal, wrapUp, protein, missedDay, weighIn, checkIn, pack }
     enum Level: String, Sendable { case passive, active }
 
     var id: String
@@ -136,7 +158,20 @@ enum NotificationPlanner {
                 category: Category.checkIn, level: .active, route: .plan))
         }
 
+        if s.packOn, let pack = f.packNotice, pack.date > f.now {
+            out.append(PlannedNotification(
+                id: "tally.pack.\(pack.release)", kind: .pack, date: pack.date,
+                title: "New grocery database",
+                body: "Newer grocery brands and labels are ready to download in Add Food.",
+                category: Category.pack, level: .passive, route: .addFood))
+        }
+
         return Array(out.sorted { $0.date < $1.date }.prefix(limit))
+    }
+
+    /// Whether `id` is one of `day`'s reminders.
+    static func isReminder(_ id: String, on day: Date, calendar: Calendar) -> Bool {
+        id.hasSuffix(".\(key(day, calendar: calendar))")
     }
 
     // MARK: Kinds
@@ -237,6 +272,7 @@ enum NotificationPlanner {
         static let nudge = "tally.nudge"
         static let weighIn = "tally.weighIn"
         static let checkIn = "tally.checkIn"
+        static let pack = "tally.pack"
 
         static func meal(usual: Bool, copy: Bool) -> String {
             "tally.meal" + (usual ? ".usual" : "") + (copy ? ".copy" : "")

@@ -22,5 +22,8 @@ struct TallyApp: App {
                 .environment(health)
         }
         .modelContainer(diary)
+        .backgroundTask(.appRefresh(BackgroundRefresh.id)) {
+            await BackgroundRefresh.run()
+        }
     }
 }
