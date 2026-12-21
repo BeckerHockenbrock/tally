@@ -37,22 +37,22 @@ struct PlanView: View {
         let status = BodyMath.status(readings, profile: profile)
         let outlook = both(stored.value, status).map { BodyMath.outlook($0, status: $1) }
         NavigationStack {
-            ScrollViewReader { scroll in
-                ScrollView {
-                    VStack(alignment: .leading, spacing: 14) {
-                        titleRow
-                        SectionTabs(selection: $section)
-                        if bodyData.needsHealthAccess && (section == .overview || section == .weight) { healthAccessCard }
-                        switch section {
-                        case .overview:
-                            OverviewCalories(diaryRevision: diaryRevision) { show(.calories) }
-                            if let status {
-                                OverviewWeight(status: status, plan: stored.value, outlook: outlook) { show(.weight) }
-                            } else {
-                                emptyCard
-                            }
-                            OverviewMacros(diaryRevision: diaryRevision) { show(.macros) }
-                        case .calories:
+            VStack(alignment: .leading, spacing: 14) {
+                VStack(alignment: .leading, spacing: 14) {
+                    titleRow
+                    SectionTabs(selection: $section)
+                }
+                .padding(.horizontal, 16)
+                .padding(.top, 8)
+                TabView(selection: $section) {
+                    page {
+                        if bodyData.needsHealthAccess { healthAccessCard }
+                        PlanOverview(status: status, plan: stored.value, outlook: outlook, diaryRevision: diaryRevision,
+                                     open: show, weighIn: { weighingIn = true }, setGoal: { editingPlan = true })
+                    }
+                    .tag(PlanSection.overview)
+                    ScrollViewReader { scroll in
+                        page {
                             WeekCard(diaryRevision: diaryRevision, onPick: onPickDay) {
                                 if let plan = stored.value, let outlook, let c = plan.lastCheckIn {
                                     CheckInFooter(plan: plan, checkIn: c, outlook: outlook,
@@ -60,30 +60,31 @@ struct PlanView: View {
                                 }
                             }
                             .id("week")
-                        case .macros:
-                            MacroWeek(diaryRevision: diaryRevision)
-                        case .weight:
-                            if let status {
-                                WeightCard(status: status, plan: stored.value, outlook: outlook, readings: readings,
-                                           editPlan: { editingPlan = true },
-                                           editEntry: { id in editingEntry = entries.first { $0.id == id } })
-                            } else {
-                                emptyCard
-                            }
+                        }
+                        .onChange(of: weekRequests) {
+                            section = .calories
+                            Task { withAnimation { scroll.scrollTo("week", anchor: .bottom) } }
                         }
                     }
-                    .padding(.horizontal, 16)
-                    .padding(.top, 8)
+                    .tag(PlanSection.calories)
+                    page { MacroWeek(diaryRevision: diaryRevision) }
+                        .tag(PlanSection.macros)
+                    page {
+                        if bodyData.needsHealthAccess { healthAccessCard }
+                        if let status {
+                            WeightCard(status: status, plan: stored.value, outlook: outlook, readings: readings,
+                                       editPlan: { editingPlan = true },
+                                       editEntry: { id in editingEntry = entries.first { $0.id == id } })
+                        } else {
+                            emptyCard
+                        }
+                    }
+                    .tag(PlanSection.weight)
                 }
-                .scrollIndicators(.hidden)
-                .onChange(of: weekRequests) {
-                    section = .calories
-                    Task { withAnimation { scroll.scrollTo("week", anchor: .bottom) } }
-                }
+                .tabViewStyle(.page(indexDisplayMode: .never))
             }
             .background(Theme.background)
             .toolbar(.hidden, for: .navigationBar)
-            .tabBarSpace()
         }
         .task(id: HealthKey(connected: health.isConnected, revision: health.bodyRevision)) { await loadHealth() }
         .task(id: diaryRevision) { bodyData.loadFood(context) }
@@ -142,6 +143,17 @@ struct PlanView: View {
     }
 
     // MARK: Pieces
+
+    /// One section's page: its cards in a scroll view, clear of the tab bar.
+    private func page<Content: View>(@ViewBuilder _ content: () -> Content) -> some View {
+        ScrollView {
+            VStack(spacing: 14) { content() }
+                .padding(.horizontal, 16)
+                .padding(.bottom, 8)
+        }
+        .scrollIndicators(.hidden)
+        .tabBarSpace()
+    }
 
     private func show(_ s: PlanSection) {
         withAnimation(.snappy) { section = s }
@@ -351,25 +363,7 @@ private struct WeightCard: View {
         .accessibilityLabel("Weight trend over the last \(Self.days) days")
     }
 
-    /// From today's trend toward the goal at the plan's pace (a share of body weight each week, so it
-    /// curves gently), up to `aheadDays` out or the goal.
-    private var projectionLine: [DayValue] {
-        guard let outlook, outlook.weeklyKg != 0, let goal = outlook.goalWeightKg, let weeks = outlook.weeks else { return [] }
-        let cal = Calendar.current
-        let today = cal.startOfDay(for: .now)
-        let rate = outlook.weeklyKg / status.weightKg
-        let lastDay = Int(min(Double(Self.aheadDays), weeks * 7).rounded())
-        guard lastDay >= 1 else { return [] }
-        return stride(from: 0, through: lastDay, by: 7).map { $0 } .appendingIfNeeded(lastDay).compactMap { d in
-            guard let date = cal.date(byAdding: .day, value: d, to: today) else { return nil }
-            let value = d == lastDay && Double(d) >= weeks * 7 ? goal : status.weightKg * pow(1 + rate, Double(d) / 7)
-            return DayValue(date: date, value: value)
-        }
-    }
-}
-
-private extension Array where Element == Int {
-    func appendingIfNeeded(_ value: Int) -> [Int] { last == value ? self : self + [value] }
+    private var projectionLine: [DayValue] { planProjection(status, outlook, aheadDays: Self.aheadDays) }
 }
 
 // MARK: - Weigh-ins
