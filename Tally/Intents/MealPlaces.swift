@@ -62,7 +62,7 @@ enum PlaceParser {
         #"(?:^|\s)(?:(?:and|then)\s)?(?:(?:i|we)\s)?(?:just\s)?(?:went to|stopped by|stopped at|ate at|was at|were at|at|from)\s"#
     /// Words that end a place Tally doesn't know ("joe's diner with fries").
     private static let stops: Set<String> = ["and", "with", "i", "we", "for", "then", "plus", "but", "where", "at", "from",
-                                             "had", "got", "ate", "today", "tonight", "yesterday", "this", "earlier"]
+                                             "without", "minus", "no", "except", "it's", "had", "got", "ate", "today", "tonight", "yesterday", "this", "earlier"]
     /// After "at" or "from", but not a place to look up.
     private static let notPlaces: Set<String> = [
         "home", "house", "work", "school", "scratch", "concentrate", "fridge", "freezer", "noon", "midnight", "night",
@@ -88,7 +88,7 @@ enum PlaceParser {
                 place = SpokenPlace(name: chain.name, isChain: true)
                 used = chain.count
             } else {
-                let name = Array(words.prefix { !stops.contains($0) }.prefix(5))
+                let name = Array(words.prefix { !stops.contains($0) }.prefix(7))
                 guard !name.isEmpty else {
                     // "from" with nothing after it: leave it in and look further on.
                     before += rest[..<r.upperBound]
@@ -161,7 +161,13 @@ enum MenuLookup {
         func isHere(_ food: FoodSummary) -> Bool {
             guard let brand = food.brand else { return false }
             if place.isChain { return food.kind == "restaurant" && brand == place.name }
-            return ChainNames.key(brand) == ChainNames.key(place.name)
+            let key = ChainNames.key(brand), said = ChainNames.key(place.name)
+            guard !key.isEmpty else { return false }
+            // A dish of theirs you've logged: "Zuni Café" for "zuni cafe in san francisco" too.
+            if food.kind == CustomFood.source { return said.hasPrefix(key) }
+            // Groceries sold under that name, when they're the food said: brisket isn't their brisket spice rub.
+            guard key == said, let kind = SimilarDishes.kind(food.name) else { return false }
+            return SimilarDishes.words(item.name).contains(kind)
         }
         // Spelled out first: "coke" is Coca Cola before it's Diet Coke.
         let spelled = item.name.split(separator: " ").map { shorthand[String($0)] ?? String($0) }.joined(separator: " ")

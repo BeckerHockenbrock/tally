@@ -54,7 +54,7 @@ struct DescribeMealIntent: AppIntent {
     static let supportedModes: IntentModes = [.background, .foreground(.dynamic)]
     static let title: LocalizedStringResource = "Log What I Ate"
     static let description = IntentDescription(
-        "Logs what you ate or drank to today's food diary: one food or several, like \"two eggs, toast with butter and a coffee for breakfast\". Tally finds each in its food database and works out the calories, with the amount you said or last time's. Say where it's from (\"a Big Mac and medium fries from McDonald's\") and it's looked up on that menu. For calories with no food, use Quick Add Calories; for a meal you've saved by name, Log Saved Meal.",
+        "Logs what you ate or drank to today's food diary: one food or several, like \"two eggs, toast with butter and a coffee for breakfast\". Tally finds each in its food database and works out the calories, with the amount you said or last time's. Say where it's from (\"a Big Mac and medium fries from McDonald's\") and it's looked up on that menu. Any restaurant works, not only chains: Tally finds it in Maps, reads the menu on its website and estimates the dish. For calories with no food, use Quick Add Calories; for a meal you've saved by name, Log Saved Meal.",
         categoryName: "Logging", searchKeywords: ["ate", "had", "eat", "food", "meal", "log", "track", "diary", "drink", "restaurant"])
 
     @Parameter(title: "What you had",
@@ -74,8 +74,22 @@ struct DescribeMealIntent: AppIntent {
     @MainActor
     func perform() async throws -> some IntentResult & ProvidesDialog & ShowsSnippetView {
         let actions = IntentEnvironment.ready()
-        let spoken = await IntentEnvironment.understand(text)
-        let result = await MealResolver.resolve(spoken, context: actions.context, now: actions.now())
+        if let place = MealParser.parse(text).items.compactMap(\.place).first(where: { !$0.isChain }) {
+            Task { _ = await IntentEnvironment.visitRestaurant(place.name) }
+        }
+        let words = text
+        let understanding = Task { await IntentEnvironment.understand(words) }
+        let rules = MealParser.parse(text)
+        let spoken: SpokenMeal
+        if await RestaurantLookup.knows(rules, limit: .seconds(10)) {
+            understanding.cancel()
+            spoken = rules
+        } else {
+            spoken = await understanding.value
+        }
+        let matched = await MealResolver.resolve(spoken, context: actions.context, now: actions.now())
+        // Siri gives up on an action that takes too long.
+        let result = await RestaurantLookup.fill(matched, spoken: spoken, limit: .seconds(15))
         guard !result.found.isEmpty else {
             // Nothing matched: open Add Food searching for what was said, to pick or create it there.
             guard IntentEnvironment.canOpenApp else { throw TallyIntentError.notUnderstood(text) }
@@ -422,8 +436,14 @@ enum IntentSpeech {
         var text = "Log \(joined) to \(meal == .snacks ? "snacks" : meal.rawValue)? \(kcal.kcalText) calories."
         if !r.missing.isEmpty { text += " I couldn't find \(r.missing.joined(separator: " or "))." }
         for food in r.found {
+            if !food.leftIn.isEmpty { text += " The \(food.name) still counts the \(food.leftIn.joined(separator: " and "))." }
             if case .notOnMenu(let place) = food.origin { text += " The \(food.name) is a typical one, not \(place)'s." }
             if case .noMenu(let place) = food.origin { text += " I don't have a menu for \(place), so the \(food.name) is a typical one." }
+            if case .estimated(let source) = food.origin {
+                let range = source.estimate.range
+                let from = source.menu == nil ? "" : " from \(source.restaurant)'s menu"
+                text += " The \(food.name)\(from) is an estimate, probably \(range.lowerBound.kcalText) to \(range.upperBound.kcalText)."
+            }
         }
         return text
     }

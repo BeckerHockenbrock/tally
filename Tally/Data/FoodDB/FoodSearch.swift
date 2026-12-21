@@ -51,7 +51,10 @@ enum FoodSearch {
     static func tokens(_ text: String) -> [String] {
         var out: [String] = []
         var current = ""
-        for ch in text.lowercased() where ch != "'" {
+        // "Café" and "jalapeño" are "cafe" and "jalapeno", as in the database's index; menus write ’ for '.
+        let plain = text.utf8.allSatisfy { $0 < 128 } ? text
+            : text.folding(options: .diacriticInsensitive, locale: nil).replacingOccurrences(of: "’", with: "'")
+        for ch in plain.lowercased() where ch != "'" {
             if ch.isASCII, ch.isLetter || ch.isNumber || ch == "%" {
                 current.append(ch)
             } else if !current.isEmpty {

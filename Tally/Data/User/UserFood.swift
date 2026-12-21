@@ -70,9 +70,13 @@ final class UserFood {
 /// Finds foods wherever they live: the food databases first, then foods you've logged or scanned before.
 @MainActor
 enum FoodLibrary {
+    /// Foods the coach or Siri estimated that aren't logged yet. Logging one saves it like any other food.
+    private static var held: [String: FoodDetail] = [:]
+    static func hold(_ food: FoodDetail) { held[food.summary.sourceID] = food }
+
     static func detail(sourceID: String, context: ModelContext) async -> FoodDetail? {
         if let found = await FoodDatabase.shared?.detail(sourceID: sourceID) { return found }
-        return saved(sourceID: sourceID, context: context)?.detail
+        return saved(sourceID: sourceID, context: context)?.detail ?? held[sourceID]
     }
 
     static func saved(sourceID: String, context: ModelContext) -> UserFood? {

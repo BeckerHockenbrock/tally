@@ -384,6 +384,7 @@
 				INFOPLIST_KEY_NSCameraUsageDescription = "Tally uses the camera to scan food barcodes.";
 				INFOPLIST_KEY_NSHealthShareUsageDescription = "Tally reads the calories you burn, active and resting, your steps and workouts, to show what you burn and set your calorie goal, and reads back the food it saved so edits stay in step.";
 				INFOPLIST_KEY_NSHealthUpdateUsageDescription = "Tally saves the food you log, with calories and macros, to Apple Health.";
+				INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = "Tally finds the restaurant you name near you.";
 				INFOPLIST_KEY_NSMicrophoneUsageDescription = "Tally listens when you tell the coach what you ate.";
 				INFOPLIST_KEY_NSSpeechRecognitionUsageDescription = "Tally turns what you tell the coach into text, on your phone.";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
@@ -419,6 +420,7 @@
 				INFOPLIST_KEY_NSCameraUsageDescription = "Tally uses the camera to scan food barcodes.";
 				INFOPLIST_KEY_NSHealthShareUsageDescription = "Tally reads the calories you burn, active and resting, your steps and workouts, to show what you burn and set your calorie goal, and reads back the food it saved so edits stay in step.";
 				INFOPLIST_KEY_NSHealthUpdateUsageDescription = "Tally saves the food you log, with calories and macros, to Apple Health.";
+				INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = "Tally finds the restaurant you name near you.";
 				INFOPLIST_KEY_NSMicrophoneUsageDescription = "Tally listens when you tell the coach what you ate.";
 				INFOPLIST_KEY_NSSpeechRecognitionUsageDescription = "Tally turns what you tell the coach into text, on your phone.";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;

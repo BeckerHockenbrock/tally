@@ -1,3 +1,4 @@
+import CoreGraphics
 import Foundation
 import SwiftData
 
@@ -14,6 +15,10 @@ struct ResolvedFood {
     var alternatives: [FoodSummary] = []
     /// The food as said, to work the amount out again for another match.
     var said: SpokenItem? = nil
+    /// The restaurant's own photo of it.
+    var photo: CGImage? = nil
+    /// Things they didn't have that these numbers still count.
+    var leftIn: [String] = []
 
     enum Origin: Hashable, Sendable {
         case none
@@ -25,6 +30,10 @@ struct ResolvedFood {
         case notOnMenu(String)
         /// Tally doesn't have this place's menu: a typical one instead.
         case noMenu(String)
+        /// Worked out from similar dishes, with what the restaurant's website says about it.
+        case estimated(DishSource)
+        /// The restaurant's own numbers, from its nutrition guide.
+        case published(PublishedSource)
     }
 
     var name: String { food.summary.name }
@@ -85,12 +94,23 @@ enum MealResolver {
                     }
                 }
                 var results = await FoodLookup.search(item.name, context: context, now: now)
+                // "Salad without dressing" is a food of its own.
+                if let left = item.without.first {
+                    let bare = await FoodLookup.search("\(item.name) no \(left)", context: context, now: now).filter { food in
+                        let words = FoodSearch.tokens(food.name).map(FoodSearch.singular)
+                        return (words.contains("no") || words.contains("without"))
+                            && Set(FoodSearch.tokens(item.name + " " + left).map(FoodSearch.singular)).isSubset(of: words)
+                    }
+                    if !bare.isEmpty { results = bare }
+                }
                 // Away from its menu, a guess has to be the same kind of food: "turkey bacon" isn't a turkey sub.
                 if item.place != nil, let kind = FoodSearch.queryWords(item.name).last {
                     results = results.filter { food in
                         FoodSearch.tokens(food.name).contains { FoodSearch.wordMatch(kind, $0, isPrefix: false) > 0 }
                     }
                 }
+                // A restaurant's morning bun isn't a supermarket's, when there's a plain one.
+                if item.place != nil, results.contains(where: { $0.kind != "branded" }) { results.removeAll { $0.kind == "branded" } }
                 guard let top = results.first,
                       var found = await resolved(top, item: item,
                                                  clear: item.place == nil
@@ -104,6 +124,14 @@ enum MealResolver {
                 found.alternatives = others(results, than: top)
                 result.found.append(found)
             }
+        }
+        // Numbers for the whole dish. A food built from its ingredients never had them.
+        for i in result.found.indices {
+            guard let without = result.found[i].said?.without, !without.isEmpty else { continue }
+            if case .ingredient = result.found[i].origin { continue }
+            let name = Set(NutritionTable.canonical(result.found[i].name))
+            result.found[i].leftIn = without.filter { !name.contains("no") && !name.contains("without") || name.isDisjoint(with: NutritionTable.canonical($0)) }
+            if !result.found[i].leftIn.isEmpty { result.found[i].clear = false }
         }
         return result
     }

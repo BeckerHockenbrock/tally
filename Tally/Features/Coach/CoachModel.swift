@@ -10,10 +10,13 @@ final class CoachModel {
     struct Message: Identifiable {
         enum Content {
             case said(String)
-            case thinking
+            /// Looking it up, at this restaurant's website when it isn't one of Tally's.
+            case thinking(place: String?)
             case found(Lookup)
             /// Nothing matched; `query` opens Add Food searching for it.
-            case notFound(query: String)
+            case notFound(query: String, said: [SpokenItem])
+            /// Something isn't clear, so it asks.
+            case asking(String)
         }
 
         let id = UUID()
@@ -25,11 +28,20 @@ final class CoachModel {
         struct Item: Identifiable {
             let id = UUID()
             var food: ResolvedFood
+
+            /// The food as it was said, to correct it by.
+            var spoken: SpokenItem { food.said ?? SpokenItem(name: food.name) }
         }
 
         var items: [Item]
-        var missing: [String]
+        /// Foods said that weren't found.
+        var unresolved: [SpokenItem] = []
+        var missing: [String] { unresolved.map(\.name) }
         var meal: Meal
+        /// The answer this one corrects or adds to.
+        var replaces: UUID?
+        /// A later answer took over.
+        var isReplaced = false
         var logged: DiaryActions.Logged?
 
         var kcal: Double { items.reduce(0) { $0 + $1.food.kcal } }
@@ -40,9 +52,13 @@ final class CoachModel {
         /// What to know about where these came from. nil when they're all simply on the menu (or no place was said).
         var notes: [String] {
             var seen = Set<String>()
-            return items.compactMap { item in
+            let counted = items.compactMap { item in
+                item.food.leftIn.isEmpty ? nil : "I couldn't take the \(item.food.leftIn.joined(separator: " and ")) off \(item.food.name), so this may still count it."
+            }
+            return counted + [picks].compactMap { $0 } + items.compactMap { item in
                 switch item.food.origin {
-                case .none, .menu: nil
+                // An estimate explains itself where it's shown.
+                case .none, .menu, .estimated, .published: nil
                 case .ingredient(let place):
                     "\(place)'s menu lists ingredients, so this counts only the ones you named."
                 case .notOnMenu(let place):
@@ -53,44 +69,278 @@ final class CoachModel {
             }
             .filter { seen.insert($0).inserted }
         }
+
+        /// "Toast and meat aren't counted": what you pick with a dish, when you didn't say which.
+        private var picks: String? {
+            guard !openChoices.isEmpty else { return nil }
+            return "Did you have \(openChoices.map(\.what).formatted(.list(type: .or)))? Tell me which and I'll add it."
+        }
+
+        /// What's picked with a dish here that wasn't said.
+        var openChoices: [NutritionTable.Choice] {
+            let names = items.map(\.food.name)
+            var left: [NutritionTable.Choice] = []
+            for item in items {
+                guard case .published(let source) = item.food.origin else { continue }
+                for choice in source.choices where !left.contains(where: { $0.what == choice.what }) {
+                    let said = ([choice.what] + choice.options).contains { option in names.contains { MealFollowUp.isSame($0, option) } }
+                    if !said { left.append(choice) }
+                }
+            }
+            return left
+        }
+    }
+
+    /// The restaurants outside Tally's database that a sentence names, to say what's being looked up.
+    static func unknownPlace(in text: String) -> String? {
+        MealParser.parse(text).items.compactMap(\.place).first { !$0.isChain }?.name.capitalized
     }
 
     private(set) var messages: [Message] = []
     private(set) var isThinking = false
     private var work: Task<Void, Never>?
 
-    /// Looks up what was said and answers with what it found.
+    /// Looks up what was said and answers with what it found. "That's wrong, it's …" changes the answer before it.
     func send(_ text: String, context: ModelContext, now: Date = .now) {
         let text = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty, !isThinking else { return }
+        let previous = previous
         messages.append(Message(content: .said(text)))
-        let reply = Message(content: .thinking)
+        let reply = Message(content: .thinking(place: Self.unknownPlace(in: text)))
         messages.append(reply)
         isThinking = true
         work = Task {
-            let answer = await Self.answer(text, context: context, now: now)
+            let answer = await Self.answer(text, after: previous, context: context, now: now, read: IntentEnvironment.read,
+                                           // The reader is the model; past it, the plain rules.
+                                           understand: { MealParser.parse($0) })
             guard !Task.isCancelled else { return }
             if let i = messages.firstIndex(where: { $0.id == reply.id }) { messages[i].content = answer }
+            // The corrected answer takes over from the one before it.
+            if case .found(let lookup) = answer, let old = lookup.replaces { update(old) { $0.isReplaced = true } }
             isThinking = false
         }
     }
 
-    /// A sentence the plain rules match clearly, food by food, is answered at once. Anything less goes to Apple
-    /// Intelligence, which can take a few seconds.
-    static func answer(_ text: String, context: ModelContext, now: Date,
-                       understand: (String) async -> SpokenMeal = { await IntentEnvironment.understand($0) }) async -> Message.Content {
-        var spoken = MealParser.parse(text)
-        var result = await MealResolver.resolve(spoken, context: context, now: now)
-        if result.found.isEmpty || !result.allClear {
-            let understood = await understand(text)
-            if understood != spoken {
-                spoken = understood
-                result = await MealResolver.resolve(spoken, context: context, now: now)
+    /// The last answer, for a message that changes it.
+    struct Previous {
+        var id: UUID
+        var items: [Lookup.Item] = []
+        /// What was said that wasn't found.
+        var missing: [SpokenItem] = []
+        var meal: Meal?
+        var isLogged = false
+        /// What the answer asked about: "toast or meat?"
+        var choices: [NutritionTable.Choice] = []
+
+        /// "Wheat toast and bacon" answers that; "a burger" doesn't.
+        func isAsked(_ text: String) -> Bool {
+            let items = MealParser.parse(text).items
+            let options = choices.flatMap { [$0.what] + $0.options }
+            return !items.isEmpty && items.allSatisfy { item in
+                item.place == nil && options.contains { MealFollowUp.isSame($0, item.name) }
             }
         }
-        guard !result.found.isEmpty else { return .notFound(query: spoken.items.first?.name ?? text) }
-        return .found(Lookup(items: result.found.map { Lookup.Item(food: $0) }, missing: result.missing,
-                             meal: spoken.meal ?? Meal.current(at: now)))
+
+        var foods: [SpokenItem] { items.map(\.spoken) + missing }
+    }
+
+    private var previous: Previous? {
+        for message in messages.reversed() {
+            switch message.content {
+            case .found(let lookup):
+                return Previous(id: message.id, items: lookup.items, missing: lookup.unresolved, meal: lookup.meal, isLogged: lookup.logged != nil,
+                                choices: lookup.openChoices)
+            case .notFound(_, let said): return Previous(id: message.id, missing: said)
+            case .said, .thinking, .asking: continue
+            }
+        }
+        return nil
+    }
+
+    static func answer(_ text: String, after previous: Previous? = nil, context: ModelContext, now: Date,
+                       read: @MainActor (String, [MealReading.Food]) async -> MealReading? = { _, _ in nil },
+                       understand: @escaping @MainActor (String) async -> SpokenMeal = { await IntentEnvironment.understand($0) }) async -> Message.Content {
+        // The restaurant's website takes the longest, so it's opened while the message is still being read.
+        if let place = MealParser.parse(text).items.compactMap(\.place).first(where: { !$0.isChain }) {
+            Task { _ = await IntentEnvironment.visitRestaurant(place.name) }
+        }
+        // A plain "Big Mac and fries at McDonald's" needs no model.
+        if previous == nil, !text.contains("?") {
+            let spoken = MealParser.parse(text)
+            let result = await MealResolver.resolve(spoken, context: context, now: now)
+            if !result.found.isEmpty, result.allClear { return await resolve(spoken, nil, context, now) }
+        }
+        let foods = previous?.foods ?? []
+        if let reading = await read(text, foods.map(\.reading)) {
+            return await answer(text, reading, previous, context, now)
+        }
+        var followUp = MealFollowUp.read(text)
+        if case .new = followUp, previous?.isAsked(text) == true { followUp = .add(text) }
+        guard let previous, !previous.foods.isEmpty else {
+            switch followUp {
+            case .new, .remove: return await answer(text, nil, context, now, understand) { $0 }
+            case .replace(let words), .add(let words): return await answer(words, nil, context, now, understand) { $0 }
+            case .complaint: return .asking("What did you have?")
+            }
+        }
+        switch followUp {
+        case .new:
+            return await answer(text, nil, context, now, understand) { $0 }
+        case .complaint:
+            return .asking("Sorry about that. What should it be?")
+        case .add(let words):
+            // Once it's in the diary, more food is an entry of its own.
+            guard !previous.isLogged else { return await answer(words, nil, context, now, understand) { $0 } }
+            let place = previous.foods.first?.place
+            return await answer(words, previous, context, now, understand) { meal in
+                Self.mapped(meal) { item in if item.place == nil { item.place = place } }
+            }
+        case .replace(let words):
+            var kept = previous
+            // "It was from Denny's": the same foods, somewhere else.
+            let said = MealParser.parse(words)
+            if said.items.isEmpty, let place = PlaceParser.segments(" " + MealParser.normalize(words)).compactMap(\.place).first {
+                kept.items = []
+                kept.missing = []
+                let foods = previous.foods.map { food in
+                    var food = food
+                    food.place = place
+                    return food
+                }
+                return await resolve(SpokenMeal(groups: foods.map { [$0] }, meal: previous.meal), kept, context, now)
+            }
+            let foods = previous.foods
+            func target(_ item: SpokenItem) -> SpokenItem? {
+                foods.first { MealFollowUp.isSame($0.name, item.name) } ?? (said.items.count == 1 ? foods.first : nil)
+            }
+            let targets = said.items.compactMap(target)
+            kept.items.removeAll { targets.contains($0.spoken) }
+            kept.missing.removeAll { targets.contains($0) }
+            return await answer(words, kept, context, now, understand) { meal in
+                Self.mapped(meal) { item in
+                    guard let old = target(item) else { return }
+                    if item.place == nil { item.place = old.place }
+                    if item.without.isEmpty { item.without = old.without }
+                }
+            }
+        case .remove(let names):
+            var kept = previous
+            var changed: [SpokenItem] = []
+            for name in names {
+                if let food = kept.foods.first(where: { MealFollowUp.isSame($0.name, name) }) {
+                    kept.items.removeAll { $0.spoken == food }
+                    kept.missing.removeAll { $0 == food }
+                } else if var food = changed.first ?? kept.foods.first {
+                    // Not a food of its own, so it came with the main one.
+                    kept.items.removeAll { $0.spoken == food }
+                    kept.missing.removeAll { $0 == food }
+                    changed.removeAll { $0 == food }
+                    food.without.append(name)
+                    changed.append(food)
+                }
+            }
+            guard !changed.isEmpty || !kept.foods.isEmpty else { return .asking("That was everything. What did you have?") }
+            return await resolve(SpokenMeal(groups: changed.map { [$0] }, meal: previous.meal), kept, context, now)
+        }
+    }
+
+    /// Does what the model read in the message: changes the meal, starts another, or answers.
+    private static func answer(_ text: String, _ reading: MealReading, _ previous: Previous?, _ context: ModelContext, _ now: Date) async -> Message.Content {
+        guard reading.kind != .question else {
+            return .asking(await IntentEnvironment.reply(text, await facts(previous, context, now)))
+        }
+        let before = previous?.foods ?? []
+        let entries = reading.applied(to: before.map(\.reading))
+        if reading.kind == .change, entries.count == before.count, !entries.contains(where: \.isChanged) {
+            return .asking("Sorry about that. What should it be?")
+        }
+        guard !entries.isEmpty else {
+            return .asking(before.isEmpty ? "What did you have, and where from?" : "That was everything. What did you have?")
+        }
+        let meal = MealParser.parse(text).meal
+        // Once it's in the diary, more food is an entry of its own.
+        let onlyMore = previous?.isLogged == true && entries.filter { $0.from != nil && !$0.isChanged }.count == before.count
+        let isNew = reading.kind == .newMeal || onlyMore
+        let changed = entries.filter { $0.isChanged || isNew && $0.from == nil }.map { SpokenItem($0, was: $0.from.map { before[$0] }) }
+        guard !isNew, var kept = previous else {
+            return await resolve(SpokenMeal(groups: changed.map { [$0] }, meal: meal), nil, context, now, said: text)
+        }
+        let same = entries.filter { !$0.isChanged }.compactMap { $0.from.map { before[$0] } }
+        kept.items.removeAll { !same.contains($0.spoken) }
+        kept.missing.removeAll { !same.contains($0) }
+        // In the order they were in, not with the corrected one first.
+        let order = entries.map { entry in entry.isChanged ? SpokenItem(entry, was: entry.from.map { before[$0] }) : before[entry.from!] }
+        return await resolve(SpokenMeal(groups: changed.map { [$0] }, meal: meal ?? previous?.meal), kept, context, now, said: text, order: order)
+    }
+
+    /// Tally's numbers for a question.
+    private static func facts(_ previous: Previous?, _ context: ModelContext, _ now: Date) async -> CoachReply.Facts {
+        var facts = CoachReply.Facts()
+        if let previous, !previous.items.isEmpty {
+            facts.isLogged = previous.isLogged
+            facts.foods = previous.items.map { item in
+                let source = switch item.food.origin {
+                case .published: "the restaurant's own nutrition guide"
+                case .estimated(let s): "an estimate from similar dishes at \(s.estimate.restaurants) other restaurants, so it could be \(s.estimate.range.lowerBound.kcalText) to \(s.estimate.range.upperBound.kcalText) calories"
+                case .menu: "the restaurant's published numbers"
+                default: "typical numbers in Tally's food database"
+                }
+                let n = item.food.food.nutrition(grams: item.food.grams)
+                return .init(name: item.food.name, kcal: n.kcal, protein: n.protein, carbs: n.carbs, fat: n.fat, source: source)
+            }
+            if case .published(let source)? = previous.items.first?.food.origin,
+               let place = previous.items.first?.spoken.place, let visit = await IntentEnvironment.visitRestaurant(place.name) {
+                facts.restaurant = source.restaurant
+                facts.lighter = visit.rows.filter { $0.kcal >= 200 && $0.protein >= 15 }.sorted { $0.kcal < $1.kcal }.prefix(3).map { ($0.name, $0.kcal) }
+            }
+        }
+        let progress = await IntentEnvironment.progress(DiaryActions(context: context, now: { now }))
+        facts.day = IntentSpeech.left(progress)
+        return facts
+    }
+
+    private static func mapped(_ meal: SpokenMeal, _ change: (inout SpokenItem) -> Void) -> SpokenMeal {
+        SpokenMeal(groups: meal.groups.map { $0.map { var item = $0; change(&item); return item } }, meal: meal.meal)
+    }
+
+    /// A sentence the plain rules match clearly, food by food, is answered at once, and so is one whose foods are all in
+    /// the restaurant's nutrition guide. Anything less goes to Apple Intelligence, which can take a few seconds.
+    private static func answer(_ text: String, _ previous: Previous?, _ context: ModelContext, _ now: Date,
+                               _ understand: @escaping @MainActor (String) async -> SpokenMeal,
+                               adjust: @escaping (SpokenMeal) -> SpokenMeal) async -> Message.Content {
+        let spoken = adjust(MealParser.parse(text))
+        let result = await MealResolver.resolve(spoken, context: context, now: now)
+        if !result.found.isEmpty, result.allClear { return await resolve(spoken, previous, context, now) }
+        // Both take a few seconds, so they start together.
+        let understanding = Task { await understand(text) }
+        if await RestaurantLookup.knows(spoken, limit: .seconds(20)) {
+            understanding.cancel()
+            return await resolve(spoken, previous, context, now)
+        }
+        return await resolve(adjust(await understanding.value), previous, context, now, said: text)
+    }
+
+    /// Finds these foods, together with the ones already found.
+    private static func resolve(_ spoken: SpokenMeal, _ previous: Previous?, _ context: ModelContext, _ now: Date,
+                                said text: String = "", order: [SpokenItem]? = nil) async -> Message.Content {
+        var result = await MealResolver.resolve(spoken, context: context, now: now)
+        if spoken.items.contains(where: { $0.place?.isChain == false }) {
+            result = await RestaurantLookup.fill(result, spoken: spoken, limit: .seconds(30))
+        }
+        // A corrected food goes where the old one was: first.
+        let found = result.found.map { Lookup.Item(food: $0) }
+        var items = found + (previous?.items ?? [])
+        if let order {
+            func at(_ item: Lookup.Item) -> Int { order.firstIndex(of: item.spoken) ?? .max }
+            items = items.enumerated().sorted { (at($0.element), $0.offset) < (at($1.element), $1.offset) }.map(\.element)
+        }
+        let missing = spoken.items.filter { result.missing.contains($0.name) } + (previous?.missing ?? [])
+        guard !items.isEmpty else {
+            let foods = spoken.items.isEmpty ? [SpokenItem(name: text)] : missing
+            return .notFound(query: spoken.items.first?.name ?? text, said: foods)
+        }
+        return .found(Lookup(items: items, unresolved: missing, meal: spoken.meal ?? previous?.meal ?? Meal.current(at: now),
+                             replaces: previous?.id))
     }
 
     /// Starts over. What was added stays in the diary.
@@ -135,6 +385,12 @@ final class CoachModel {
     func add(_ id: UUID, actions: DiaryActions) {
         guard let lookup = lookup(id), lookup.logged == nil else { return }
         let items = lookup.items.map { (food: $0.food.food, quantity: $0.food.quantity, portion: $0.food.portion) }
+        // A corrected meal takes the place of the one already added.
+        var old = lookup.replaces
+        while let id = old, let before = self.lookup(id) {
+            undo(id, actions: actions)
+            old = before.replaces
+        }
         guard let logged = actions.logFoods(items, meal: lookup.meal) else { return }
         update(id) { $0.logged = logged }
     }
@@ -143,5 +399,40 @@ final class CoachModel {
         guard let logged = lookup(id)?.logged else { return }
         actions.undo(logged)
         update(id) { $0.logged = nil }
+    }
+}
+
+extension SpokenItem {
+    /// As the model is shown it.
+    var reading: MealReading.Food {
+        MealReading.Food(name: phrase ?? name, amount: phrase == nil ? quantity : nil, place: place?.name, without: without)
+    }
+
+    /// A food the model read, in the words the menu search knows. `old` is the food it was.
+    init(_ entry: MealReading.Entry, was old: SpokenItem?) {
+        let first = entry.food.name.split(separator: " ").first.map(String.init) ?? ""
+        // The rules know a "double egg" may be two eggs, or a dish's name.
+        var item = ["double", "triple", "single"].contains(first) ? MealParser.item(entry.food.name) ?? SpokenItem(name: entry.food.name)
+            : SpokenItem(name: entry.food.name)
+        if let amount = entry.food.amount, item.phrase == nil || amount != 1 { item.quantity = amount }
+        item.unit = entry.unit ?? (old?.name == item.name ? old?.unit : nil)
+        item.without = entry.food.without
+        if let place = entry.food.place {
+            item.place = old?.place?.name == place ? old?.place : PlaceParser.segments(" at " + MealParser.normalize(place)).compactMap(\.place).first ?? SpokenPlace(name: place.lowercased(), isChain: false)
+        }
+        self = item
+    }
+}
+
+extension DishSource {
+    /// Where the numbers come from, and how sure they are.
+    func note(for dish: String) -> String {
+        let place = !located ? "I couldn't find \(restaurant) in Maps."
+            : menu == nil ? "I couldn't find \(dish) on a menu I could read for \(restaurant)."
+            : "Found on \(restaurant)'s menu."
+        let like = comparedAs.map { " (\($0))" } ?? ""
+        let from = estimate.restaurants == 1 ? "a similar dish\(like) at another restaurant"
+            : "similar dishes\(like) at \(estimate.restaurants) restaurants"
+        return "\(place) Estimated from \(from): probably \(estimate.range.lowerBound.kcalText)–\(estimate.range.upperBound.kcalText) kcal."
     }
 }

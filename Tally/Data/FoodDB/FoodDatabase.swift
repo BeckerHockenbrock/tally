@@ -76,6 +76,36 @@ actor FoodDatabase {
         return out
     }
 
+    /// Sit-down chains, whose plates are like an independent restaurant's.
+    private static let sitDown = [
+        "BJ's Restaurant", "TGI Fridays", "Perkins", "Red Robin", "IHOP", "Bob Evans", "Yard House", "Chili's",
+        "California Pizza Kitchen", "Applebee's", "Red Lobster", "Denny's", "Friendly's", "Joe's Crab Shack", "Famous Dave's",
+        "Carrabba's Italian Grill", "Olive Garden", "Ruby Tuesday", "LongHorn Steakhouse", "O'Charley's", "McAlister's Deli",
+        "P.F. Chang's", "On The Border", "Bonefish Grill", "Outback Steakhouse", "Romano's Macaroni Grill", "Hooters",
+        "The Capital Grille", "Noodles & Company", "Panera Bread", "Jason's Deli", "Shake Shack",
+    ]
+
+    /// Every dish those chains publish, one serving each, for `SimilarDishes`.
+    nonisolated var sitDownDishes: [SimilarDishes.Dish] {
+        var stmt: OpaquePointer?
+        let names = Self.sitDown.map { "'" + $0.replacingOccurrences(of: "'", with: "''") + "'" }.joined(separator: ",")
+        let sql = """
+            SELECT f.display_name, f.brand, f.kcal * p.grams / 100, f.protein * p.grams / 100, f.carbs * p.grams / 100, f.fat * p.grams / 100
+            FROM food f JOIN portion p ON p.food_id = f.id AND p.seq = (SELECT MIN(seq) FROM portion WHERE food_id = f.id)
+            WHERE f.kind = 'restaurant' AND f.duplicate_of IS NULL AND f.brand IN (\(names))
+              AND COALESCE(f.category, '') NOT IN ('Beverages', 'Toppings & Ingredients') AND f.kcal * p.grams >= 10000
+            """
+        guard sqlite3_prepare_v2(db, sql, -1, &stmt, nil) == SQLITE_OK, let stmt else { return [] }
+        defer { sqlite3_finalize(stmt) }
+        var out: [SimilarDishes.Dish] = []
+        while sqlite3_step(stmt) == SQLITE_ROW {
+            guard let name = Self.text(stmt, 0), let brand = Self.text(stmt, 1) else { continue }
+            out.append(.init(name: name, brand: brand, kcal: sqlite3_column_double(stmt, 2), protein: sqlite3_column_double(stmt, 3),
+                             carbs: sqlite3_column_double(stmt, 4), fat: sqlite3_column_double(stmt, 5)))
+        }
+        return out
+    }
+
     /// Starts using a freshly downloaded (or removed, with nil) branded pack.
     func setBrandedPack(_ url: URL?) throws {
         let new = try url.map(Self.open)

@@ -18,6 +18,12 @@ enum IntentEnvironment {
 
     /// Splits a sentence into foods (Apple Intelligence when available).
     static var understand: @MainActor (String) async -> SpokenMeal = { await MealUnderstanding.parse($0) }
+    /// Reads a message in the Coach, knowing the meal so far. nil leaves it to the plain rules.
+    static var read: @MainActor (String, [MealReading.Food]) async -> MealReading? = { await MealReading.read($0, meal: $1, patience: .seconds(25)) }
+    /// Answers a question in the Coach.
+    static var reply: @MainActor (String, CoachReply.Facts) async -> String = { await CoachReply.answer($0, facts: $1) }
+    /// Finds a restaurant Tally has no menu for, and reads its website (no network in tests).
+    static var visitRestaurant: @MainActor (String) async -> RestaurantVisit? = { await RestaurantLookup.visit($0) }
     /// Whether to show what's about to be logged and wait for a yes (off in tests, which have no Siri).
     static var confirms = true
     /// Whether an intent may bring Tally to the front (off in tests).

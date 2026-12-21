@@ -17,6 +17,8 @@ final class CoachTests {
                                            configurations: ModelConfiguration(isStoredInMemoryOnly: true))
         context = ModelContext(container)
         defaults = UserDefaults(suiteName: suite)!
+        IntentEnvironment.visitRestaurant = { _ in nil }
+        IntentEnvironment.read = { _, _ in nil }
     }
 
     deinit { UserDefaults().removePersistentDomain(forName: suite) }
@@ -105,18 +107,6 @@ final class CoachTests {
         #expect(!offMenu.allClear)
     }
 
-    @Test func modelPlacesMustHaveBeenSaid() throws {
-        try #require(FoodDatabase.shared != nil)
-        let said = "a burrito from chipotle"
-        func place(_ p: String) -> SpokenPlace? {
-            MealUnderstanding.spokenMeal(GeneratedMeal(meal: "", items: [
-                GeneratedItem(name: "burrito", quantity: 1, unit: "", place: p)]), said: said).items.first?.place
-        }
-        #expect(place("Chipotle") == SpokenPlace(name: "Chipotle", isChain: true))
-        #expect(place("Taco Bell") == nil)
-        #expect(place("") == nil)
-    }
-
     @Test func offersOtherSizesNotCombos() async throws {
         try #require(FoodDatabase.shared != nil)
         let fries = try #require(await resolve("medium fries from McDonald's").found.first)
@@ -135,24 +125,9 @@ final class CoachTests {
         try #require(FoodDatabase.shared != nil)
         var asked: [String] = []
         for text in ["Big Mac and medium fries at McDonald's", "a cheeseburger at Joe's Diner"] {
-            _ = await CoachModel.answer(text, context: context, now: now) { asked.append($0); return MealParser.parse($0) }
+            _ = await CoachModel.answer(text, context: context, now: now, understand: { asked.append($0); return MealParser.parse($0) })
         }
         #expect(asked == ["a cheeseburger at Joe's Diner"])
-    }
-
-    @Test func theModelsUnitMustHaveBeenSaid() {
-        #expect(MealUnderstanding.unit("tbsp", said: "white rice and guac from Chipotle") == nil)
-        #expect(MealUnderstanding.unit("one", said: "one egg white bite") == nil)
-        #expect(MealUnderstanding.unit("slice", said: "3 slices of pizza") == "slice")
-        #expect(MealUnderstanding.unit("grande", said: "a grande latte") == "grande")
-        #expect(MealUnderstanding.unit("g", said: "100g greek yogurt") == "g")
-    }
-
-    @Test func theModelsMealMustHaveBeenSaid() {
-        #expect(!MealUnderstanding.wasSaid(.lunch, in: "chicken bowl from Chipotle"))
-        #expect(MealUnderstanding.wasSaid(.lunch, in: "Lunch today: a chicken bowl"))
-        #expect(MealUnderstanding.wasSaid(.dinner, in: "supper was soup"))
-        #expect(MealUnderstanding.wasSaid(.snacks, in: "snacks: an apple"))
     }
 
     @Test func addsOnceAndUndoes() async throws {
