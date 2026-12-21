@@ -27,6 +27,7 @@ struct PlanView: View {
     @State private var weighingIn = false
     @State private var editingEntry: BodyEntry?
     @State private var editingPlan = false
+    @State private var section = PlanSection.overview
 
     private var readings: [BodyReading] { entries.map(BodyReading.init) + bodyData.healthReadings }
     private var profile: BodyProfile { storedProfile.value ?? BodyProfile() }
@@ -38,29 +39,47 @@ struct PlanView: View {
         NavigationStack {
             ScrollViewReader { scroll in
                 ScrollView {
-                    VStack(spacing: 14) {
+                    VStack(alignment: .leading, spacing: 14) {
                         titleRow
-                        if bodyData.needsHealthAccess { healthAccessCard }
-                        if let status {
-                            WeightCard(status: status, plan: stored.value, outlook: outlook, readings: readings,
-                                       editPlan: { editingPlan = true },
-                                       editEntry: { id in editingEntry = entries.first { $0.id == id } })
-                        } else {
-                            emptyCard
-                        }
-                        WeekCard(diaryRevision: diaryRevision, onPick: onPickDay) {
-                            if let plan = stored.value, let outlook, let c = plan.lastCheckIn {
-                                CheckInFooter(plan: plan, checkIn: c, outlook: outlook,
-                                              checkInNow: { checkIn(force: true) }, useTargets: useTargets)
+                        SectionTabs(selection: $section)
+                        if bodyData.needsHealthAccess && (section == .overview || section == .weight) { healthAccessCard }
+                        switch section {
+                        case .overview:
+                            OverviewCalories(diaryRevision: diaryRevision) { show(.calories) }
+                            if let status {
+                                OverviewWeight(status: status, plan: stored.value, outlook: outlook) { show(.weight) }
+                            } else {
+                                emptyCard
+                            }
+                            OverviewMacros(diaryRevision: diaryRevision) { show(.macros) }
+                        case .calories:
+                            WeekCard(diaryRevision: diaryRevision, onPick: onPickDay) {
+                                if let plan = stored.value, let outlook, let c = plan.lastCheckIn {
+                                    CheckInFooter(plan: plan, checkIn: c, outlook: outlook,
+                                                  checkInNow: { checkIn(force: true) }, useTargets: useTargets)
+                                }
+                            }
+                            .id("week")
+                        case .macros:
+                            MacroWeek(diaryRevision: diaryRevision)
+                        case .weight:
+                            if let status {
+                                WeightCard(status: status, plan: stored.value, outlook: outlook, readings: readings,
+                                           editPlan: { editingPlan = true },
+                                           editEntry: { id in editingEntry = entries.first { $0.id == id } })
+                            } else {
+                                emptyCard
                             }
                         }
-                        .id("week")
                     }
                     .padding(.horizontal, 16)
                     .padding(.top, 8)
                 }
                 .scrollIndicators(.hidden)
-                .onChange(of: weekRequests) { withAnimation { scroll.scrollTo("week", anchor: .bottom) } }
+                .onChange(of: weekRequests) {
+                    section = .calories
+                    Task { withAnimation { scroll.scrollTo("week", anchor: .bottom) } }
+                }
             }
             .background(Theme.background)
             .toolbar(.hidden, for: .navigationBar)
@@ -124,14 +143,22 @@ struct PlanView: View {
 
     // MARK: Pieces
 
+    private func show(_ s: PlanSection) {
+        withAnimation(.snappy) { section = s }
+    }
+
     private var titleRow: some View {
         HStack {
             Text("Plan").font(.system(size: 34, weight: .bold))
             Spacer()
             Button { weighingIn = true } label: {
-                Label("Weigh in", systemImage: "scalemass.fill")
+                Image(systemName: "scalemass")
+                    .font(.system(size: 18, weight: .semibold))
+                    .frame(width: 40, height: 40)
+                    .background(Theme.card, in: Circle())
             }
-            .buttonStyle(.pill)
+            .buttonStyle(.card)
+            .accessibilityLabel("Weigh in")
             .accessibilityIdentifier("plan.weighIn")
         }
     }

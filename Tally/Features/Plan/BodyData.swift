@@ -28,7 +28,7 @@ final class BodyData {
     func loadFood(_ context: ModelContext) {
         let cal = Calendar.current
         let today = cal.startOfDay(for: .now)
-        let count = Expenditure.blockDays * Expenditure.maxBlocks + 7 * Snapshot.chartWeeks
+        let count = Expenditure.blockDays * Expenditure.maxBlocks
         guard let start = cal.date(byAdding: .day, value: -count, to: today) else { return }
         let days = DiaryStats.days(from: start, count: count, context: context)
         intake = Dictionary(days.filter(\.isLogged).map { ($0.date, $0.total.kcal) }, uniquingKeysWith: +)
@@ -38,17 +38,12 @@ final class BodyData {
 
 /// Everything the Plan and Expenditure tabs work out from the data, in one place.
 struct Snapshot {
-    /// Weekly points on the expenditure chart.
-    static let chartWeeks = 12
-
     let status: BodyStatus?
     let plan: BodyPlan?
     let outlook: PlanOutlook?
     let profile: BodyProfile
     /// Expenditure through yesterday.
     let estimate: ExpenditureEstimate
-    /// Weekly estimates for the chart, oldest first, once the filter has data.
-    let history: [(date: Date, kcal: Double, plusMinus: Double)]
 
     init(readings: [BodyReading], profile: BodyProfile, plan: BodyPlan?, intake: [Date: Double], now: Date = .now,
          calendar: Calendar = .current) {
@@ -60,19 +55,11 @@ struct Snapshot {
         let yesterday = calendar.date(byAdding: .day, value: -1, to: calendar.startOfDay(for: now)) ?? now
         guard let status else {
             estimate = ExpenditureEstimate(kcal: 0, plusMinus: 0, start: 0, countedBlocks: 0)
-            history = []
             return
         }
         let start = BodyMath.startingExpenditure(plan ?? BodyPlan(), status: status, profile: profile, now: now, calendar: calendar)
         let data = Expenditure.Data(intake: intake, weights: status.days)
         let density = BodyMath.energyDensity(status)
-        let current = Expenditure.estimate(data, through: yesterday, start: start, energyDensity: density, calendar: calendar)
-        estimate = current
-        history = (0..<Self.chartWeeks).reversed().compactMap { week in
-            guard let end = calendar.date(byAdding: .day, value: -7 * week, to: yesterday) else { return nil }
-            let e = week == 0 ? current
-                : Expenditure.estimate(data, through: end, start: start, energyDensity: density, calendar: calendar)
-            return e.isLearning ? nil : (end, e.kcal, e.plusMinus)
-        }
+        estimate = Expenditure.estimate(data, through: yesterday, start: start, energyDensity: density, calendar: calendar)
     }
 }

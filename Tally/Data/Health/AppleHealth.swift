@@ -50,12 +50,12 @@ final class AppleHealth {
     private var syncAgain = false
 
     private static let log = Logger(subsystem: "com.tally", category: "health")
-    private static let activeEnergy = HKQuantityType(.activeEnergyBurned)
-    private static let restingEnergy = HKQuantityType(.basalEnergyBurned)
+    static let activeEnergy = HKQuantityType(.activeEnergyBurned)
+    static let restingEnergy = HKQuantityType(.basalEnergyBurned)
     static var writeTypes: Set<HKSampleType> { Set(HealthFood.types.map { HKQuantityType($0) } + bodyTypes) }
     /// Reading the food types too lets a sync always see what it saved before.
     static var readTypes: Set<HKObjectType> {
-        Set(HealthFood.types.map { HKQuantityType($0) } + [activeEnergy, restingEnergy] + bodyTypes + profileTypes)
+        Set(HealthFood.types.map { HKQuantityType($0) } + [activeEnergy, restingEnergy] + bodyTypes + profileTypes + activityTypes)
     }
 
     /// The app's one instance, shared by the scene and notification actions.
@@ -120,16 +120,16 @@ final class AppleHealth {
     }
 
     /// kcal per day in `[start, end)`, keyed by the start of the day.
-    private func dailySums(_ type: HKQuantityType, from start: Date, to end: Date,
-                           calendar: Calendar) async -> [Date: Double] {
+    func dailySums(_ type: HKQuantityType, from start: Date, to end: Date, unit: HKUnit = .kilocalorie(),
+                   calendar: Calendar) async -> [Date: Double] {
         let query = HKStatisticsCollectionQueryDescriptor(
             predicate: .quantitySample(type: type, predicate: HKQuery.predicateForSamples(withStart: start, end: end)),
             options: .cumulativeSum, anchorDate: start, intervalComponents: DateComponents(day: 1))
         guard let collection = try? await query.result(for: store) else { return [:] }
         var out: [Date: Double] = [:]
         for stats in collection.statistics() {
-            if let kcal = stats.sumQuantity()?.doubleValue(for: .kilocalorie()) {
-                out[calendar.startOfDay(for: stats.startDate)] = kcal
+            if let value = stats.sumQuantity()?.doubleValue(for: unit) {
+                out[calendar.startOfDay(for: stats.startDate)] = value
             }
         }
         return out
