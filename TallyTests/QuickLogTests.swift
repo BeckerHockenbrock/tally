@@ -194,6 +194,13 @@ final class QuickLogTests {
         #expect(AppRoute.take(defaults: defaults) == nil)
     }
 
+    /// Widgets already on a Home Screen and scheduled notifications keep using these names.
+    @Test func planScreensKeepTheirNames() {
+        #expect(TallyScreen(rawValue: "week") == .week)
+        #expect(TallyScreen(rawValue: "plan") == .plan)
+        #expect(TallyScreen(rawValue: "expenditure") == .expenditure)
+    }
+
     @Test func routeCarriesAMeal() {
         AppRoute.request(.addFood, meal: .dinner, defaults: defaults)
         #expect(AppRoute.take(defaults: defaults)?.meal == .dinner)

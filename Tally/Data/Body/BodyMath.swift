@@ -224,3 +224,16 @@ func both<A, B>(_ a: A?, _ b: B?) -> (A, B)? {
     guard let a, let b else { return nil }
     return (a, b)
 }
+
+extension BodyMath {
+    /// How much the trend moved over the last `days`: from the trend on or before that day to the latest.
+    /// When the trend starts a little later than that (within a third of the stretch), from its start. Nil when it
+    /// doesn't reach back that far.
+    static func trendChange(_ trend: [DayValue], days: Int, calendar: Calendar = .current) -> Double? {
+        guard let last = trend.last, let first = trend.first,
+              let from = calendar.date(byAdding: .day, value: -days, to: last.date),
+              let slack = calendar.date(byAdding: .day, value: days / 3, to: from) else { return nil }
+        if let past = trend.last(where: { $0.date <= from }) { return last.value - past.value }
+        return first.date <= slack && first.date < last.date ? last.value - first.value : nil
+    }
+}
