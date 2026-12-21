@@ -54,11 +54,11 @@ struct DescribeMealIntent: AppIntent {
     static let supportedModes: IntentModes = [.background, .foreground(.dynamic)]
     static let title: LocalizedStringResource = "Log What I Ate"
     static let description = IntentDescription(
-        "Logs what you ate or drank to today's food diary: one food or several, like \"two eggs, toast with butter and a coffee for breakfast\". Tally finds each in its food database and works out the calories, with the amount you said or last time's. For calories with no food, use Quick Add Calories; for a meal you've saved by name, Log Saved Meal.",
-        categoryName: "Logging", searchKeywords: ["ate", "had", "eat", "food", "meal", "log", "track", "diary", "drink"])
+        "Logs what you ate or drank to today's food diary: one food or several, like \"two eggs, toast with butter and a coffee for breakfast\". Tally finds each in its food database and works out the calories, with the amount you said or last time's. Say where it's from (\"a Big Mac and medium fries from McDonald's\") and it's looked up on that menu. For calories with no food, use Quick Add Calories; for a meal you've saved by name, Log Saved Meal.",
+        categoryName: "Logging", searchKeywords: ["ate", "had", "eat", "food", "meal", "log", "track", "diary", "drink", "restaurant"])
 
     @Parameter(title: "What you had",
-               description: "Every food and drink, each with its amount when one was said, in the person's own words, such as \"5 eggs and 2 slices of toast\". Nothing they didn't say, and no calories.",
+               description: "Every food and drink, each with its amount when one was said, in the person's own words, such as \"5 eggs and 2 slices of toast\". Include the restaurant or store when one was said, such as \"a chicken bowl from Chipotle\". Nothing they didn't say, and no calories.",
                requestValueDialog: "What did you have?") var text: String
     @Parameter(title: "Meal", description: "The meal named, if any. Leave empty for the one at this time of day.")
     var meal: MealSlot?
@@ -421,6 +421,10 @@ enum IntentSpeech {
         let kcal = Nutrition.labelKcal(r.found.reduce(0) { $0 + $1.kcal })
         var text = "Log \(joined) to \(meal == .snacks ? "snacks" : meal.rawValue)? \(kcal.kcalText) calories."
         if !r.missing.isEmpty { text += " I couldn't find \(r.missing.joined(separator: " or "))." }
+        for food in r.found {
+            if case .notOnMenu(let place) = food.origin { text += " The \(food.name) is a typical one, not \(place)'s." }
+            if case .noMenu(let place) = food.origin { text += " I don't have a menu for \(place), so the \(food.name) is a typical one." }
+        }
         return text
     }
 

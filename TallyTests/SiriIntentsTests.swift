@@ -320,12 +320,12 @@ final class SiriIntentsTests {
 
     @Test func modelOutputKeepsOnlyFoodsThatWereSaid() {
         let generated = GeneratedMeal(meal: "Breakfast", items: [
-            GeneratedItem(name: "Egg", quantity: 2, unit: ""),
-            GeneratedItem(name: "toast", quantity: 0, unit: "slices"),
+            GeneratedItem(name: "Egg", quantity: 2, unit: "", place: ""),
+            GeneratedItem(name: "toast", quantity: 0, unit: "slices", place: ""),
             // Made up: nothing like it was said.
-            GeneratedItem(name: "orange juice", quantity: 1, unit: "glass"),
+            GeneratedItem(name: "orange juice", quantity: 1, unit: "glass", place: ""),
         ])
-        let meal = MealUnderstanding.spokenMeal(generated, said: "two eggs and some toast for breakfast")
+        let meal = MealUnderstanding.spokenMeal(generated, said: "two eggs and a slice of toast for breakfast")
         #expect(meal.meal == .breakfast)
         #expect(meal.items == [SpokenItem(name: "egg", quantity: 2, unit: nil),
                                SpokenItem(name: "toast", quantity: nil, unit: "slice")])

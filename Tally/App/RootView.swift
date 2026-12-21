@@ -27,6 +27,8 @@ struct RootView: View {
     @State private var addStart = AddFoodView.Start.browse
     /// Words Add Food opens searching for (from Siri).
     @State private var addQuery = ""
+    /// The tab to go back to from the coach, which has no tab bar.
+    @State private var beforeCoach = AppTab.today
     @Environment(\.scenePhase) private var phase
 
     var body: some View {
@@ -40,8 +42,11 @@ struct RootView: View {
             }
         }
         .overlay(alignment: .bottom) {
-            TabBar(tab: $tab) { addingTo = Meal.current() }
+            if tab != .coach {
+                TabBar(tab: $tab) { addingTo = Meal.current() }
+            }
         }
+        .onChange(of: tab) { old, new in if new == .coach { beforeCoach = old } }
         .background(Theme.background)
         // The widgets open tally://today and tally://week; the controls and Quick log's buttons use OpenTallyIntent.
         .onOpenURL { url in
@@ -73,7 +78,9 @@ struct RootView: View {
         case .expenditure:
             ExpenditureView(bodyData: bodyData)
         case .coach:
-            ComingSoonView(tab: .coach, text: "Tips and check-ins based on what you log.")
+            CoachView(isShown: tab == .coach, back: { tab = beforeCoach }, scan: { open(.scan) }) { query, meal in
+                open(.search, meal: meal, query: query)
+            }
         }
     }
 
@@ -90,10 +97,13 @@ struct RootView: View {
             tab = .plan
         case .expenditure:
             tab = .expenditure
+        case .coach:
+            tab = .coach
         case .addFood, .search, .scan:
             // Already adding food: leave it as it is rather than reopening the sheet.
             guard addingTo == nil else { return }
-            tab = .today
+            // From the coach, Add Food opens over the conversation.
+            if tab != .coach { tab = .today }
             addStart = screen == .scan ? .scan : screen == .search ? .search : .browse
             addQuery = query ?? ""
             addingTo = meal ?? Meal.current()
@@ -165,29 +175,5 @@ extension View {
     /// a List there doesn't see insets added outside it.
     func tabBarSpace() -> some View {
         safeAreaInset(edge: .bottom, spacing: 0) { Color.clear.frame(height: 76) }
-    }
-}
-
-/// A tab that isn't built yet.
-private struct ComingSoonView: View {
-    let tab: AppTab
-    let text: String
-
-    var body: some View {
-        VStack(spacing: 14) {
-            Image(systemName: tab.icon)
-                .font(.system(size: 40, weight: .semibold))
-                .foregroundStyle(Color(white: 0.4))
-            Text(tab.title).font(.title2.bold())
-            Text(text).font(.subheadline).foregroundStyle(.secondary).multilineTextAlignment(.center)
-            Text("Coming soon")
-                .font(.caption.weight(.semibold))
-                .foregroundStyle(.secondary)
-                .padding(.horizontal, 12).padding(.vertical, 6)
-                .background(Theme.card, in: Capsule())
-        }
-        .padding(32)
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(Theme.background)
     }
 }

@@ -5,6 +5,8 @@ struct SpokenItem: Equatable, Sendable {
     var name: String
     var quantity: Double?
     var unit: String?
+    /// The restaurant or store it came from, when said.
+    var place: SpokenPlace? = nil
 }
 
 /// A sentence about a meal, split into foods: "I had two eggs and toast with butter for breakfast".
@@ -45,9 +47,10 @@ enum MealParser {
         "i just had", "i just ate", "i've just had", "i have had", "i've had", "i had", "i ate", "i'm having",
         "i am having", "i'm eating", "i drank", "i just drank", "just had", "just ate", "please log", "please add",
         "log", "add", "track", "record", "had", "ate", "drank", "for", "eating", "having",
+        "i got", "i ordered", "we had", "we got", "we ordered", "we ate", "got", "ordered", "and", "then",
     ]
     static let trailing = ["just now", "today", "this morning", "this afternoon", "this evening", "tonight",
-                           "into tally", "in tally", "to tally", "on tally", "please", "earlier"]
+                           "into tally", "in tally", "to tally", "on tally", "please", "earlier", "then", "and"]
 
     static func parse(_ text: String) -> SpokenMeal {
         var s = " " + normalize(text) + " "
@@ -61,9 +64,21 @@ enum MealParser {
             meal = mealWord(String(s[r]))
             s.replaceSubrange(r, with: " ")
         }
-        s = trimEdges(halves(s))
+        let groups = PlaceParser.segments(halves(s)).flatMap { segment in
+            foods(trimEdges(segment.text)).map { group in
+                group.map { item in
+                    var item = item
+                    item.place = segment.place
+                    return item
+                }
+            }
+        }
+        return SpokenMeal(groups: groups, meal: meal)
+    }
 
-        let groups = s.components(separatedBy: ",")
+    /// Splits "eggs and toast, coffee" into groups of foods.
+    private static func foods(_ s: String) -> [[SpokenItem]] {
+        s.components(separatedBy: ",")
             .map { group in
                 group.components(separatedBy: " and ")
                     .flatMap { $0.components(separatedBy: " with ") }
@@ -72,7 +87,6 @@ enum MealParser {
                     .compactMap { item(trimEdges($0)) }
             }
             .filter { !$0.isEmpty }
-        return SpokenMeal(groups: groups, meal: meal)
     }
 
     /// One food: amount, unit and name. nil when nothing is left of it.
@@ -136,6 +150,7 @@ enum MealParser {
 
     static func normalize(_ text: String) -> String {
         var s = text.lowercased()
+            .replacingOccurrences(of: "@", with: " at ")
             .replacingOccurrences(of: "&", with: " and ")
             .replacingOccurrences(of: "’", with: "'")
             .replacingOccurrences(of: ";", with: ",")
@@ -144,7 +159,7 @@ enum MealParser {
         return s.split(whereSeparator: \.isWhitespace).joined(separator: " ")
     }
 
-    private static func trimEdges(_ text: String) -> String {
+    static func trimEdges(_ text: String) -> String {
         var s = text.trimmingCharacters(in: .whitespacesAndNewlines.union(.init(charactersIn: ",")))
         var changed = true
         while changed {
@@ -194,6 +209,8 @@ enum SpokenAmount {
             return (last.quantity, match)
         }
         if let first = food.portions.first, first != .gram, first != .ounce {
+            // "8 nuggets" of a food whose portion is "8 nuggets" is one of it, not eight.
+            if let q, unit == nil, let count = pieces(first, of: food.summary.name) { return (q / count, first) }
             // "2 pancakes" of a food listed by the ounce: its own piece ("1 pancake") when it has one.
             if first.label.lowercased().hasPrefix("1 oz"), let word = FoodSearch.tokens(food.summary.name).first,
                let (portion, size) = portion(named: FoodSearch.singular(word), in: food) {
@@ -203,6 +220,15 @@ enum SpokenAmount {
         }
         // Nothing but weights: a number alone is servings of 100 g.
         return ((q ?? 1) * 100, .gram)
+    }
+
+    /// How many pieces a portion counts: 8 for "8 nuggets", 3 for "3 pieces". nil for "4 oz" or "1 large".
+    static func pieces(_ portion: Portion, of name: String) -> Double? {
+        let words = portion.label.lowercased().split(separator: " ").map(String.init)
+        guard words.count >= 2, let n = Double(words[0]), n > 1 else { return nil }
+        let word = FoodSearch.singular(words[1])
+        let counted: Set<String> = ["piece", "each", "count", "slice", "strip", "wing", "link", "stick"]
+        return counted.contains(word) || FoodSearch.tokens(name).map(FoodSearch.singular).contains(word) ? n : nil
     }
 
     /// The food's portion whose unit is `unit`, and how many units it is ("1/2 cup" → 0.5). "slice" is "1 slice" when

@@ -14,6 +14,9 @@ actor FoodDatabase {
     /// against a second source. They show a check mark wherever they're listed.
     nonisolated let verifiedSourceIDs: Set<String>
 
+    /// Every restaurant chain with a menu here, and the other ways its name is said ("cfa", "chickfila").
+    nonisolated let chains: [(name: String, aliases: [String])]
+
     /// Whether a food shows the verified check mark. Grocery products, custom foods and foods logged from an older
     /// database that no longer verifies them don't.
     nonisolated static func isVerified(_ sourceID: String) -> Bool {
@@ -24,6 +27,7 @@ actor FoodDatabase {
         guard let url else { throw FoodDatabaseError.missing }
         db = try Self.open(url)
         verifiedSourceIDs = Self.verifiedIDs(db)
+        chains = Self.chains(db)
         if let brandedURL, FileManager.default.fileExists(atPath: brandedURL.path) {
             branded = try? Self.open(brandedURL)
         }
@@ -57,6 +61,19 @@ actor FoodDatabase {
             if let text = sqlite3_column_text(stmt, 0) { ids.insert(String(cString: text)) }
         }
         return ids
+    }
+
+    private static func chains(_ handle: OpaquePointer) -> [(name: String, aliases: [String])] {
+        var stmt: OpaquePointer?
+        let sql = "SELECT brand, MAX(brand_aliases) FROM food WHERE kind = 'restaurant' AND brand > '' GROUP BY brand ORDER BY brand"
+        guard sqlite3_prepare_v2(handle, sql, -1, &stmt, nil) == SQLITE_OK, let stmt else { return [] }
+        defer { sqlite3_finalize(stmt) }
+        var out: [(name: String, aliases: [String])] = []
+        while sqlite3_step(stmt) == SQLITE_ROW {
+            guard let name = text(stmt, 0) else { continue }
+            out.append((name, (text(stmt, 1) ?? "").split(separator: "|").map(String.init)))
+        }
+        return out
     }
 
     /// Starts using a freshly downloaded (or removed, with nil) branded pack.
