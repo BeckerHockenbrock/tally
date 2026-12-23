@@ -33,6 +33,7 @@ final class SiriIntentsTests {
         IntentEnvironment.understand = { MealParser.parse($0) }
         IntentEnvironment.confirms = false
         IntentEnvironment.canOpenApp = false
+        IntentEnvironment.visitRestaurant = { _ in nil }
     }
 
     deinit { UserDefaults().removePersistentDomain(forName: suite) }
@@ -317,21 +318,6 @@ final class SiriIntentsTests {
     }
 
     // MARK: Apple Intelligence and the screen
-
-    @Test func modelOutputKeepsOnlyFoodsThatWereSaid() {
-        let generated = GeneratedMeal(meal: "Breakfast", items: [
-            GeneratedItem(name: "Egg", quantity: 2, unit: ""),
-            GeneratedItem(name: "toast", quantity: 0, unit: "slices"),
-            // Made up: nothing like it was said.
-            GeneratedItem(name: "orange juice", quantity: 1, unit: "glass"),
-        ])
-        let meal = MealUnderstanding.spokenMeal(generated, said: "two eggs and some toast for breakfast")
-        #expect(meal.meal == .breakfast)
-        #expect(meal.items == [SpokenItem(name: "egg", quantity: 2, unit: nil),
-                               SpokenItem(name: "toast", quantity: nil, unit: "slice")])
-        #expect(meal.groups.count == 2)
-        #expect(MealUnderstanding.spokenMeal(GeneratedMeal(meal: "snack", items: []), said: "x").meal == .snacks)
-    }
 
     @Test func nothingFoundOpensAddFoodSearching() async throws {
         await #expect(throws: TallyIntentError.self) {

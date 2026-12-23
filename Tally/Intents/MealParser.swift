@@ -5,6 +5,12 @@ struct SpokenItem: Equatable, Sendable {
     var name: String
     var quantity: Double?
     var unit: String?
+    /// The restaurant or store it came from, when said.
+    var place: SpokenPlace? = nil
+    /// The name with "double" or "triple" in front, when that may be part of it: "double egg", "triple cheeseburger".
+    var phrase: String? = nil
+    /// What comes with it that they didn't have: "hashbrowns".
+    var without: [String] = []
 }
 
 /// A sentence about a meal, split into foods: "I had two eggs and toast with butter for breakfast".
@@ -23,7 +29,7 @@ enum MealParser {
     static let numberWords: [String: Double] = [
         "a": 1, "an": 1, "one": 1, "two": 2, "three": 3, "four": 4, "five": 5, "six": 6, "seven": 7, "eight": 8,
         "nine": 9, "ten": 10, "eleven": 11, "twelve": 12, "half": 0.5, "dozen": 12, "couple": 2, "few": 3,
-        "quarter": 0.25, "single": 1, "double": 2,
+        "quarter": 0.25, "single": 1, "double": 2, "triple": 3,
     ]
 
     /// Units, as said → the word a portion label uses.
@@ -45,9 +51,11 @@ enum MealParser {
         "i just had", "i just ate", "i've just had", "i have had", "i've had", "i had", "i ate", "i'm having",
         "i am having", "i'm eating", "i drank", "i just drank", "just had", "just ate", "please log", "please add",
         "log", "add", "track", "record", "had", "ate", "drank", "for", "eating", "having",
+        "i got", "i ordered", "we had", "we got", "we ordered", "we ate", "got", "ordered", "and", "then",
     ]
     static let trailing = ["just now", "today", "this morning", "this afternoon", "this evening", "tonight",
-                           "into tally", "in tally", "to tally", "on tally", "please", "earlier"]
+                           "into tally", "in tally", "to tally", "on tally", "please", "earlier", "then", "and", "but",
+                           "on it", "on them", "on that", "on top", "on top of it", "on the side", "on the top"]
 
     static func parse(_ text: String) -> SpokenMeal {
         var s = " " + normalize(text) + " "
@@ -61,9 +69,21 @@ enum MealParser {
             meal = mealWord(String(s[r]))
             s.replaceSubrange(r, with: " ")
         }
-        s = trimEdges(halves(s))
+        let groups = PlaceParser.segments(halves(s)).flatMap { segment in
+            foods(trimEdges(segment.text)).map { group in
+                group.map { item in
+                    var item = item
+                    item.place = segment.place
+                    return item
+                }
+            }
+        }
+        return SpokenMeal(groups: groups, meal: meal)
+    }
 
-        let groups = s.components(separatedBy: ",")
+    /// Splits "eggs and toast, coffee" into groups of foods.
+    private static func foods(_ s: String) -> [[SpokenItem]] {
+        let groups = markLeftOut(s).components(separatedBy: ",")
             .map { group in
                 group.components(separatedBy: " and ")
                     .flatMap { $0.components(separatedBy: " with ") }
@@ -71,19 +91,62 @@ enum MealParser {
                     .flatMap { $0.components(separatedBy: " then ") }
                     .compactMap { item(trimEdges($0)) }
             }
-            .filter { !$0.isEmpty }
-        return SpokenMeal(groups: groups, meal: meal)
+        // "A double egg, no hash browns": what was left out belongs to the food before it.
+        var out: [[SpokenItem]] = []
+        for group in groups {
+            var kept: [SpokenItem] = []
+            for item in group {
+                if !item.name.isEmpty {
+                    kept.append(item)
+                } else if !kept.isEmpty {
+                    kept[kept.count - 1].without += item.without
+                } else if let last = out.indices.last {
+                    out[last][out[last].count - 1].without += item.without
+                }
+            }
+            if !kept.isEmpty { out.append(kept) }
+        }
+        return out
+    }
+
+    private static let leftOut = try? NSRegularExpression(pattern:
+        #"(?:^|\s)(?:but\s)?(?:(?:i\s)?(?:didn't|didnt|did not) (?:eat|drink|have|get|want|touch)|without|minus|hold|skipped|except(?: for)?|no)\s(?:the\s|any\s|my\s|its\s)*(?!(?:sugar|added|fat|salt|pulp|calorie|carb|bake)\b)((?:(?!(?:and|with|but|plus|then|or|i)\b)[^\s,]+)(?:\s(?!(?:and|with|but|plus|then|or|i|just|only)\b)[^\s,]+){0,2})"#)
+
+    /// Marks what they say they didn't have, so it isn't taken for food: "but i didn't eat the hash browns" → "~hash_browns".
+    private static func markLeftOut(_ s: String) -> String {
+        guard let leftOut else { return s }
+        var s = s
+        for m in leftOut.matches(in: s, range: NSRange(s.startIndex..., in: s)).reversed() {
+            guard let all = Range(m.range, in: s), let food = Range(m.range(at: 1), in: s) else { continue }
+            s.replaceSubrange(all, with: " ~" + s[food].replacingOccurrences(of: " ", with: "_") + " ")
+        }
+        return s
     }
 
     /// One food: amount, unit and name. nil when nothing is left of it.
     static func item(_ text: String) -> SpokenItem? {
         var words = text.split(separator: " ").map(String.init)
+        let without = words.filter { $0.hasPrefix("~") }.map { $0.dropFirst().replacingOccurrences(of: "_", with: " ") }
+        if !without.isEmpty {
+            words = trimEdges(words.filter { !$0.hasPrefix("~") }.joined(separator: " ")).split(separator: " ").map(String.init)
+            if words.isEmpty { return SpokenItem(name: "", without: without) }
+        }
+        // "a side of two pancakes"
+        let start = words.prefix { ["a", "an", "one", "some", "the", "my", "and", "also"].contains($0) }.count
+        if words.count > start + 2, ["side", "order", "plate", "helping"].contains(words[start]), words[start + 1] == "of" {
+            words.removeFirst(start + 2)
+        }
+        // "a stack of 3 pancakes", however the first part is spelled
+        if let of = words.prefix(4).firstIndex(of: "of"), of > 0, of + 2 < words.count, words[of + 1] != "a", words[of + 1] != "an",
+           number(words[of + 1]) != nil, !words[..<of].contains(where: { units[$0] != nil }) { words.removeFirst(of + 1) }
         while let first = words.first, ["and", "some", "of", "my", "the", "also"].contains(first) { words.removeFirst() }
         guard !words.isEmpty else { return nil }
 
         var quantity: Double?
+        var phrase: String?
         if let n = number(words[0]) {
             quantity = n
+            if words.count > 1, ["single", "double", "triple"].contains(words[0]) { phrase = words.joined(separator: " ") }
             words.removeFirst()
             // "a couple of", "a few", "a dozen", "a half"
             if let next = words.first, ["couple", "few", "dozen", "half"].contains(next) {
@@ -109,7 +172,7 @@ enum MealParser {
         while let first = words.first, ["of", "a", "an", "some"].contains(first) { words.removeFirst() }
         let name = words.joined(separator: " ")
         guard !name.isEmpty else { return nil }
-        return SpokenItem(name: name, quantity: quantity, unit: unit)
+        return SpokenItem(name: name, quantity: quantity, unit: unit, phrase: unit == nil ? phrase : nil, without: without)
     }
 
     /// "one and a half cups" → "1.5 cups", before "and" splits foods.
@@ -136,6 +199,7 @@ enum MealParser {
 
     static func normalize(_ text: String) -> String {
         var s = text.lowercased()
+            .replacingOccurrences(of: "@", with: " at ")
             .replacingOccurrences(of: "&", with: " and ")
             .replacingOccurrences(of: "’", with: "'")
             .replacingOccurrences(of: ";", with: ",")
@@ -144,7 +208,7 @@ enum MealParser {
         return s.split(whereSeparator: \.isWhitespace).joined(separator: " ")
     }
 
-    private static func trimEdges(_ text: String) -> String {
+    static func trimEdges(_ text: String) -> String {
         var s = text.trimmingCharacters(in: .whitespacesAndNewlines.union(.init(charactersIn: ",")))
         var changed = true
         while changed {
@@ -194,6 +258,8 @@ enum SpokenAmount {
             return (last.quantity, match)
         }
         if let first = food.portions.first, first != .gram, first != .ounce {
+            // "8 nuggets" of a food whose portion is "8 nuggets" is one of it, not eight.
+            if let q, unit == nil, let count = pieces(first, of: food.summary.name) { return (q / count, first) }
             // "2 pancakes" of a food listed by the ounce: its own piece ("1 pancake") when it has one.
             if first.label.lowercased().hasPrefix("1 oz"), let word = FoodSearch.tokens(food.summary.name).first,
                let (portion, size) = portion(named: FoodSearch.singular(word), in: food) {
@@ -203,6 +269,15 @@ enum SpokenAmount {
         }
         // Nothing but weights: a number alone is servings of 100 g.
         return ((q ?? 1) * 100, .gram)
+    }
+
+    /// How many pieces a portion counts: 8 for "8 nuggets", 3 for "3 pieces". nil for "4 oz" or "1 large".
+    static func pieces(_ portion: Portion, of name: String) -> Double? {
+        let words = portion.label.lowercased().split(separator: " ").map(String.init)
+        guard words.count >= 2, let n = Double(words[0]), n > 1 else { return nil }
+        let word = FoodSearch.singular(words[1])
+        let counted: Set<String> = ["piece", "each", "count", "slice", "strip", "wing", "link", "stick"]
+        return counted.contains(word) || FoodSearch.tokens(name).map(FoodSearch.singular).contains(word) ? n : nil
     }
 
     /// The food's portion whose unit is `unit`, and how many units it is ("1/2 cup" → 0.5). "slice" is "1 slice" when

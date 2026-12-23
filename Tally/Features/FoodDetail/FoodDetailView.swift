@@ -9,6 +9,8 @@ struct FoodDetailView: View {
         case edit(LogEntry)
         /// Picks an amount for a saved meal being built; nothing is logged.
         case pick(MealPicker)
+        /// Changes the amount of a food the coach found; nothing is logged.
+        case adjust((Double, Portion) -> Void)
     }
 
     @Environment(\.modelContext) private var context
@@ -50,7 +52,7 @@ struct FoodDetailView: View {
                 ProgressView()
             }
         }
-        .navigationTitle(isEditing ? "Edit entry" : isPicking ? "Add to meal" : "Add food")
+        .navigationTitle(isEditing ? "Edit entry" : isPicking ? "Add to meal" : isAdjusting ? "Change amount" : "Add food")
         .navigationBarTitleDisplayMode(.inline)
         .task { await load() }
         // Siri can act on the food you're looking at: "log this to dinner", "how much protein is in this".
@@ -61,6 +63,7 @@ struct FoodDetailView: View {
 
     private var isEditing: Bool { if case .edit = mode { true } else { false } }
     private var isPicking: Bool { if case .pick = mode { true } else { false } }
+    private var isAdjusting: Bool { if case .adjust = mode { true } else { false } }
     private var quantity: Double? {
         let normalized = quantityText.replacingOccurrences(of: ",", with: ".")
         return Double(normalized).flatMap { $0 > 0 && $0.isFinite ? $0 : nil }
@@ -108,7 +111,7 @@ struct FoodDetailView: View {
                 }
             }
 
-            if !isPicking {
+            if !isPicking, !isAdjusting {
                 Section("Meal") {
                     Picker("Meal", selection: $meal) {
                         ForEach(Meal.allCases) { Text($0.title).tag($0) }
@@ -206,12 +209,13 @@ struct FoodDetailView: View {
             Button {
                 save(food)
             } label: {
-                Text(isEditing ? "Save" : isPicking ? "Add to meal" : "Add to \(meal.title)")
+                Text(isEditing ? "Save" : isPicking ? "Add to meal" : isAdjusting ? "Update" : "Add to \(meal.title)")
                     .font(.headline).frame(maxWidth: .infinity).padding(.vertical, 6)
             }
             .buttonStyle(.primary)
             .disabled(quantity == nil)
-            .padding(.horizontal).padding(.bottom, 8)
+            // Clear of the keyboard's toolbar, which would take taps on the button's lower half.
+            .padding(.horizontal).padding(.bottom, amountFocused ? 52 : 8)
             .accessibilityIdentifier("addToDiary")
         }
     }
@@ -237,7 +241,7 @@ struct FoodDetailView: View {
         switch mode {
         case .add(_, let m): meal = m
         case .edit(let entry): meal = entry.meal
-        case .pick: break
+        case .pick, .adjust: break
         }
         let unit: String? = if case .edit(let entry) = mode { entry.unitLabel } else { initialUnit }
         let q: Double? = if case .edit(let entry) = mode { entry.quantity } else { initialQuantity }
@@ -271,6 +275,8 @@ struct FoodDetailView: View {
             // Keep a copy, so the food opens again from the meal even without its database.
             FoodLibrary.remember(food, context: context)
             _ = picker.add(SavedMeal.Item(food: food, quantity: quantity, portion: portion))
+        case .adjust(let change):
+            change(quantity, portion)
         }
         onDone()
     }
