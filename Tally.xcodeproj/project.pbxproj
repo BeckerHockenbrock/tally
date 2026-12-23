@@ -381,7 +381,7 @@
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = Tally/Info.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = Tally;
-				INFOPLIST_KEY_NSCameraUsageDescription = "Tally uses the camera to scan food barcodes.";
+				INFOPLIST_KEY_NSCameraUsageDescription = "Tally uses the camera to scan food barcodes and take photos of your meals.";
 				INFOPLIST_KEY_NSHealthShareUsageDescription = "Tally reads the calories you burn, active and resting, your steps and workouts, to show what you burn and set your calorie goal, and reads back the food it saved so edits stay in step.";
 				INFOPLIST_KEY_NSHealthUpdateUsageDescription = "Tally saves the food you log, with calories and macros, to Apple Health.";
 				INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = "Tally finds the restaurant you name near you.";
@@ -417,7 +417,7 @@
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = Tally/Info.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = Tally;
-				INFOPLIST_KEY_NSCameraUsageDescription = "Tally uses the camera to scan food barcodes.";
+				INFOPLIST_KEY_NSCameraUsageDescription = "Tally uses the camera to scan food barcodes and take photos of your meals.";
 				INFOPLIST_KEY_NSHealthShareUsageDescription = "Tally reads the calories you burn, active and resting, your steps and workouts, to show what you burn and set your calorie goal, and reads back the food it saved so edits stay in step.";
 				INFOPLIST_KEY_NSHealthUpdateUsageDescription = "Tally saves the food you log, with calories and macros, to Apple Health.";
 				INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = "Tally finds the restaurant you name near you.";

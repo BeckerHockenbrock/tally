@@ -1,4 +1,5 @@
 import AppIntents
+import CoreGraphics
 import Foundation
 import SwiftData
 import WidgetKit
@@ -20,6 +21,8 @@ enum IntentEnvironment {
     static var understand: @MainActor (String) async -> SpokenMeal = { await MealUnderstanding.parse($0) }
     /// Reads a message in the Coach, knowing the meal so far. nil leaves it to the plain rules.
     static var read: @MainActor (String, [MealReading.Food]) async -> MealReading? = { await MealReading.read($0, meal: $1, patience: .seconds(25)) }
+    /// Names the foods in a photo. nil when it couldn't be looked at.
+    static var see: @MainActor (CGImage) async -> [String]? = { await PhotoReading.foods(in: $0, patience: .seconds(60)) }
     /// Answers a question in the Coach.
     static var reply: @MainActor (String, CoachReply.Facts) async -> String = { await CoachReply.answer($0, facts: $1) }
     /// Finds a restaurant Tally has no menu for, and reads its website (no network in tests).

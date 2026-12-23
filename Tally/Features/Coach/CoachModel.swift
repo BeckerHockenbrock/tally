@@ -1,3 +1,4 @@
+import CoreGraphics
 import Foundation
 import Observation
 import SwiftData
@@ -10,6 +11,9 @@ final class CoachModel {
     struct Message: Identifiable {
         enum Content {
             case said(String)
+            /// A photo of the meal, with what was said about it.
+            case photo(CGImage, String)
+            case looking
             /// Looking it up, at this restaurant's website when it isn't one of Tally's.
             case thinking(place: String?)
             case found(Lookup)
@@ -23,11 +27,71 @@ final class CoachModel {
         var content: Content
     }
 
+    /// How much of a food in a photo there was, next to a usual serving. A photo can't show that, so it's tapped.
+    enum Size: Double, CaseIterable, Identifiable {
+        case bite = 0.25, half = 0.5, normal = 1, large = 1.5, double = 2, triple = 3
+        var id: Double { rawValue }
+        var label: String {
+            switch self {
+            case .bite: "Bite"
+            case .half: "½"
+            case .normal: "Normal"
+            case .large: "1½×"
+            case .double: "2×"
+            case .triple: "3×"
+            }
+        }
+        var spoken: String {
+            switch self {
+            case .bite: "A bite"
+            case .half: "Half a serving"
+            case .normal: "A normal serving"
+            case .large: "One and a half servings"
+            case .double: "Two servings"
+            case .triple: "Three servings"
+            }
+        }
+    }
+
     /// The foods found for one message, editable until they're added.
     struct Lookup {
         struct Item: Identifiable {
             let id = UUID()
             var food: ResolvedFood
+            /// For a food in a photo whose amount wasn't said.
+            var sizing: Sizing?
+            /// Being looked up again, under another name.
+            var isChanging = false
+
+            struct Sizing: Equatable {
+                var usual: Double
+                var portion: Portion
+                /// nil until it's tapped.
+                var size: Size?
+            }
+
+            init(food: ResolvedFood, inPhoto: Bool = false, size: Size? = nil) {
+                self.food = food
+                guard inPhoto, food.said?.quantity == nil else { return }
+                // A usual serving, not last time's amount: that could have been a triple.
+                let usual = SpokenAmount.resolve(food.food, quantity: nil, unit: food.said?.unit)
+                // A restaurant serves its own size.
+                let served = switch food.origin {
+                case .menu, .published, .estimated: true
+                default: false
+                }
+                sizing = Sizing(usual: usual.quantity, portion: usual.portion)
+                resize(size ?? (served ? .normal : nil))
+            }
+
+            mutating func resize(_ size: Size?) {
+                guard let sizing else { return }
+                self.sizing?.size = size
+                food.quantity = sizing.usual * (size ?? .normal).rawValue
+                food.portion = sizing.portion
+            }
+
+            var needsSize: Bool { sizing != nil && sizing?.size == nil }
 
             /// The food as it was said, to correct it by.
             var spoken: SpokenItem { food.said ?? SpokenItem(name: food.name) }
@@ -36,6 +100,13 @@ final class CoachModel {
         var items: [Item]
         /// Foods said that weren't found.
         var unresolved: [SpokenItem] = []
+        /// Its foods came from a photo.
+        var isPhoto = false
+        /// Seen in the photo, but not among the foods they named.
+        var alsoSeen: [String] = []
+        var place: SpokenPlace?
+        /// Every amount is known, so it can be added.
+        var isReady: Bool { !items.contains { $0.needsSize || $0.isChanging } }
         var missing: [String] { unresolved.map(\.name) }
         var meal: Meal
         /// The answer this one corrects or adds to.
@@ -121,6 +192,89 @@ final class CoachModel {
         }
     }
 
+    /// Names the foods in the photo and looks them up, with what was said about it: "from Nation's, no hashbrowns".
+    func send(_ photo: CGImage, _ text: String, context: ModelContext, now: Date = .now) {
+        guard !isThinking else { return }
+        messages.append(Message(content: .photo(photo, text)))
+        let reply = Message(content: .looking)
+        messages.append(reply)
+        isThinking = true
+        work = Task {
+            let answer = await Self.answer(photo, said: text, context: context, now: now,
+                                           see: IntentEnvironment.see, read: IntentEnvironment.read)
+            guard !Task.isCancelled else { return }
+            if let i = messages.firstIndex(where: { $0.id == reply.id }) { messages[i].content = answer }
+            isThinking = false
+        }
+    }
+
+    static func answer(_ photo: CGImage, said text: String, context: ModelContext, now: Date,
+                       see: @MainActor (CGImage) async -> [String]?,
+                       read: @MainActor (String, [MealReading.Food]) async -> MealReading?) async -> Message.Content {
+        let parts = PlaceParser.segments(" " + MealParser.normalize(text))
+        let place = parts.compactMap(\.place).first
+        // The restaurant's website takes the longest, so it's opened while the photo is looked at.
+        if let place, !place.isChain { Task { _ = await IntentEnvironment.visitRestaurant(place.name) } }
+        let hasWords = !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        let names = await see(photo)
+        guard let names, !names.isEmpty else {
+            // What was said still counts.
+            if hasWords, !MealParser.parse(text).items.isEmpty { return await answer(text, context: context, now: now, read: read, understand: { MealParser.parse($0) }) }
+            return .asking(names == nil ? "I couldn't make out that photo. What did you have?" : "I don't see any food in that photo. What did you have?")
+        }
+        let seen = names.map { SpokenItem(name: $0, place: place) }
+        let meal = MealParser.parse(text).meal
+        var foods = seen
+        // What was said besides where it's from.
+        let rest = parts.map(\.text).joined(separator: " ").trimmingCharacters(in: CharacterSet(charactersIn: " ,."))
+        if hasWords, !MealParser.parse(rest).items.isEmpty || MealFollowUp.read(rest) != .new(rest) {
+            foods = await adjusted(seen, by: text, rest: rest, place: place, read: read)
+        }
+        // Foods they named beat the photo's guesses, which are offered instead.
+        let also = seen.filter { food in !foods.contains(food) && !foods.contains { MealFollowUp.isSame($0.name, food.name) } }
+        let isNamed = !foods.contains(where: seen.contains)
+        guard !foods.isEmpty else { return .asking("That was everything. What did you have?") }
+        foods = await searchable(foods)
+        let answer = await resolve(SpokenMeal(groups: foods.map { [$0] }, meal: meal), nil, context, now, said: text, isPhoto: true)
+        guard case .found(var lookup) = answer else { return answer }
+        lookup.place = place
+        if isNamed { lookup.alsoSeen = also.map(\.name) }
+        return .found(lookup)
+    }
+
+    /// A restaurant's menu is searched for what was seen; the food database needs a plainer name.
+    private static func searchable(_ foods: [SpokenItem]) async -> [SpokenItem] {
+        var foods = foods
+        for i in foods.indices where foods[i].place == nil { foods[i].name = await PhotoReading.searchName(foods[i].name) }
+        return foods
+    }
+
+    /// The foods in the photo, changed by what was said.
+    private static func adjusted(_ seen: [SpokenItem], by text: String, rest: String, place: SpokenPlace?,
+                                 read: @MainActor (String, [MealReading.Food]) async -> MealReading?) async -> [SpokenItem] {
+        // "No hashbrowns" and "also a coffee" need no model.
+        switch MealFollowUp.read(rest) {
+        case .remove(let names):
+            var foods = seen
+            for name in names {
+                if foods.contains(where: { MealFollowUp.isSame($0.name, name) }) { foods.removeAll { MealFollowUp.isSame($0.name, name) } }
+            }
+            return foods
+        case .add(let words):
+            return seen + MealParser.parse(words).items.map { var item = $0; item.place = item.place ?? place; return item }
+        default: break
+        }
+        if let reading = await read(text, seen.map(\.reading)) {
+            guard reading.kind != .question else { return seen }
+            return reading.applied(to: seen.map(\.reading)).map { entry in
+                if let from = entry.from, !entry.isChanged { return seen[from] }
+                return SpokenItem(entry, was: entry.from.map { seen[$0] })
+            }
+        }
+        let said = MealParser.parse(text).items
+        return said.isEmpty ? seen : said
+    }
+
     /// The last answer, for a message that changes it.
     struct Previous {
         var id: UUID
@@ -129,6 +283,7 @@ final class CoachModel {
         var missing: [SpokenItem] = []
         var meal: Meal?
         var isLogged = false
+        var isPhoto = false
         /// What the answer asked about: "toast or meat?"
         var choices: [NutritionTable.Choice] = []
 
@@ -149,9 +304,10 @@ final class CoachModel {
             switch message.content {
             case .found(let lookup):
                 return Previous(id: message.id, items: lookup.items, missing: lookup.unresolved, meal: lookup.meal, isLogged: lookup.logged != nil,
+                                isPhoto: lookup.isPhoto,
                                 choices: lookup.openChoices)
             case .notFound(_, let said): return Previous(id: message.id, missing: said)
-            case .said, .thinking, .asking: continue
+            case .said, .photo, .looking, .thinking, .asking: continue
             }
         }
         return nil
@@ -322,13 +478,14 @@ final class CoachModel {
 
     /// Finds these foods, together with the ones already found.
     private static func resolve(_ spoken: SpokenMeal, _ previous: Previous?, _ context: ModelContext, _ now: Date,
-                                said text: String = "", order: [SpokenItem]? = nil) async -> Message.Content {
+                                said text: String = "", order: [SpokenItem]? = nil, isPhoto: Bool = false) async -> Message.Content {
         var result = await MealResolver.resolve(spoken, context: context, now: now)
         if spoken.items.contains(where: { $0.place?.isChain == false }) {
             result = await RestaurantLookup.fill(result, spoken: spoken, limit: .seconds(30))
         }
         // A corrected food goes where the old one was: first.
-        let found = result.found.map { Lookup.Item(food: $0) }
+        let isPhoto = isPhoto || previous?.isPhoto == true
+        let found = result.found.map { Lookup.Item(food: $0, inPhoto: isPhoto) }
         var items = found + (previous?.items ?? [])
         if let order {
             func at(_ item: Lookup.Item) -> Int { order.firstIndex(of: item.spoken) ?? .max }
@@ -339,7 +496,7 @@ final class CoachModel {
             let foods = spoken.items.isEmpty ? [SpokenItem(name: text)] : missing
             return .notFound(query: spoken.items.first?.name ?? text, said: foods)
         }
-        return .found(Lookup(items: items, unresolved: missing, meal: spoken.meal ?? previous?.meal ?? Meal.current(at: now),
+        return .found(Lookup(items: items, unresolved: missing, isPhoto: isPhoto, meal: spoken.meal ?? previous?.meal ?? Meal.current(at: now),
                              replaces: previous?.id))
     }
 
@@ -368,6 +525,7 @@ final class CoachModel {
             guard let i = lookup.items.firstIndex(where: { $0.id == item }) else { return }
             lookup.items[i].food.quantity = quantity
             lookup.items[i].food.portion = portion
+            lookup.items[i].sizing = nil
         }
     }
 
@@ -375,7 +533,64 @@ final class CoachModel {
         guard let new = await MealResolver.swap(item.food, to: summary, context: context, now: now) else { return }
         update(id) { lookup in
             guard lookup.logged == nil, let i = lookup.items.firstIndex(where: { $0.id == item.id }) else { return }
+            let old = lookup.items[i]
             lookup.items[i].food = new
+            if let sizing = old.sizing {
+                var fresh = Lookup.Item(food: new, inPhoto: true)
+                fresh.resize(sizing.size)
+                lookup.items[i].sizing = fresh.sizing
+                lookup.items[i].food = fresh.food
+            }
+        }
+    }
+
+    func setSize(_ size: Size, item: UUID, in id: UUID) {
+        update(id) { lookup in
+            guard lookup.logged == nil, let i = lookup.items.firstIndex(where: { $0.id == item }) else { return }
+            lookup.items[i].resize(size)
+        }
+    }
+
+    /// The photo's food was something else. Its size stays.
+    func rename(_ item: Lookup.Item, to name: String, in id: UUID, context: ModelContext, now: Date = .now) async {
+        let name = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !name.isEmpty else { return }
+        change(id, item.id) { $0.isChanging = true }
+        var said = MealParser.item(name) ?? SpokenItem(name: name.lowercased())
+        said.place = item.spoken.place
+        let answer = await Self.resolve(SpokenMeal(groups: [Self.searchable([said])], meal: nil), nil, context, now, isPhoto: true)
+        update(id) { lookup in
+            guard let i = lookup.items.firstIndex(where: { $0.id == item.id }) else { return }
+            guard case .found(let new) = answer else {
+                lookup.items.remove(at: i)
+                lookup.unresolved.append(said)
+                return
+            }
+            let size = lookup.items[i].sizing?.size
+            lookup.items.replaceSubrange(i...i, with: new.items.map { new in
+                var new = new
+                if let size { new.resize(size) }
+                return new
+            })
+        }
+    }
+
+    /// Adds a food the photo showed that wasn't named.
+    func addSeen(_ name: String, in id: UUID, context: ModelContext, now: Date = .now) async {
+        guard let place = lookup(id).map(\.place) else { return }
+        update(id) { $0.alsoSeen.removeAll { $0 == name } }
+        let said = SpokenItem(name: name, place: place)
+        let answer = await Self.resolve(SpokenMeal(groups: [Self.searchable([said])], meal: nil), nil, context, now, isPhoto: true)
+        update(id) { lookup in
+            guard lookup.logged == nil else { return }
+            if case .found(let new) = answer { lookup.items += new.items } else { lookup.unresolved.append(said) }
+        }
+    }
+
+    private func change(_ id: UUID, _ item: UUID, _ change: (inout Lookup.Item) -> Void) {
+        update(id) { lookup in
+            guard let i = lookup.items.firstIndex(where: { $0.id == item }) else { return }
+            change(&lookup.items[i])
         }
     }
 
@@ -383,7 +598,7 @@ final class CoachModel {
 
     /// Adds the foods to today as one log, so one undo removes them all.
     func add(_ id: UUID, actions: DiaryActions) {
-        guard let lookup = lookup(id), lookup.logged == nil else { return }
+        guard let lookup = lookup(id), lookup.logged == nil, lookup.isReady else { return }
         let items = lookup.items.map { (food: $0.food.food, quantity: $0.food.quantity, portion: $0.food.portion) }
         // A corrected meal takes the place of the one already added.
         var old = lookup.replaces

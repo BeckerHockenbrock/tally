@@ -1,3 +1,4 @@
+import PhotosUI
 import SwiftData
 import SwiftUI
 
@@ -18,6 +19,15 @@ struct CoachView: View {
     @State private var speech = SpeechInput()
     @State private var text = ""
     @State private var editing: Editing?
+    /// Waiting to be sent, with any words about it.
+    @State private var photo: CGImage?
+    @State private var picked: PhotosPickerItem?
+    @State private var isPicking = false
+    @State private var isTaking = false
+    @State private var photoFailed = false
+    /// The food being given another name.
+    @State private var renaming: Editing?
+    @State private var newName = ""
     @FocusState private var focused: Bool
 
     /// The food whose amount is being changed.
@@ -95,6 +105,33 @@ struct CoachView: View {
         .onChange(of: model.isThinking) { _, thinking in if !thinking { MealReading.prewarm() } }
         // Typing takes over from talking.
         .onChange(of: focused) { _, typing in if typing { speech.stop() } }
+        .photosPicker(isPresented: $isPicking, selection: $picked, matching: .images)
+        .onChange(of: picked) { _, item in
+            guard let item else { return }
+            picked = nil
+            Task {
+                if let data = try? await item.loadTransferable(type: Data.self) { await attach(data) } else { photoFailed = true }
+            }
+        }
+        .fullScreenCover(isPresented: $isTaking) {
+            MealCamera { data in
+                isTaking = false
+                if let data { Task { await attach(data) } }
+            }
+            .ignoresSafeArea()
+        }
+        .alert("Couldn't open that photo", isPresented: $photoFailed) { Button("OK", role: .cancel) {} }
+        .alert("What is it?", isPresented: Binding(get: { renaming != nil }, set: { if !$0 { renaming = nil } })) {
+            TextField("Hash browns", text: $newName)
+            Button("Cancel", role: .cancel) {}
+            Button("Change") {
+                guard let edit = renaming else { return }
+                let name = newName
+                Task { await model.rename(edit.item, to: name, in: edit.message, context: context) }
+            }
+        } message: {
+            Text(renaming.map { "Instead of \($0.item.food.name)" } ?? "")
+        }
         .sheet(item: $editing) { edit in
             NavigationStack {
                 FoodDetailView(sourceID: edit.item.food.food.summary.sourceID,
@@ -125,9 +162,46 @@ struct CoachView: View {
     /// Laid out like the Siri app: + for other ways to add, the field, and the microphone, which is Send once
     /// there's something typed.
     private var input: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            if let photo { attached(photo) }
+            fields
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 10)
+    }
+
+    /// The photo waiting to be sent.
+    private func attached(_ photo: CGImage) -> some View {
+        Image(decorative: photo, scale: 1).resizable().scaledToFill()
+            .frame(width: 84, height: 84)
+            .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+            .accessibilityElement()
+            .accessibilityLabel("Photo of your meal")
+            .overlay(alignment: .topTrailing) {
+                Button { withAnimation(.snappy) { self.photo = nil } } label: {
+                    Image(systemName: "xmark.circle.fill")
+                        .font(.system(size: 22))
+                        .symbolRenderingMode(.palette)
+                        .foregroundStyle(.white, .black.opacity(0.6))
+                        .frame(width: 44, height: 44)
+                        .contentShape(Rectangle())
+                }
+                .accessibilityLabel("Remove photo")
+                .offset(x: 10, y: -10)
+            }
+            .padding(.leading, 55)
+    }
+
+    private var fields: some View {
         GlassEffectContainer(spacing: 10) {
             HStack(alignment: .bottom, spacing: 11) {
                 Menu {
+                    if PhotoReading.isAvailable {
+                        if MealCamera.isAvailable {
+                            Button("Take photo", systemImage: "camera") { attachFrom { isTaking = true } }
+                        }
+                        Button("Choose photo", systemImage: "photo") { attachFrom { isPicking = true } }
+                    }
                     Button("Scan barcode", systemImage: "barcode.viewfinder") { leave { scan() } }
                     Button("Search foods", systemImage: "magnifyingglass") { leave { search("", nil) } }
                 } label: {
@@ -136,7 +210,7 @@ struct CoachView: View {
                 .accessibilityLabel("Add another way")
                 .accessibilityIdentifier("coach.more")
 
-                TextField(speech.isListening ? "Listening" : "What did you eat?", text: $text, axis: .vertical)
+                TextField(speech.isListening ? "Listening" : photo != nil ? "Where from? (optional)" : "What did you eat?", text: $text, axis: .vertical)
                     .lineLimit(1...5)
                     .focused($focused)
                     .submitLabel(.return)
@@ -158,8 +232,22 @@ struct CoachView: View {
                 .accessibilityIdentifier("coach.send")
             }
         }
-        .padding(.horizontal, 14)
-        .padding(.vertical, 10)
+    }
+
+    /// Puts the keyboard and microphone away, then opens the camera or the photo library.
+    private func attachFrom(_ open: () -> Void) {
+        focused = false
+        speech.stop()
+        open()
+    }
+
+    private func attach(_ data: Data) async {
+        let image = await Task.detached { PhotoReading.image(from: data) }.value
+        guard let image else {
+            photoFailed = true
+            return
+        }
+        withAnimation(.snappy) { photo = image }
     }
 
     private static let control: CGFloat = 44
@@ -191,7 +279,8 @@ struct CoachView: View {
         go()
     }
 
-    private var hasText: Bool { !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+    /// Something to send: words, a photo or both.
+    private var hasText: Bool { photo != nil || !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
     private var canSend: Bool {
         !model.isThinking && hasText
     }
@@ -199,33 +288,64 @@ struct CoachView: View {
     private func send(_ words: String) {
         let words = words.trimmingCharacters(in: .whitespacesAndNewlines)
         // Still answering: keep what's typed.
-        guard !words.isEmpty, !model.isThinking else {
+        guard !words.isEmpty || photo != nil, !model.isThinking else {
             text = words
             return
         }
         text = ""
         focused = false
-        withAnimation(.snappy) { model.send(words, context: context) }
+        withAnimation(.snappy) {
+            if let photo {
+                self.photo = nil
+                model.send(photo, words, context: context)
+            } else {
+                model.send(words, context: context)
+            }
+        }
+    }
+
+    private func said(_ words: String) -> some View {
+        Text(words)
+            .padding(.horizontal, 14).padding(.vertical, 10)
+            .background(Theme.raised, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+            .frame(maxWidth: .infinity, alignment: .trailing)
+            .padding(.leading, 48)
+    }
+
+    private func progress(_ what: String) -> some View {
+        HStack(spacing: 8) {
+            ProgressView().controlSize(.small)
+            Text(what).font(.subheadline).foregroundStyle(.secondary)
+        }
+        .padding(.vertical, 6)
     }
 
     @ViewBuilder private func row(_ message: CoachModel.Message) -> some View {
         switch message.content {
-        case .said(let words):
-            Text(words)
-                .padding(.horizontal, 14).padding(.vertical, 10)
-                .background(Theme.raised, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
-                .frame(maxWidth: .infinity, alignment: .trailing)
-                .padding(.leading, 48)
-        case .thinking(let place):
-            HStack(spacing: 8) {
-                ProgressView().controlSize(.small)
-                Text(place.map { "Looking up \($0)" } ?? "Looking it up").font(.subheadline).foregroundStyle(.secondary)
+        case .said(let words): said(words)
+        case .photo(let photo, let words):
+            VStack(alignment: .trailing, spacing: 8) {
+                Image(decorative: photo, scale: 1).resizable().scaledToFill()
+                    .frame(width: 200, height: 200)
+                    .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+                    .accessibilityElement()
+                    .accessibilityLabel("Photo of your meal")
+                if !words.isEmpty { said(words) }
             }
-            .padding(.vertical, 6)
+            .frame(maxWidth: .infinity, alignment: .trailing)
+        case .looking: progress("Looking at your photo")
+        case .thinking(let place):
+            progress(place.map { "Looking up \($0)" } ?? "Looking it up")
         case .found(let lookup):
             LookupCard(lookup: lookup,
                        setMeal: { meal in model.update(message.id) { $0.meal = meal } },
                        edit: { editing = Editing(message: message.id, item: $0) },
+                       resize: { item, size in model.setSize(size, item: item.id, in: message.id) },
+                       rename: { item in
+                           newName = ""
+                           renaming = Editing(message: message.id, item: item)
+                       },
+                       addSeen: { name in Task { await model.addSeen(name, in: message.id, context: context) } },
                        swap: { item, food in
                            Task { await model.swap(item, to: food, in: message.id, context: context) }
                        },
@@ -253,6 +373,9 @@ private struct LookupCard: View {
     let lookup: CoachModel.Lookup
     var setMeal: (Meal) -> Void
     var edit: (CoachModel.Lookup.Item) -> Void
+    var resize: (CoachModel.Lookup.Item, CoachModel.Size) -> Void
+    var rename: (CoachModel.Lookup.Item) -> Void
+    var addSeen: (String) -> Void
     var swap: (CoachModel.Lookup.Item, FoodSummary) -> Void
     var remove: (CoachModel.Lookup.Item) -> Void
     var search: (String) -> Void
@@ -267,10 +390,33 @@ private struct LookupCard: View {
                 VStack(alignment: .leading, spacing: 12) {
                     if let photo = item.food.photo { DishPhoto(photo: photo) }
                     food(item)
+                    if let sizing = item.sizing, !isLogged, !lookup.isReplaced {
+                        SizePicker(food: item.food.name, size: sizing.size) { resize(item, $0) }
+                    }
                     if case .estimated(let source) = item.food.origin { 
                         SourceButton(title: source.menu == nil ? "Estimate · not found on a menu" : "Estimate", note: source.note(for: item.food.name),
                                      address: source.address, link: source.link, linkTitle: source.menu == nil ? "Open website" : "Open menu")
                     }
+                }
+            }
+
+            if !lookup.alsoSeen.isEmpty, !isLogged, !lookup.isReplaced {
+                VStack(alignment: .leading, spacing: 8) {
+                    Text("Also in the photo?").font(.footnote).foregroundStyle(.secondary)
+                    ScrollView(.horizontal) {
+                        HStack(spacing: 8) {
+                            ForEach(lookup.alsoSeen, id: \.self) { name in
+                                Button { addSeen(name) } label: {
+                                    Label(name.prefix(1).uppercased() + name.dropFirst(), systemImage: "plus")
+                                        .font(.caption.weight(.semibold))
+                                        .padding(.horizontal, 12).frame(minHeight: 36)
+                                        .background(Theme.raised, in: Capsule())
+                                }
+                                .buttonStyle(.plain)
+                            }
+                        }
+                    }
+                    .scrollIndicators(.hidden)
                 }
             }
 
@@ -287,6 +433,11 @@ private struct LookupCard: View {
             }
             ForEach(lookup.notes, id: \.self) { note in
                 Text(note).font(.footnote).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            }
+
+            if lookup.isPhoto, !isLogged, !lookup.isReplaced, !lookup.items.isEmpty {
+                Text("Photos can't show amounts, and names can be wrong. Tap a size for each, or ⋯ to fix a food.")
+                    .font(.footnote).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             }
 
             if !lookup.items.isEmpty {
@@ -336,11 +487,17 @@ private struct LookupCard: View {
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .disabled(isLogged || lookup.isReplaced)
+            .disabled(isLogged || lookup.isReplaced || item.isChanging)
+            .opacity(item.isChanging ? 0.5 : 1)
             .accessibilityHint("Changes the amount")
 
-            if !isLogged, !lookup.isReplaced {
+            if item.isChanging {
+                ProgressView().controlSize(.small).frame(width: 32, height: 40)
+            } else if !isLogged, !lookup.isReplaced {
                 Menu {
+                    if lookup.isPhoto {
+                        Button("It's something else", systemImage: "pencil") { rename(item) }
+                    }
                     if !f.alternatives.isEmpty {
                         Section("Did you mean") {
                             ForEach(f.alternatives, id: \.sourceID) { other in
@@ -419,11 +576,42 @@ private struct LookupCard: View {
                     .background(Theme.raised, in: Capsule())
                 }
                 .accessibilityIdentifier("coach.meal")
-                Button(action: add) { Text("Add").frame(maxWidth: .infinity) }
+                Button(action: add) { Text(lookup.items.contains(where: \.needsSize) ? "Pick sizes" : "Add").frame(maxWidth: .infinity) }
                     .buttonStyle(.primary)
+                    .disabled(!lookup.isReady)
                     .accessibilityIdentifier("coach.add")
             }
         }
+    }
+}
+
+/// How much there was, next to a usual serving.
+private struct SizePicker: View {
+    let food: String
+    let size: CoachModel.Size?
+    var pick: (CoachModel.Size) -> Void
+
+    var body: some View {
+        HStack(spacing: 6) {
+            ForEach(CoachModel.Size.allCases) { option in
+                let isOn = option == size
+                Button { withAnimation(.snappy) { pick(option) } } label: {
+                    Text(option.label)
+                        .font(.caption.weight(.semibold))
+                        .lineLimit(1).minimumScaleFactor(0.7)
+                        .foregroundStyle(isOn ? .black : .white)
+                        .padding(.horizontal, 4)
+                        .frame(maxWidth: .infinity, minHeight: 40)
+                        .background(isOn ? Color.white : Theme.raised, in: Capsule())
+                        .contentShape(Capsule())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("\(option.spoken) of \(food)")
+                .accessibilityAddTraits(isOn ? .isSelected : [])
+                .accessibilityIdentifier("coach.size.\(option)")
+            }
+        }
+        .sensoryFeedback(.selection, trigger: size)
     }
 }
 
